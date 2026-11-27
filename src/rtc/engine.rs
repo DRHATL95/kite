@@ -254,6 +254,14 @@ async fn connect<S: Signaling, T: Transport>(
     // SPIKE (throwaway): per-second ingress statistics (loss, NACKs) for the live runs.
     let mut rtc = Rtc::builder()
         .set_stats_interval(Some(Duration::from_secs(1)))
+        // SPIKE (throwaway): str0m holds video back for this many complete FRAMES
+        // (default 30 = 500 ms at 60 fps) waiting for a lost packet. Give up sooner.
+        .set_reordering_size_video(
+            std::env::var("KITE_SPIKE_REORDER")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(4),
+        )
         .build(Instant::now());
     rtc.add_local_candidate(
         Candidate::host(local_addr, "udp").map_err(|e| RtcError::Transport(e.to_string()))?,
@@ -618,6 +626,10 @@ struct MediaPipeline {
     audio_dec: Option<OpusDecoder>,
     audio_sink: Option<AudioSink>,
     clip_ring: ClipRing,
+    /// SPIKE (throwaway): frames released with a gap before them, and the last
+    /// keyframe request made because of one.
+    gaps: u64,
+    last_gap_keyframe: Option<Instant>,
 }
 
 impl MediaPipeline {
@@ -633,6 +645,8 @@ impl MediaPipeline {
             video: VideoDecodeWorker::spawn(frame_sink, event_tx),
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink: AudioSink::new().ok(),
+            gaps: 0,
+            last_gap_keyframe: None,
             clip_ring: ClipRing::with_clock(
                 20.0,
                 VideoTrackConfig::default(),
@@ -714,6 +728,27 @@ fn handle_event(
         Event::MediaData(data) => {
             if data.mid == media.video_mid {
                 stats.record_video_bytes(data.data.len());
+                // SPIKE (throwaway): a frame was lost for good. The decoder now has a
+                // missing reference, so ask the console for a keyframe (at most 2/s).
+                if !data.contiguous {
+                    media.gaps += 1;
+                    let now = Instant::now();
+                    if media
+                        .last_gap_keyframe
+                        .is_none_or(|t| now - t > Duration::from_millis(500))
+                        && let Ok(bytes) = serde_json::to_vec(&keyframe_request())
+                    {
+                        media.last_gap_keyframe = Some(now);
+                        apply_write(
+                            rtc,
+                            ids,
+                            &ChannelWrite {
+                                label: ChannelLabel::Control,
+                                bytes,
+                            },
+                        );
+                    }
+                }
                 let pts = media_time_micros(&data);
                 let v_rtp = (pts as i128 * 9 / 100) as u32; // µs → 90 kHz ticks
                 media
@@ -739,8 +774,8 @@ fn handle_event(
         }
         Event::MediaIngressStats(s) if s.mid == media.video_mid => {
             eprintln!(
-                "[spike] ingress video: packets={} bytes={} nacks={} plis={} loss={:?} jitter={} rtt={:?}",
-                s.packets, s.bytes, s.nacks, s.plis, s.loss, s.jitter, s.rtt
+                "[spike] ingress video: packets={} bytes={} nacks={} plis={} loss={:?} jitter={} rtt={:?} gaps={}",
+                s.packets, s.bytes, s.nacks, s.plis, s.loss, s.jitter, s.rtt, media.gaps
             );
         }
         _ => {}

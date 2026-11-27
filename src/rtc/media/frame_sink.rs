@@ -21,7 +21,7 @@ use crate::rtc::media::DecodedFrame;
 
 /// Frames held for playout. More than this means the display is not keeping up, and
 /// the oldest are dropped so latency stays bounded.
-const QUEUE_CAP: usize = 4;
+const QUEUE_CAP: usize = 8; // SPIKE (throwaway): was 4
 /// How long a frame waits past its timestamp-derived slot. Covers the measured arrival
 /// jitter (about +-12 ms) at the cost of that much latency.
 const PLAYOUT_DELAY: Duration = Duration::from_millis(12);
