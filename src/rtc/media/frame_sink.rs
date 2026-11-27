@@ -29,6 +29,56 @@ const PLAYOUT_DELAY: Duration = Duration::from_millis(12);
 /// freeze, clock drift): start a new timeline from that frame instead of waiting.
 const RESYNC: Duration = Duration::from_millis(100);
 
+/// SPIKE (throwaway): client-side latency. The engine notes when each frame's first
+/// packet arrived; `put` and `take_due` measure from there to "decoded" and "taken
+/// for drawing". Cumulative percentiles are printed every 600 frames.
+#[derive(Default)]
+struct Latency {
+    arrivals: VecDeque<(u64, Instant)>,
+    decoded_ms: Vec<f32>,
+    taken_ms: Vec<f32>,
+}
+static LATENCY: Mutex<Latency> = Mutex::new(Latency {
+    arrivals: VecDeque::new(),
+    decoded_ms: Vec::new(),
+    taken_ms: Vec::new(),
+});
+
+pub fn spike_note_arrival(pts_micros: u64, at: Instant) {
+    let mut l = LATENCY.lock().unwrap();
+    l.arrivals.push_back((pts_micros, at));
+    if l.arrivals.len() > 256 {
+        l.arrivals.pop_front();
+    }
+}
+
+fn spike_measure(pts_micros: u64, taken: bool) {
+    let mut l = LATENCY.lock().unwrap();
+    let Some(&(_, at)) = l.arrivals.iter().find(|(p, _)| *p == pts_micros) else {
+        return;
+    };
+    let ms = at.elapsed().as_secs_f32() * 1000.0;
+    if !taken {
+        l.decoded_ms.push(ms);
+        return;
+    }
+    l.taken_ms.push(ms);
+    if l.taken_ms.len() % 600 == 0 {
+        let pct = |v: &Vec<f32>| {
+            let mut s = v.clone();
+            s.sort_by(f32::total_cmp);
+            let at = |q: f32| s[((s.len() - 1) as f32 * q) as usize];
+            format!("p50={:.1} p95={:.1} p99={:.1}", at(0.5), at(0.95), at(0.99))
+        };
+        eprintln!(
+            "[spike] LATENCY n={} arrival->decoded {} | arrival->drawn {} ms",
+            l.taken_ms.len(),
+            pct(&l.decoded_ms),
+            pct(&l.taken_ms)
+        );
+    }
+}
+
 #[derive(Default)]
 struct Playout {
     queue: VecDeque<DecodedFrame>,
@@ -80,6 +130,7 @@ impl SharedFrame {
             }
             g.1.iter().map(|v| (v * 10.0).round() / 10.0).collect()
         };
+        spike_measure(frame.pts_micros, false);
         let mut p = self.playout.lock().unwrap();
         p.queue.push_back(frame);
         if p.queue.len() > QUEUE_CAP {
@@ -108,6 +159,9 @@ impl SharedFrame {
             return None;
         }
         let frame = p.queue.pop_front();
+        if let Some(f) = &frame {
+            spike_measure(f.pts_micros, true);
+        }
         self.pending.store(!p.queue.is_empty(), Ordering::Release);
         frame
     }

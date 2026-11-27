@@ -735,6 +735,7 @@ fn handle_event(
                 // SPIKE (throwaway): a frame was lost for good. The decoder now has a
                 // missing reference, so ask the console for a keyframe (at most 2/s).
                 media.fed += 1;
+                crate::rtc::media::frame_sink::spike_note_arrival(media_time_micros(&data), data.network_time);
                 if data.is_keyframe() {
                     media.awaiting_keyframe = false;
                     eprintln!("[spike] KEYFRAME at {now_ms:.0} ms bytes={}", data.data.len());
