@@ -2802,6 +2802,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "socket2",
  "str0m",
  "tao 0.36.0",
  "tauri",
