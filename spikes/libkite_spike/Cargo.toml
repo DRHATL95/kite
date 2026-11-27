@@ -1,0 +1,14 @@
+# THROWAWAY Phase 0 spike (Kite 2.0). Not product code; not part of the root crate.
+[package]
+name = "kite_spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+glow = "0.18"
+
+[workspace]
