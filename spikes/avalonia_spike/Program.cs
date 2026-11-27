@@ -24,6 +24,25 @@ var win32 = Environment.GetEnvironmentVariable("KITE_SPIKE_COMP") switch
 };
 // Velopack install/update hooks must run before any UI starts.
 Velopack.VelopackApp.Build().Run();
+// SPIKE: KITE_SPIKE_UPDATE_URL=<feed> makes an installed build update itself and restart.
+if (Environment.GetEnvironmentVariable("KITE_SPIKE_UPDATE_URL") is { } feed)
+{
+    var log = Path.Combine(Path.GetTempPath(), "kite-velopack.log");
+    try
+    {
+        var mgr = new Velopack.UpdateManager(feed);
+        File.AppendAllText(log, $"running {mgr.CurrentVersion}, checking {feed}\n");
+        var update = mgr.CheckForUpdatesAsync().GetAwaiter().GetResult();
+        if (update != null)
+        {
+            File.AppendAllText(log, $"update offered: {update.TargetFullRelease.Version}\n");
+            mgr.DownloadUpdatesAsync(update).GetAwaiter().GetResult();
+            mgr.ApplyUpdatesAndRestart(update);
+        }
+        else File.AppendAllText(log, "up to date\n");
+    }
+    catch (Exception e) { File.AppendAllText(log, $"update FAILED: {e.Message}\n"); }
+}
 AppBuilder.Configure<App>().UsePlatformDetect().With(win32).StartWithClassicDesktopLifetime(args);
 
 [StructLayout(LayoutKind.Sequential)]
