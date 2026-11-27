@@ -22,6 +22,8 @@ var win32 = Environment.GetEnvironmentVariable("KITE_SPIKE_COMP") switch
     "lowlatency" => new Win32PlatformOptions { CompositionMode = [Win32CompositionMode.LowLatencyDxgiSwapChain] },
     _ => new Win32PlatformOptions(),
 };
+// Velopack install/update hooks must run before any UI starts.
+Velopack.VelopackApp.Build().Run();
 AppBuilder.Configure<App>().UsePlatformDetect().With(win32).StartWithClassicDesktopLifetime(args);
 
 [StructLayout(LayoutKind.Sequential)]
