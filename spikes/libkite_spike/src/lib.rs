@@ -3,6 +3,7 @@
 //! question is whether Avalonia's compositor can present them at a steady 60 fps.
 #![allow(unexpected_cfgs, dead_code)]
 
+mod hwdec;
 mod rtc;
 
 use std::cell::RefCell;

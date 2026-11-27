@@ -22,7 +22,7 @@ export PATH="$(dirname "$(command -v cl)"):$PATH"
 command -v cl link nasm make
 
 work="$(mktemp -d)"
-trap 'rm -r "$work"' EXIT
+trap 'cd /; rm -r "$work"' EXIT
 tar -xf "$TARBALL" -C "$work"
 cd "$work/ffmpeg-$VERSION"
 

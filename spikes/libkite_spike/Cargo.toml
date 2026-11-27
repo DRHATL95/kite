@@ -10,5 +10,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 glow = "0.18"
+ffmpeg-the-third = "6"
 
 [workspace]
