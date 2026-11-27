@@ -14,7 +14,14 @@ using Avalonia.OpenGL.Controls;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 
-AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+// KITE_SPIKE_COMP=swapchain|lowlatency picks one of Avalonia's two opt-in Windows presentation paths.
+var win32 = Environment.GetEnvironmentVariable("KITE_SPIKE_COMP") switch
+{
+    "swapchain" => new Win32PlatformOptions { UseCompositionSwapChain = true },
+    "lowlatency" => new Win32PlatformOptions { CompositionMode = [Win32CompositionMode.LowLatencyDxgiSwapChain] },
+    _ => new Win32PlatformOptions(),
+};
+AppBuilder.Configure<App>().UsePlatformDetect().With(win32).StartWithClassicDesktopLifetime(args);
 
 [StructLayout(LayoutKind.Sequential)]
 struct Stats
@@ -102,7 +109,7 @@ class App : Application
             // The first 2 s are start-up (shader compile, first layout): reset and skip them.
             Native.kite_spike_stats(&st, ticks == 2 ? 1 : 0);
             proc.Refresh();
-            var line = $"{mode}{(jitter == 1 ? "+jitter" : "")} t={st.Seconds,5:F1}s produced={st.Produced} presented={st.Presented} " +
+            var line = $"{Environment.GetEnvironmentVariable("KITE_SPIKE_COMP") ?? "default"} {mode}{(jitter == 1 ? "+jitter" : "")} t={st.Seconds,5:F1}s produced={st.Produced} presented={st.Presented} " +
                        $"fps={st.PresentFps:F2} frame p50={st.PresentP50:F2} p95={st.PresentP95:F2} p99={st.PresentP99:F2} max={st.PresentMax:F2} ms | " +
                        $"callbacks={st.Callbacks} p95={st.CallbackP95:F2} max={st.CallbackMax:F2} ms | " +
                        $"ws={proc.WorkingSet64 / 1048576} MB private={proc.PrivateMemorySize64 / 1048576} MB " +
