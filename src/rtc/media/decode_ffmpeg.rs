@@ -83,13 +83,19 @@ impl VideoDecoder for FfmpegDecoder {
         // before the first keyframe) from fatal errors (AVERROR_INVALIDDATA, etc.)
         // and surface the latter as Err(RtcError::Decode(..)). Mirrors the spike's
         // tolerant pattern for now.
-        let _ = self.decoder.send_packet(&packet);
+        // SPIKE (throwaway): show decoder errors instead of swallowing them.
+        if let Err(e) = self.decoder.send_packet(&packet) {
+            eprintln!("[spike] DECODE send_packet error: {e} (keyframe={} bytes={})", au.keyframe, au.data.len());
+        }
         Ok(())
     }
 
     fn poll(&mut self) -> Option<DecodedFrame> {
         let mut frame = ffmpeg::frame::Video::empty();
-        if self.decoder.receive_frame(&mut frame).is_err() {
+        if let Err(e) = self.decoder.receive_frame(&mut frame) {
+            if !matches!(e, ffmpeg::Error::Other { .. }) {
+                eprintln!("[spike] DECODE receive_frame error: {e}");
+            }
             return None;
         }
         // SPIKE: copy a D3D11 surface back to CPU memory (NV12).

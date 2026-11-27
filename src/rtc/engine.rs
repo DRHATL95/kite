@@ -629,6 +629,8 @@ struct MediaPipeline {
     /// SPIKE (throwaway): frames released with a gap before them, and the last
     /// keyframe request made because of one.
     gaps: u64,
+    fed: u64,
+    awaiting_keyframe: bool,
     last_gap_keyframe: Option<Instant>,
 }
 
@@ -646,6 +648,8 @@ impl MediaPipeline {
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink: AudioSink::new().ok(),
             gaps: 0,
+            fed: 0,
+            awaiting_keyframe: false,
             last_gap_keyframe: None,
             clip_ring: ClipRing::with_clock(
                 20.0,
@@ -730,12 +734,23 @@ fn handle_event(
                 stats.record_video_bytes(data.data.len());
                 // SPIKE (throwaway): a frame was lost for good. The decoder now has a
                 // missing reference, so ask the console for a keyframe (at most 2/s).
+                media.fed += 1;
+                if data.is_keyframe() {
+                    media.awaiting_keyframe = false;
+                    eprintln!("[spike] KEYFRAME at {now_ms:.0} ms bytes={}", data.data.len());
+                }
                 if !data.contiguous {
                     media.gaps += 1;
+                    eprintln!("[spike] GAP at {now_ms:.0} ms");
+                    media.awaiting_keyframe = true;
+                }
+                // Keep asking until a keyframe arrives: the request or the keyframe
+                // itself can be lost too.
+                if media.awaiting_keyframe {
                     let now = Instant::now();
                     if media
                         .last_gap_keyframe
-                        .is_none_or(|t| now - t > Duration::from_millis(500))
+                        .is_none_or(|t| now - t > Duration::from_millis(250))
                         && let Ok(bytes) = serde_json::to_vec(&keyframe_request())
                     {
                         media.last_gap_keyframe = Some(now);
@@ -774,8 +789,8 @@ fn handle_event(
         }
         Event::MediaIngressStats(s) if s.mid == media.video_mid => {
             eprintln!(
-                "[spike] ingress video: packets={} bytes={} nacks={} plis={} loss={:?} jitter={} rtt={:?} gaps={}",
-                s.packets, s.bytes, s.nacks, s.plis, s.loss, s.jitter, s.rtt, media.gaps
+                "[spike] ingress video: packets={} bytes={} nacks={} plis={} loss={:?} jitter={} rtt={:?} gaps={} fed={}",
+                s.packets, s.bytes, s.nacks, s.plis, s.loss, s.jitter, s.rtt, media.gaps, media.fed
             );
         }
         _ => {}

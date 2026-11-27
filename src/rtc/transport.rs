@@ -63,9 +63,14 @@ impl Transport for UdpTransport {
     }
 
     async fn recv(&self, buf: &mut [u8]) -> Result<(usize, SocketAddr)> {
-        self.socket
-            .recv_from(buf)
-            .await
-            .map_err(|e| RtcError::Transport(e.to_string()))
+        // SPIKE (throwaway): on Windows a UDP send to a port nobody listens on yet
+        // (an ICE candidate) comes back as WSAECONNRESET on the next receive. It says
+        // nothing about this socket, so skip it.
+        loop {
+            match self.socket.recv_from(buf).await {
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
+                r => return r.map_err(|e| RtcError::Transport(e.to_string())),
+            }
+        }
     }
 }
