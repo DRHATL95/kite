@@ -171,6 +171,20 @@ pub extern "C" fn kite_spike_connect() -> i32 {
             });
         }
         *HANDLE.lock().unwrap() = Some(handle);
+        // 1.x's UI polls the gamepad every 16 ms and forwards the state. With no input
+        // at all the console ends the session after ~60 s (KickForNoClientConnection,
+        // seen 2026-11-27), so stand in for that poller with neutral frames.
+        if std::env::var_os("KITE_SPIKE_NO_INPUT").is_none() {
+            std::thread::spawn(|| {
+                loop {
+                    std::thread::sleep(Duration::from_millis(16));
+                    match HANDLE.lock().unwrap().as_ref() {
+                        Some(h) => h.send_input(rtc::input::GamepadFrame::neutral()),
+                        None => break,
+                    }
+                }
+            });
+        }
         Ok(())
     })();
     match result {
@@ -316,6 +330,35 @@ pub unsafe extern "C" fn kite_spike_gl_init(
 pub extern "C" fn kite_spike_render(fbo: u32, w: i32, h: i32) {
     let now = Instant::now();
     let frame = frames().take_due(now);
+    // Where do frames go missing? Compare each presented frame's timestamp with the
+    // previous one: a step of two frame periods means one was dropped before the renderer.
+    {
+        static LAST_PTS: AtomicU64 = AtomicU64::new(0);
+        static SHOWN: AtomicU64 = AtomicU64::new(0);
+        static SKIPPED: AtomicU64 = AtomicU64::new(0);
+        static BACKWARDS: AtomicU64 = AtomicU64::new(0);
+        static LAST_LOG: Mutex<Option<Instant>> = Mutex::new(None);
+        if let Some(f) = &frame {
+            let prev = LAST_PTS.swap(f.pts_micros, Ordering::Relaxed);
+            SHOWN.fetch_add(1, Ordering::Relaxed);
+            if f.pts_micros < prev {
+                BACKWARDS.fetch_add(1, Ordering::Relaxed);
+            } else if prev != 0 {
+                let steps = ((f.pts_micros - prev) as f64 / 16_667.0).round() as u64;
+                SKIPPED.fetch_add(steps.saturating_sub(1).min(600), Ordering::Relaxed);
+            }
+        }
+        let mut last = LAST_LOG.lock().unwrap();
+        if last.is_none_or(|t| now - t >= Duration::from_secs(1)) {
+            *last = Some(now);
+            eprintln!(
+                "[spike] pts: shown={} skipped_before_render={} backwards={}",
+                SHOWN.swap(0, Ordering::Relaxed),
+                SKIPPED.swap(0, Ordering::Relaxed),
+                BACKWARDS.swap(0, Ordering::Relaxed)
+            );
+        }
+    }
     {
         let mut t = TIMES.lock().unwrap();
         if let Some(prev) = t.last_cb.replace(now) {

@@ -28,6 +28,21 @@ impl UdpTransport {
         let socket = tokio::net::UdpSocket::bind(addr)
             .await
             .map_err(|e| RtcError::Transport(e.to_string()))?;
+        // SPIKE (throwaway): Windows gives a UDP socket 64 KB of receive buffer, about
+        // 20 ms of a 26 Mbit/s stream. KITE_SPIKE_RCVBUF=<bytes> overrides (0 = leave).
+        let want: usize = std::env::var("KITE_SPIKE_RCVBUF")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(4 << 20);
+        let sock = socket2::SockRef::from(&socket);
+        let before = sock.recv_buffer_size().unwrap_or(0);
+        if want > 0 {
+            let _ = sock.set_recv_buffer_size(want);
+        }
+        eprintln!(
+            "[spike] UDP receive buffer: {before} -> {} bytes",
+            sock.recv_buffer_size().unwrap_or(0)
+        );
         Ok(Self { socket })
     }
 }

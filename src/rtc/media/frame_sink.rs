@@ -67,9 +67,32 @@ impl SharedFrame {
     }
 
     pub fn put(&self, frame: DecodedFrame) {
+        // SPIKE (throwaway): gaps between the last arrivals, printed on overflow.
+        static GAPS: Mutex<(Option<Instant>, VecDeque<f32>)> = Mutex::new((None, VecDeque::new()));
+        let gaps: Vec<f32> = {
+            let mut g = GAPS.lock().unwrap();
+            let now = Instant::now();
+            if let Some(prev) = g.0.replace(now) {
+                g.1.push_back((now - prev).as_secs_f32() * 1000.0);
+                if g.1.len() > 12 {
+                    g.1.pop_front();
+                }
+            }
+            g.1.iter().map(|v| (v * 10.0).round() / 10.0).collect()
+        };
         let mut p = self.playout.lock().unwrap();
         p.queue.push_back(frame);
         if p.queue.len() > QUEUE_CAP {
+            // SPIKE (throwaway): why did the queue fill? Show each queued frame's
+            // timestamp step and how far its slot is from now.
+            let now = Instant::now();
+            let pts: Vec<u64> = p.queue.iter().map(|f| f.pts_micros).collect();
+            let steps: Vec<i64> = pts.windows(2).map(|w| w[1] as i64 - w[0] as i64).collect();
+            let front_in_ms = p.base.map(|(pts0, t0)| {
+                let due = t0 + Duration::from_micros(pts[0].saturating_sub(pts0)) + PLAYOUT_DELAY;
+                (due.max(now) - now).as_secs_f32() * 1000.0 - (now.max(due) - due).as_secs_f32() * 1000.0
+            });
+            eprintln!("[spike] QUEUE OVERFLOW: pts steps(us)={steps:?} front due in {front_in_ms:?} ms; arrival gaps(ms)={gaps:?}");
             // Behind: keep the newest frame only and start a new timeline from it.
             let keep = p.queue.len() - 1;
             p.queue.drain(..keep);
