@@ -251,7 +251,10 @@ async fn connect<S: Signaling, T: Transport>(
     let session = signaling.create_session(server_id, play_path).await?;
     let local_addr = transport.local_addr()?;
 
-    let mut rtc = Rtc::new(Instant::now());
+    // SPIKE (throwaway): per-second ingress statistics (loss, NACKs) for the live runs.
+    let mut rtc = Rtc::builder()
+        .set_stats_interval(Some(Duration::from_secs(1)))
+        .build(Instant::now());
     rtc.add_local_candidate(
         Candidate::host(local_addr, "udp").map_err(|e| RtcError::Transport(e.to_string()))?,
     );
@@ -733,6 +736,12 @@ fn handle_event(
                     sink.submit(&pcm);
                 }
             }
+        }
+        Event::MediaIngressStats(s) if s.mid == media.video_mid => {
+            eprintln!(
+                "[spike] ingress video: packets={} bytes={} nacks={} plis={} loss={:?} jitter={} rtt={:?}",
+                s.packets, s.bytes, s.nacks, s.plis, s.loss, s.jitter, s.rtt
+            );
         }
         _ => {}
     }
