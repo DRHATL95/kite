@@ -16,6 +16,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\libkite_spike\target\release\kite_spike.dll" CopyToOutputDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <!-- FFmpeg built by ../ffmpeg/build-ffmpeg-msvc.cmd; set FFMPEG_DIR to its prefix. -->
+    <None Include="$(FFMPEG_DIR)\bin\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Windows')) And '$(FFMPEG_DIR)' != ''" />
     <None Include="..\libkite_spike\target\release\libkite_spike.so" CopyToOutputDirectory="PreserveNewest" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,27 @@ use crate::rtc::{Result, RtcError};
 
 pub struct FfmpegDecoder {
     decoder: ffmpeg::decoder::Video,
+    logged: bool,
+}
+
+// SPIKE (Kite 2.0 Phase 0, throwaway): pick D3D11 surfaces when the decoder offers them.
+#[cfg(windows)]
+unsafe extern "C" fn spike_get_format(
+    ctx: *mut ffmpeg::ffi::AVCodecContext,
+    fmts: *const ffmpeg::ffi::AVPixelFormat,
+) -> ffmpeg::ffi::AVPixelFormat {
+    use ffmpeg::ffi;
+    unsafe {
+        let mut p = fmts;
+        while *p != ffi::AVPixelFormat::NONE {
+            if *p == ffi::AVPixelFormat::D3D11 {
+                return *p;
+            }
+            p = p.add(1);
+        }
+        tracing::warn!("spike: decoder did not offer AV_PIX_FMT_D3D11, software decode");
+        ffi::avcodec_default_get_format(ctx, fmts)
+    }
 }
 
 impl FfmpegDecoder {
@@ -17,12 +38,38 @@ impl FfmpegDecoder {
         ffmpeg::init().map_err(|e| RtcError::Decode(format!("ffmpeg init: {e}")))?;
         let codec = ffmpeg::decoder::find(ffmpeg::codec::Id::H264)
             .ok_or_else(|| RtcError::Decode("no H264 decoder in this ffmpeg build".into()))?;
-        let ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
+        #[allow(unused_mut)]
+        let mut ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
+        // SPIKE: D3D11VA hardware decode on Windows unless KITE_SPIKE_SWDEC=1.
+        #[cfg(windows)]
+        if std::env::var_os("KITE_SPIKE_SWDEC").is_none() {
+            use ffmpeg::ffi;
+            // SAFETY: `ctx` is unopened; the device reference is owned and freed by it.
+            unsafe {
+                let mut dev: *mut ffi::AVBufferRef = std::ptr::null_mut();
+                let r = ffi::av_hwdevice_ctx_create(
+                    &mut dev,
+                    ffi::AVHWDeviceType::D3D11VA,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    0,
+                );
+                if r >= 0 {
+                    (*ctx.as_mut_ptr()).hw_device_ctx = dev;
+                    (*ctx.as_mut_ptr()).get_format = Some(spike_get_format);
+                } else {
+                    tracing::warn!("spike: no D3D11VA device (error {r}), software decode");
+                }
+            }
+        }
         let decoder = ctx
             .decoder()
             .video()
             .map_err(|e| RtcError::Decode(format!("open H264 decoder: {e}")))?;
-        Ok(Self { decoder })
+        Ok(Self {
+            decoder,
+            logged: false,
+        })
     }
 }
 
@@ -42,11 +89,52 @@ impl VideoDecoder for FfmpegDecoder {
 
     fn poll(&mut self) -> Option<DecodedFrame> {
         let mut frame = ffmpeg::frame::Video::empty();
-        if self.decoder.receive_frame(&mut frame).is_ok() {
-            Some(frame_to_i420(&frame))
-        } else {
-            None
+        if self.decoder.receive_frame(&mut frame).is_err() {
+            return None;
         }
+        // SPIKE: copy a D3D11 surface back to CPU memory (NV12).
+        let hw = frame.format() == ffmpeg::format::Pixel::D3D11;
+        if hw {
+            let mut sw = ffmpeg::frame::Video::empty();
+            // SAFETY: both are valid AVFrames; `frame` holds a D3D11 hardware surface.
+            let r = unsafe {
+                ffmpeg::ffi::av_hwframe_transfer_data(sw.as_mut_ptr(), frame.as_ptr(), 0)
+            };
+            if r < 0 {
+                tracing::warn!("spike: av_hwframe_transfer_data failed: {r}");
+                return None;
+            }
+            sw.set_pts(frame.pts());
+            frame = sw;
+        }
+        if !self.logged {
+            self.logged = true;
+            tracing::info!(
+                "spike: decode path {} -> {:?} {}x{}",
+                if hw { "D3D11VA (hardware)" } else { "software" },
+                frame.format(),
+                frame.width(),
+                frame.height()
+            );
+        }
+        if frame.format() == ffmpeg::format::Pixel::NV12 {
+            let (w, h) = (frame.width() as usize, frame.height() as usize);
+            let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+            return Some(DecodedFrame {
+                width: frame.width(),
+                height: frame.height(),
+                pts_micros: frame.pts().unwrap_or(0).max(0) as u64,
+                pixels: FramePixels::Cpu {
+                    format: PixelFormat::Nv12,
+                    planes: vec![
+                        pack_plane(&frame, 0, w, h),
+                        pack_plane(&frame, 1, cw * 2, ch),
+                    ],
+                    strides: vec![w, cw * 2],
+                },
+            });
+        }
+        Some(frame_to_i420(&frame))
     }
 }
 

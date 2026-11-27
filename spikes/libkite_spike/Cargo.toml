@@ -10,6 +10,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 glow = "0.18"
-ffmpeg-the-third = "6"
+kite = { path = "../..", features = ["native-webrtc"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [workspace]

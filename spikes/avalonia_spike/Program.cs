@@ -2,6 +2,7 @@
 // Rust drawing into the control's GL context. Prints pacing numbers once a second.
 //
 // Env: KITE_SPIKE_MODE=windowed|max|full   KITE_SPIKE_JITTER=1   KITE_SPIKE_SECONDS=n (auto-exit)
+//      KITE_SPIKE_LIVE=1 (real console)    KITE_SPIKE_SWDEC=1 (software decode)
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -35,6 +36,8 @@ struct Stats
 static unsafe partial class Native
 {
     [LibraryImport("kite_spike")] public static partial void kite_spike_start(int jitter);
+    [LibraryImport("kite_spike")] public static partial int kite_spike_connect();
+    [LibraryImport("kite_spike")] public static partial void kite_spike_disconnect();
     [LibraryImport("kite_spike")] public static partial int kite_spike_gl_init(delegate* unmanaged[Cdecl]<byte*, nint> loader);
     [LibraryImport("kite_spike")] public static partial void kite_spike_render(uint fbo, int w, int h);
     [LibraryImport("kite_spike")] public static partial void kite_spike_gl_deinit();
@@ -97,9 +100,17 @@ class App : Application
         window.WindowState = mode switch { "max" => WindowState.Maximized, "full" => WindowState.FullScreen, _ => WindowState.Normal };
         var limit = int.TryParse(Environment.GetEnvironmentVariable("KITE_SPIKE_SECONDS"), out var s) ? s : 0;
         var jitter = Environment.GetEnvironmentVariable("KITE_SPIKE_JITTER") == "1" ? 1 : 0;
-        Native.kite_spike_start(jitter);
+        // KITE_SPIKE_LIVE=1: stream the real console (spike 1b) instead of synthetic frames.
+        var live = Environment.GetEnvironmentVariable("KITE_SPIKE_LIVE") == "1";
+        if (live)
+        {
+            Task.Run(() => { if (Native.kite_spike_connect() != 0) Console.WriteLine("[spike] connect FAILED"); });
+            window.Closing += (_, _) => Native.kite_spike_disconnect();
+        }
+        else Native.kite_spike_start(jitter);
 
         var proc = Process.GetCurrentProcess();
+        var lastCpu = proc.TotalProcessorTime;
         var ticks = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
@@ -109,10 +120,13 @@ class App : Application
             // The first 2 s are start-up (shader compile, first layout): reset and skip them.
             Native.kite_spike_stats(&st, ticks == 2 ? 1 : 0);
             proc.Refresh();
+            var cpu = proc.TotalProcessorTime;
+            var cpuPct = (cpu - lastCpu).TotalMilliseconds / 10.0 / Environment.ProcessorCount; // % of the whole machine over ~1 s
+            lastCpu = cpu;
             var line = $"{Environment.GetEnvironmentVariable("KITE_SPIKE_COMP") ?? "default"} {mode}{(jitter == 1 ? "+jitter" : "")} t={st.Seconds,5:F1}s produced={st.Produced} presented={st.Presented} " +
                        $"fps={st.PresentFps:F2} frame p50={st.PresentP50:F2} p95={st.PresentP95:F2} p99={st.PresentP99:F2} max={st.PresentMax:F2} ms | " +
                        $"callbacks={st.Callbacks} p95={st.CallbackP95:F2} max={st.CallbackMax:F2} ms | " +
-                       $"ws={proc.WorkingSet64 / 1048576} MB private={proc.PrivateMemorySize64 / 1048576} MB " +
+                       $"cpu={cpuPct:F1}% ws={proc.WorkingSet64 / 1048576} MB private={proc.PrivateMemorySize64 / 1048576} MB " +
                        $"size={window.ClientSize.Width:F0}x{window.ClientSize.Height:F0}@{window.RenderScaling:F2}";
             hud.Text = line.Replace(" | ", "\n");
             if (ticks > 2) Console.WriteLine("[spike] " + line);

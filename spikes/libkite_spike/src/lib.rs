@@ -1,10 +1,9 @@
 //! THROWAWAY Phase 0 spike 1a: Rust draws video into a GL context owned by an
 //! Avalonia `OpenGlControlBase` (the libmpv model). Frames are synthetic; the
 //! question is whether Avalonia's compositor can present them at a steady 60 fps.
-#![allow(unexpected_cfgs, dead_code)]
+#![allow(dead_code)]
 
-mod hwdec;
-mod rtc;
+use kite::rtc;
 
 use std::cell::RefCell;
 use std::ffi::{CString, c_char, c_void};
@@ -101,6 +100,12 @@ pub extern "C" fn kite_spike_start(jitter: i32) {
                     std::hint::spin_loop();
                 }
             }
+            // An independent thread that spin-waits should never be late. If it is, the
+            // whole machine was busy, and a render stall at the same moment is not Avalonia's.
+            let late = due.elapsed().as_secs_f32() * 1000.0;
+            if late > 5.0 {
+                eprintln!("[spike] SOURCE LATE: {late:.1} ms at frame {n}");
+            }
             let mut y = base_y.clone();
             let x = (n as usize * 8) % (w - 16); // bar moves 8 px a frame: judder is visible
             for row in y.chunks_exact_mut(w) {
@@ -121,12 +126,78 @@ pub extern "C" fn kite_spike_start(jitter: i32) {
     });
 }
 
+static HANDLE: Mutex<Option<rtc::engine::RtcHandle>> = Mutex::new(None);
+
+/// Spike 1b: sign in from the OS keychain, pick a console (XBOX_SERVER_ID or the first
+/// one on the account) and start the real engine, publishing frames to the same sink
+/// the renderer reads. Returns 0 on success. Blocks for the sign-in round trips.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_spike_connect() -> i32 {
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,kite=debug")),
+        )
+        .try_init();
+    let result = (|| -> Result<(), String> {
+        let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+        let auth = kite::auth::XboxAuth::new();
+        let server_id = rt.block_on(async {
+            if !auth.load_cached_tokens().await.map_err(|e| e.to_string())? {
+                return Err("not signed in: no cached tokens in the keychain".to_string());
+            }
+            if let Ok(id) = std::env::var("XBOX_SERVER_ID") {
+                return Ok(id);
+            }
+            let mut client = kite::xhome::XHomeClient::new(auth.clone());
+            let consoles = client.get_consoles().await.map_err(|e| e.to_string())?;
+            for c in &consoles {
+                eprintln!("[spike] console {} [{}] {}", c.device_name, c.power_state, c.console_type);
+            }
+            consoles.first().map(|c| c.server_id.clone()).ok_or("no consoles".to_string())
+        })?;
+        std::mem::forget(rt); // as examples/render_live.rs: keep auth's runtime alive
+        let mut handle = rtc::engine::spawn(auth, server_id, None, Some(frames().clone()))
+            .map_err(|e| e.to_string())?;
+        if let Some(mut events) = handle.take_events() {
+            std::thread::spawn(move || {
+                while let Some(ev) = events.blocking_recv() {
+                    if let rtc::RtcEvent::Stats(s) = &ev {
+                        PRODUCED.store(s.frames_decoded, Ordering::Relaxed);
+                    }
+                    eprintln!("[spike] engine: {ev:?}");
+                }
+            });
+        }
+        *HANDLE.lock().unwrap() = Some(handle);
+        Ok(())
+    })();
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("[spike] connect failed: {e}");
+            1
+        }
+    }
+}
+
+/// Stop the engine and wait for it, so no session is left open on the console.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_spike_disconnect() {
+    if let Some(handle) = HANDLE.lock().unwrap().take() {
+        handle.disconnect();
+        eprintln!("[spike] disconnected");
+    }
+}
+
 struct Gl {
     gl: glow::Context,
     program: glow::Program,
     vao: glow::VertexArray,
     tex: [glow::Texture; 3],
-    dims: Option<(u32, u32)>,
+    u_nv12: Option<glow::UniformLocation>,
+    dims: Option<(u32, u32, PixelFormat)>,
 }
 
 thread_local! {
@@ -148,10 +219,12 @@ const FS: &str = r#"
     uniform sampler2D y_tex;
     uniform sampler2D u_tex;
     uniform sampler2D v_tex;
+    uniform int nv12; // 1: u_tex holds interleaved UV (D3D11VA readback)
     void main() {
         float y = (texture(y_tex, v_uv).r - 0.0627) * 1.1644;
-        float u = texture(u_tex, v_uv).r - 0.5;
-        float v = texture(v_tex, v_uv).r - 0.5;
+        vec2 uv = nv12 == 1 ? texture(u_tex, v_uv).rg : vec2(texture(u_tex, v_uv).r, texture(v_tex, v_uv).r);
+        float u = uv.x - 0.5;
+        float v = uv.y - 0.5;
         vec3 rgb = vec3(y + 1.7927 * v, y - 0.2132 * u - 0.5329 * v, y + 2.1124 * u);
         FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
     }"#;
@@ -199,8 +272,10 @@ unsafe fn build(gl: glow::Context) -> Result<Gl, String> {
             gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), i as i32);
             tex.push(t);
         }
+        let u_nv12 = gl.get_uniform_location(program, "nv12");
         Ok(Gl {
             gl,
+            u_nv12,
             program,
             vao,
             tex: [tex[0], tex[1], tex[2]],
@@ -270,13 +345,22 @@ pub extern "C" fn kite_spike_render(fbo: u32, w: i32, h: i32) {
             );
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             if let Some(f) = &frame {
-                let FramePixels::Cpu { planes, .. } = &f.pixels;
-                let realloc = st.dims != Some((f.width, f.height));
-                st.dims = Some((f.width, f.height));
-                let (cw, ch) = (f.width / 2, f.height / 2);
-                let sizes = [(f.width, f.height), (cw, ch), (cw, ch)];
-                for i in 0..3 {
-                    let (pw, ph) = (sizes[i].0 as i32, sizes[i].1 as i32);
+                let FramePixels::Cpu { planes, format, .. } = &f.pixels;
+                let realloc = st.dims != Some((f.width, f.height, *format));
+                st.dims = Some((f.width, f.height, *format));
+                let (cw, ch) = (f.width.div_ceil(2), f.height.div_ceil(2));
+                // (width, height, internal format, format) per plane.
+                let layout: &[(u32, u32, u32, u32)] = if *format == PixelFormat::Nv12 {
+                    &[(f.width, f.height, glow::R8, glow::RED), (cw, ch, glow::RG8, glow::RG)]
+                } else {
+                    &[
+                        (f.width, f.height, glow::R8, glow::RED),
+                        (cw, ch, glow::R8, glow::RED),
+                        (cw, ch, glow::R8, glow::RED),
+                    ]
+                };
+                for (i, &(pw, ph, internal, fmt)) in layout.iter().enumerate() {
+                    let (pw, ph) = (pw as i32, ph as i32);
                     gl.active_texture(glow::TEXTURE0 + i as u32);
                     gl.bind_texture(glow::TEXTURE_2D, Some(st.tex[i]));
                     let px = glow::PixelUnpackData::Slice(Some(&planes[i]));
@@ -284,11 +368,11 @@ pub extern "C" fn kite_spike_render(fbo: u32, w: i32, h: i32) {
                         gl.tex_image_2d(
                             glow::TEXTURE_2D,
                             0,
-                            glow::R8 as i32,
+                            internal as i32,
                             pw,
                             ph,
                             0,
-                            glow::RED,
+                            fmt,
                             glow::UNSIGNED_BYTE,
                             px,
                         );
@@ -300,7 +384,7 @@ pub extern "C" fn kite_spike_render(fbo: u32, w: i32, h: i32) {
                             0,
                             pw,
                             ph,
-                            glow::RED,
+                            fmt,
                             glow::UNSIGNED_BYTE,
                             px,
                         );
@@ -310,12 +394,13 @@ pub extern "C" fn kite_spike_render(fbo: u32, w: i32, h: i32) {
             gl.viewport(0, 0, w, h);
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            let Some((fw, fh)) = st.dims else { return };
+            let Some((fw, fh, format)) = st.dims else { return };
             // Letterbox: largest fw:fh rectangle centred in w x h.
             let scale = (w as f32 / fw as f32).min(h as f32 / fh as f32);
             let (vw, vh) = ((fw as f32 * scale) as i32, (fh as f32 * scale) as i32);
             gl.viewport((w - vw) / 2, (h - vh) / 2, vw, vh);
             gl.use_program(Some(st.program));
+            gl.uniform_1_i32(st.u_nv12.as_ref(), (format == PixelFormat::Nv12) as i32);
             gl.bind_vertex_array(Some(st.vao));
             for i in 0..3 {
                 gl.active_texture(glow::TEXTURE0 + i as u32);
