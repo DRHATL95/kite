@@ -87,6 +87,19 @@ struct Playout {
 }
 
 impl Playout {
+    /// SPIKE (throwaway): keep the timeline on the earliest arrival seen. Without this
+    /// a first frame that came late holds every later frame back by that lateness
+    /// (measured 2026-11-27: a steady 54 ms from arrival to draw instead of 16 ms).
+    // ponytail: only ever moves earlier; a sender clock running slow is left to RESYNC.
+    fn note_arrival(&mut self, pts: u64, now: Instant) {
+        if let Some((pts0, t0)) = self.base
+            && let Some(d) = pts.checked_sub(pts0)
+            && t0 + Duration::from_micros(d) > now
+        {
+            self.base = Some((pts, now));
+        }
+    }
+
     /// Local time the front frame is due, anchoring the timeline to it when there is
     /// none or when it has drifted more than [`RESYNC`] from `now`.
     fn front_due(&mut self, now: Instant) -> Option<Instant> {
@@ -132,6 +145,7 @@ impl SharedFrame {
         };
         spike_measure(frame.pts_micros, false);
         let mut p = self.playout.lock().unwrap();
+        p.note_arrival(frame.pts_micros, Instant::now());
         p.queue.push_back(frame);
         if p.queue.len() > QUEUE_CAP {
             // SPIKE (throwaway): why did the queue fill? Show each queued frame's
@@ -297,6 +311,21 @@ mod tests {
             1_016_000
         );
         assert!(!sink.has_pending());
+    }
+
+    #[test]
+    fn a_late_first_frame_does_not_delay_the_rest() {
+        let sink = SharedFrame::new();
+        // Frame 0 is shown 40 ms late; frame 1 (16 ms later in stream time) arrives now.
+        sink.put(at(1000));
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(sink.take_due(Instant::now()).is_some());
+        sink.put(at(1016));
+        assert!(
+            sink.take_due(Instant::now() + PLAYOUT_DELAY + Duration::from_millis(1))
+                .is_some(),
+            "due one playout delay after it arrived, not 16 ms after the late frame"
+        );
     }
 
     #[test]

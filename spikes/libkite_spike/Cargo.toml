@@ -15,3 +15,9 @@ tokio = { version = "1", features = ["rt-multi-thread"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [workspace]
+
+# SPIKE (throwaway): str0m with a 3000-packet NACK window (stock is 100, about 35 ms of
+# this stream, so late retransmits were rejected). Recreate: copy the str0m-0.23.1 crate
+# source to this path and set MAX_MISORDER in src/streams/register_nack.rs to 3000.
+[patch.crates-io]
+str0m = { path = "C:/Dev/Tools/str0m-0.23.1-patched" }
