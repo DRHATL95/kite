@@ -639,7 +639,8 @@ pub unsafe extern "C" fn kite_set_controller_mapping(
 }
 
 /// Report a key going down or up, by its W3C `KeyboardEvent.code` (`KeyW`, `Space`,
-/// `ArrowUp`; Avalonia's `PhysicalKey` uses the same names). With no controller
+/// `ArrowUp`). Avalonia's `PhysicalKey` matches except letters, which it names `W`:
+/// pass those as `KeyW`, or every letter key is unmapped. With no controller
 /// connected, held keys drive the console's controller. Returns
 /// `KITE_STATUS_UNMAPPED` for a key that has no controller meaning, so the host
 /// knows to handle it itself. Call `kite_release_keys` when the window loses focus.
