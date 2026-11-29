@@ -130,15 +130,6 @@ impl Emitter {
         IN_CALLBACK.set(false);
     }
 
-    #[cfg(test)]
-    pub(crate) fn silent() -> Self {
-        Self {
-            callback: None,
-            user_data: 0,
-            closed: Mutex::new(false),
-        }
-    }
-
     fn simple(&self, kind: KiteEventKind) {
         self.emit(kind, None, |_| {});
     }
@@ -376,7 +367,9 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
 /// Start streaming from the console with this `server_id` (from the `Consoles` event).
 /// Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
 /// `Disconnected`, or `Error`. A stream already running on this engine is closed
-/// first, without a `Disconnected` event of its own.
+/// first, without a `Disconnected` event of its own, and so is a connect still in
+/// progress. One event of the replaced stream that was already on its way may still
+/// arrive.
 ///
 /// # Safety
 /// `server_id` must be null or point to a NUL-terminated string.
@@ -418,6 +411,10 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
         let mut events = stream.take_events();
         let next = move || events.as_mut()?.blocking_recv();
         let events: session::Events = Box::new(std::iter::from_fn(next).map(|event| {
+            let event = match event {
+                RtcEvent::Disconnected(reason) => return session::Event::Ended(reason),
+                event => event,
+            };
             let deliver: session::Deliver = Box::new(move |emitter: &Emitter| match event {
                 RtcEvent::Connecting => emitter.simple(KiteEventKind::Connecting),
                 RtcEvent::Connected => emitter.simple(KiteEventKind::Connected),
@@ -431,11 +428,9 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
                     e.frames_decoded = s.frames_decoded;
                     e.freeze_count = s.freeze_count;
                 }),
-                RtcEvent::Disconnected(reason) => {
-                    emitter.text(KiteEventKind::Disconnected, &reason)
-                }
+                RtcEvent::Disconnected(_) => {}
             });
-            deliver
+            session::Event::Deliver(deliver)
         }));
         Ok((stream, events))
     };
@@ -446,8 +441,10 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
 }
 
 /// End the stream, or cancel a connect still in progress. Returns at once;
-/// `Disconnected` is emitted when the stream has closed on the console. Returns
-/// `KITE_STATUS_NOT_CONNECTED` when there was nothing to end.
+/// `Disconnected` is emitted when the stream has closed on the console, unless
+/// `kite_connect` is called before then. One event that was already on its way may
+/// still arrive first. Returns `KITE_STATUS_NOT_CONNECTED` when there was nothing to
+/// end, which includes a stream that has already reported `Disconnected` by itself.
 #[unsafe(no_mangle)]
 pub extern "C" fn kite_disconnect(handle: KiteHandle) -> KiteStatus {
     let engine = match engine(handle) {

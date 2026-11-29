@@ -150,7 +150,9 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
  * Start streaming from the console with this `server_id` (from the `Consoles` event).
  * Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
  * `Disconnected`, or `Error`. A stream already running on this engine is closed
- * first, without a `Disconnected` event of its own.
+ * first, without a `Disconnected` event of its own, and so is a connect still in
+ * progress. One event of the replaced stream that was already on its way may still
+ * arrive.
  *
  * # Safety
  * `server_id` must be null or point to a NUL-terminated string.
@@ -159,8 +161,10 @@ enum KiteStatus kite_connect(KiteHandle handle, const char *server_id);
 
 /**
  * End the stream, or cancel a connect still in progress. Returns at once;
- * `Disconnected` is emitted when the stream has closed on the console. Returns
- * `KITE_STATUS_NOT_CONNECTED` when there was nothing to end.
+ * `Disconnected` is emitted when the stream has closed on the console, unless
+ * `kite_connect` is called before then. One event that was already on its way may
+ * still arrive first. Returns `KITE_STATUS_NOT_CONNECTED` when there was nothing to
+ * end, which includes a stream that has already reported `Disconnected` by itself.
  */
 enum KiteStatus kite_disconnect(KiteHandle handle);
 
