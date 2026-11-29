@@ -177,6 +177,12 @@ typedef struct KiteConnectOptions {
   float volume;
 } KiteConnectOptions;
 
+/**
+ * Looks up an OpenGL function by name for libkite. Returns null for a function the
+ * context does not have.
+ */
+typedef const void *(*KiteGlLoader)(const char *name);
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -253,6 +259,41 @@ enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
  * stream. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
  */
 enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
+
+/**
+ * Prepare to draw video with the OpenGL context that is current on this thread:
+ * desktop GL 3.3 or later, or GLES 3.0 or later. Call it from the video control
+ * when its context is created (Avalonia: `OnOpenGlInit`), and again if the context
+ * is ever recreated. One context per thread.
+ *
+ * # Safety
+ * A GL context must be current on this thread, and `loader` must return that
+ * context's functions.
+ */
+enum KiteStatus kite_gl_init(KiteHandle handle, KiteGlLoader loader);
+
+/**
+ * Draw the video into framebuffer `fbo`, which is `width` x `height` pixels: black,
+ * with the current frame centred in it at its own shape. Call it every time the
+ * video control is asked to render (Avalonia: `OnOpenGlRender`, then
+ * `RequestNextFrameRendering`), with the context from `kite_gl_init` current. It
+ * picks the frame that is due and returns at once; with no stream it draws black.
+ *
+ * # Safety
+ * The context given to `kite_gl_init` on this thread must be current, and `fbo`
+ * must be one of its framebuffers (0 for the default one).
+ */
+enum KiteStatus kite_gl_render(KiteHandle handle, uint32_t fbo, int32_t width, int32_t height);
+
+/**
+ * Free what `kite_gl_init` made, while the context still exists (Avalonia:
+ * `OnOpenGlDeinit`). Works after `kite_free` too, so the order of teardown does not
+ * matter.
+ *
+ * # Safety
+ * The context given to `kite_gl_init` on this thread must be current.
+ */
+enum KiteStatus kite_gl_deinit(void);
 
 /**
  * Set the controller remap from JSON in the 1.x settings format: an object of
