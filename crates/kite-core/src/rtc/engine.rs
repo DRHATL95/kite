@@ -2,11 +2,10 @@
 //!
 //! Refactor of the Phase-0 spike onto the hexagonal seams: generic over
 //! `S: Signaling` + `T: Transport`, emitting `RtcEvent`s instead of decoding.
-//! Decode/render/keepalive/clips are later phases.
 
 use std::net::{IpAddr, SocketAddr, UdpSocket as StdUdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc as stdmpsc;
 use std::time::{Duration, Instant};
 
@@ -21,17 +20,20 @@ use crate::rtc::clip_tap::{AssembledClip, ClipRing, VideoTrackConfig};
 
 use super::channels::{ChannelEvent, ChannelLabel, ChannelWrite, HandshakeSequencer};
 use super::keepalive::{API_KEEPALIVE_SECS, keepalive_should_stop};
+use super::options::{StreamOptions, cap_video_bitrate};
 use super::signaling::{SessionInfo, Signaling};
 use super::state::{ConnectionState, Transition};
 use super::stats::{STATS_SAMPLE_MS, StatsAccumulator};
 use super::transport::Transport;
-use super::watchdog::{KeyframeRecovery, MONITOR_TICK_MS, MediaWatchdog, WatchdogAction};
-use super::{Result, RtcError, RtcEvent};
+use super::watchdog::{
+    KeyframeRecovery, MONITOR_TICK_MS, MediaWatchdog, WatchdogAction, WatchdogReason,
+};
+use super::{EndReason, Result, RtcError, RtcEvent};
 use crate::rtc::input::{GamepadFrame, encode_client_metadata, encode_gamepad};
 use crate::rtc::media::audio_sink::AudioSink;
 use crate::rtc::media::frame_sink::SharedFrame;
 use crate::rtc::media::{AccessUnit, AudioDecoder, FfmpegDecoder, OpusDecoder, VideoDecoder};
-use crate::rtc::protocol::keyframe_request;
+use crate::rtc::protocol::{DisconnectReason, keyframe_request};
 
 /// How many complete video frames str0m holds back waiting for a lost one (about
 /// 66 ms at 60 fps). str0m's default of 30 froze the picture for half a second on
@@ -53,7 +55,15 @@ pub enum EngineCommand {
     RequestKeyframe,
     /// Set audio playback gain (0.0 = mute, 1.0 = unity).
     SetVolume(f32),
+    /// Stop or resume decoding and drawing video without renegotiating.
+    SetVideoEnabled(bool),
     Disconnect,
+}
+
+/// What the host can change while streaming. Kept across reconnects.
+struct Live {
+    volume: f32,
+    video_enabled: bool,
 }
 
 /// Caller-facing handle to a spawned engine. Call [`RtcHandle::take_events`] once
@@ -91,6 +101,12 @@ impl RtcHandle {
         let _ = self.cmd_tx.send(EngineCommand::SetVolume(gain));
     }
 
+    /// Turn video off (audio keeps playing, nothing is decoded or drawn) or back on.
+    /// Ignored for an audio-only stream. No-ops if gone.
+    pub fn set_video_enabled(&self, enabled: bool) {
+        let _ = self.cmd_tx.send(EngineCommand::SetVideoEnabled(enabled));
+    }
+
     /// Take sole ownership of the event stream (once). The caller (the Tauri
     /// forwarding task / the E2E test) drains it independently of the command
     /// side, so the handle can live behind a `Mutex` without holding it across
@@ -112,6 +128,7 @@ pub fn spawn(
     server_id: String,
     play_path: Option<String>,
     frame_sink: Option<Arc<SharedFrame>>,
+    options: StreamOptions,
 ) -> Result<RtcHandle> {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (event_tx, events) = mpsc::unbounded_channel();
@@ -130,10 +147,14 @@ pub fn spawn(
                     cmd_rx,
                     event_tx.clone(),
                     frame_sink,
+                    options,
                 )
                 .await
                 {
-                    let _ = event_tx.send(RtcEvent::Disconnected(e.to_string()));
+                    let _ = event_tx.send(RtcEvent::Disconnected {
+                        reason: EndReason::ConnectionFailed,
+                        detail: e.to_string(),
+                    });
                 }
             });
         })
@@ -153,10 +174,15 @@ async fn drive(
     mut cmd_rx: mpsc::UnboundedReceiver<EngineCommand>,
     event_tx: mpsc::UnboundedSender<RtcEvent>,
     frame_sink: Option<Arc<SharedFrame>>,
+    options: StreamOptions,
 ) -> Result<()> {
     let signaling = super::signaling::XHomeSignaling::connect(auth).await?;
     let local_ip = discover_local_ip()?;
     let mut state = ConnectionState::new();
+    let mut live = Live {
+        volume: options.volume,
+        video_enabled: true,
+    };
 
     loop {
         let _ = event_tx.send(RtcEvent::Connecting);
@@ -174,25 +200,44 @@ async fn drive(
                     &event_tx,
                     &mut state,
                     frame_sink.clone(),
+                    &options,
+                    &mut live,
                 )
                 .await
             }
-            Err(e) => SessionEnd::Dropped(format!("bind: {e}")),
+            Err(e) => SessionEnd::Dropped(EndReason::ConnectionFailed, format!("bind: {e}")),
         };
 
         match outcome {
             SessionEnd::UserDisconnect => return Ok(()),
-            SessionEnd::Dropped(why) => {
+            SessionEnd::ConsoleEnded(detail) => {
+                // Deliberate: reconnecting would fight whoever ended it.
+                let _ = event_tx.send(RtcEvent::Disconnected {
+                    reason: EndReason::ConsoleDisconnected,
+                    detail,
+                });
+                return Ok(());
+            }
+            SessionEnd::Dropped(reason, why) => {
                 match state.on_dropped() {
                     Transition::ScheduleReconnect(d) => {
                         // Cancellable backoff: a Disconnect during the wait exits
                         // promptly instead of blocking disconnect() for up to 9s.
-                        tokio::select! {
-                            _ = tokio::time::sleep(d) => {}
-                            cmd = cmd_rx.recv() => {
-                                if matches!(cmd, Some(EngineCommand::Disconnect) | None) {
-                                    return Ok(());
-                                }
+                        // Settings changed meanwhile are kept for the next session.
+                        let wait = tokio::time::sleep(d);
+                        tokio::pin!(wait);
+                        loop {
+                            tokio::select! {
+                                _ = &mut wait => break,
+                                cmd = cmd_rx.recv() => match cmd {
+                                    Some(EngineCommand::Disconnect) | None => return Ok(()),
+                                    Some(EngineCommand::SetVolume(gain)) => live.volume = gain,
+                                    Some(EngineCommand::SetVideoEnabled(on)) => {
+                                        live.video_enabled = on;
+                                    }
+                                    // Input, clip and keyframe requests have no session to act on.
+                                    Some(_) => {}
+                                },
                             }
                         }
                         let _ = event_tx.send(RtcEvent::Reconnecting {
@@ -200,9 +245,16 @@ async fn drive(
                         });
                         // NOTE: `why` is logged, not surfaced as Disconnected (transient).
                         tracing::info!(reason = %why, attempt = state.attempt(), "transient drop — reconnecting");
+                        if let Err(e) = signaling.refresh().await {
+                            // The connect that follows fails with the real cause.
+                            tracing::warn!("credential refresh before reconnect failed: {e}");
+                        }
                     }
                     Transition::GiveUp => {
-                        let _ = event_tx.send(RtcEvent::Disconnected(why)); // terminal
+                        let _ = event_tx.send(RtcEvent::Disconnected {
+                            reason,
+                            detail: why,
+                        }); // terminal
                         return Ok(());
                     }
                 }
@@ -213,7 +265,9 @@ async fn drive(
 
 enum SessionEnd {
     UserDisconnect,
-    Dropped(String),
+    /// The console ended the session on purpose; not retried.
+    ConsoleEnded(String),
+    Dropped(EndReason, String),
 }
 
 /// One connect → stream lifecycle. Returns when the session ends.
@@ -227,12 +281,14 @@ async fn connect_and_stream<S: Signaling, T: Transport>(
     event_tx: &mpsc::UnboundedSender<RtcEvent>,
     state: &mut ConnectionState,
     frame_sink: Option<Arc<SharedFrame>>,
+    options: &StreamOptions,
+    live: &mut Live,
 ) -> SessionEnd {
-    match connect(signaling, transport, server_id, play_path).await {
+    match connect(signaling, transport, server_id, play_path, options).await {
         Ok((rtc, session, ids, video_mid, audio_mid)) => {
             let end = stream(
                 rtc, transport, signaling, &session, ids, video_mid, audio_mid, cmd_rx, event_tx,
-                state, frame_sink,
+                state, frame_sink, options, live,
             )
             .await;
             // Tell xHome the session is over, however it ended. Without this the service
@@ -243,7 +299,7 @@ async fn connect_and_stream<S: Signaling, T: Transport>(
             }
             end
         }
-        Err(e) => SessionEnd::Dropped(format!("connect: {e}")),
+        Err(e) => SessionEnd::Dropped(EndReason::ConnectionFailed, format!("connect: {e}")),
     }
 }
 
@@ -253,6 +309,7 @@ async fn connect<S: Signaling, T: Transport>(
     transport: &T,
     server_id: &str,
     play_path: Option<&str>,
+    options: &StreamOptions,
 ) -> Result<(Rtc, SessionInfo, ChannelMap, Mid, Mid)> {
     let session = signaling.create_session(server_id, play_path).await?;
     let local_addr = transport.local_addr()?;
@@ -277,13 +334,22 @@ async fn connect<S: Signaling, T: Transport>(
             });
             ids.insert(label, id);
         }
-        let video_mid = change.add_media(MediaKind::Video, Direction::RecvOnly, None, None, None);
+        // Audio-only keeps the video line, as the service expects, but inactive.
+        let video = if options.audio_only {
+            Direction::Inactive
+        } else {
+            Direction::RecvOnly
+        };
+        let video_mid = change.add_media(MediaKind::Video, video, None, None, None);
         let audio_mid = change.add_media(MediaKind::Audio, Direction::SendRecv, None, None, None);
         let (offer, pending) = change
             .apply()
             .ok_or_else(|| RtcError::Signaling("empty SDP change".into()))?;
         (video_mid, audio_mid, offer.to_sdp_string(), pending)
     };
+    // The cap is only a request to the console's encoder: str0m does not need to
+    // know about it, so it is added to the text that is sent.
+    let offer_sdp = cap_video_bitrate(&offer_sdp, options.quality.max_bitrate_kbps());
 
     let answer_sdp = signaling.exchange_sdp(&session, &offer_sdp).await?;
     let answer = SdpAnswer::from_sdp_string(&answer_sdp)
@@ -314,12 +380,15 @@ async fn stream<S: Signaling, T: Transport>(
     event_tx: &mpsc::UnboundedSender<RtcEvent>,
     state: &mut ConnectionState,
     frame_sink: Option<Arc<SharedFrame>>,
+    options: &StreamOptions,
+    live: &mut Live,
 ) -> SessionEnd {
     let local_addr = match transport.local_addr() {
         Ok(a) => a,
-        Err(e) => return SessionEnd::Dropped(e.to_string()),
+        Err(e) => return SessionEnd::Dropped(EndReason::ConnectionFailed, e.to_string()),
     };
-    let mut seq = HandshakeSequencer::new(Box::new(uuid_v4));
+    let (width, height) = options.quality.dimensions();
+    let mut seq = HandshakeSequencer::new(Box::new(uuid_v4)).with_dimensions(width, height);
     // Max UDP payload — a generous ceiling so an inbound datagram is never truncated.
     let mut buf = vec![0u8; 65_535];
     let started = Instant::now();
@@ -327,6 +396,7 @@ async fn stream<S: Signaling, T: Transport>(
     let mut stats = StatsAccumulator::new();
     let mut watchdog = MediaWatchdog::new();
     let mut watchdog_armed = false;
+    let mut ladder_reset = false;
     let mut last_stats_ms = 0.0_f64;
     let mut last_tick_ms = 0.0_f64;
     let mut input_seq: u32 = 0;
@@ -342,13 +412,25 @@ async fn stream<S: Signaling, T: Transport>(
     idle_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     idle_tick.tick().await; // consume the immediate first tick; first real pulse at +30 s
     let mut idle_keepalive_on = false;
-    let mut media = MediaPipeline::new(video_mid, audio_mid, frame_sink, event_tx.clone());
+    let mut media = MediaPipeline::new(
+        video_mid,
+        audio_mid,
+        frame_sink,
+        event_tx.clone(),
+        options.audio_only,
+        live,
+    );
 
     loop {
         // (a) drain poll_output
         let timeout_at = loop {
             match rtc.poll_output() {
-                Err(e) => return SessionEnd::Dropped(format!("poll_output: {e}")),
+                Err(e) => {
+                    return SessionEnd::Dropped(
+                        EndReason::ConnectionFailed,
+                        format!("poll_output: {e}"),
+                    );
+                }
                 Ok(Output::Timeout(t)) => break t,
                 Ok(Output::Transmit(t)) => {
                     let _ = transport.send_to(&t.contents, t.destination).await;
@@ -363,11 +445,11 @@ async fn stream<S: Signaling, T: Transport>(
                         &mut media,
                         event_tx,
                         &mut connected,
-                        state,
                         &mut stats,
                         &mut client_metadata_sent,
                         &mut input_seq,
                         now_ms,
+                        live.video_enabled,
                     ) {
                         return end;
                     }
@@ -408,14 +490,22 @@ async fn stream<S: Signaling, T: Transport>(
                     if let Ok(recv) = Receive::new(Protocol::Udp, source, local_addr, &buf[..n])
                         && rtc.handle_input(Input::Receive(Instant::now(), recv)).is_err()
                     {
-                        return SessionEnd::Dropped("handle_input recv".into());
+                        return SessionEnd::Dropped(
+                            EndReason::ConnectionFailed,
+                            "handle_input recv".into(),
+                        );
                     }
                 }
-                Err(e) => return SessionEnd::Dropped(e.to_string()),
+                Err(e) => {
+                    return SessionEnd::Dropped(EndReason::ConnectionFailed, e.to_string());
+                }
             },
             _ = tokio::time::sleep(sleep) => {
                 if rtc.handle_input(Input::Timeout(Instant::now())).is_err() {
-                    return SessionEnd::Dropped("handle_input timeout".into());
+                    return SessionEnd::Dropped(
+                        EndReason::ConnectionFailed,
+                        "handle_input timeout".into(),
+                    );
                 }
             }
             _ = ice_tick.tick() => {
@@ -430,8 +520,17 @@ async fn stream<S: Signaling, T: Transport>(
                 }
                 let t = started.elapsed().as_secs_f64() * 1000.0;
 
-                // Arm the watchdog once the handshake is ready (channels up).
-                if !watchdog_armed && seq.is_ready() {
+                // Reset the reconnect ladder once media flows, so a later drop retries
+                // from 3 s. Reaching the console is not enough: one that connects but
+                // sends nothing must run out of attempts, not be retried for ever.
+                if !ladder_reset && media.flowing(live.video_enabled) {
+                    ladder_reset = true;
+                    state.on_connected();
+                }
+
+                // Arm the watchdog once the handshake is ready (channels up). Not for
+                // audio-only: no video is coming.
+                if !watchdog_armed && !options.audio_only && seq.is_ready() {
                     watchdog.arm(t);
                     watchdog_armed = true;
                     // Ask for an IDR immediately so the first frame doesn't wait
@@ -445,8 +544,9 @@ async fn stream<S: Signaling, T: Transport>(
                     }
                 }
 
-                // Drive the media watchdog ~every MONITOR_TICK_MS.
-                if watchdog_armed && t - last_tick_ms >= MONITOR_TICK_MS {
+                // Drive the media watchdog ~every MONITOR_TICK_MS, unless the host
+                // turned video off: nothing is decoded then, by design.
+                if watchdog_armed && live.video_enabled && t - last_tick_ms >= MONITOR_TICK_MS {
                     last_tick_ms = t;
                     match watchdog.tick(Some(media.video_frames()), t) {
                         Some(WatchdogAction::Nudge) => {
@@ -458,7 +558,11 @@ async fn stream<S: Signaling, T: Transport>(
                             }
                         }
                         Some(WatchdogAction::Recover(reason)) => {
-                            return SessionEnd::Dropped(format!("media watchdog: {reason:?}"));
+                            let end = match reason {
+                                WatchdogReason::MediaNeverStarted => EndReason::MediaNeverStarted,
+                                WatchdogReason::MediaStalled => EndReason::MediaStalled,
+                            };
+                            return SessionEnd::Dropped(end, format!("media watchdog: {reason:?}"));
                         }
                         None => {}
                     }
@@ -468,6 +572,9 @@ async fn stream<S: Signaling, T: Transport>(
                 if t - last_stats_ms >= STATS_SAMPLE_MS {
                     last_stats_ms = t;
                     stats.set_frames_decoded(media.video_frames());
+                    stats.set_video_paused(
+                        options.audio_only || !live.video_enabled || media.await_keyframe,
+                    );
                     let _ = event_tx.send(RtcEvent::Stats(stats.sample(t)));
                 }
             }
@@ -491,8 +598,38 @@ async fn stream<S: Signaling, T: Transport>(
                     }
                 }
                 Some(EngineCommand::SetVolume(gain)) => {
+                    live.volume = gain;
                     if let Some(sink) = media.audio_sink.as_ref() {
                         sink.set_volume(gain);
+                    }
+                }
+                Some(EngineCommand::SetVideoEnabled(on)) => {
+                    if on != live.video_enabled && !options.audio_only {
+                        live.video_enabled = on;
+                        if on {
+                            // The decoder saw nothing while video was off: start again
+                            // from a keyframe, and restart the watchdog's stall clock.
+                            media.await_keyframe = true;
+                            if watchdog_armed {
+                                watchdog.arm(started.elapsed().as_secs_f64() * 1000.0);
+                            }
+                            if let Ok(bytes) = serde_json::to_vec(&keyframe_request()) {
+                                apply_write(&mut rtc, &ids, &ChannelWrite {
+                                    label: ChannelLabel::Control,
+                                    bytes,
+                                });
+                            }
+                        } else {
+                            // Flag first, then clear: the worker checks the flag
+                            // before it publishes a frame it was already decoding.
+                            media.publish.store(false, Ordering::Relaxed);
+                            if let Some(sink) = &media.frame_sink {
+                                sink.clear();
+                            }
+                        }
+                        if on {
+                            media.publish.store(true, Ordering::Relaxed);
+                        }
                     }
                 }
             },
@@ -518,7 +655,7 @@ async fn stream<S: Signaling, T: Transport>(
         }
 
         if !rtc.is_alive() {
-            return SessionEnd::Dropped("rtc not alive".into());
+            return SessionEnd::Dropped(EndReason::ConnectionFailed, "rtc not alive".into());
         }
     }
 }
@@ -563,6 +700,8 @@ impl VideoDecodeWorker {
     fn spawn(
         frame_sink: Option<Arc<SharedFrame>>,
         event_tx: mpsc::UnboundedSender<RtcEvent>,
+        announced: Arc<AtomicBool>,
+        publish: Arc<AtomicBool>,
     ) -> Option<Self> {
         let mut dec = FfmpegDecoder::new_h264().ok()?;
         let (tx, rx) = stdmpsc::channel::<(Vec<u8>, u64, bool)>();
@@ -571,7 +710,6 @@ impl VideoDecodeWorker {
         let join = std::thread::Builder::new()
             .name("rtc-decode".into())
             .spawn(move || {
-                let mut first = false;
                 // Exits when the engine drops the sender (session end / reconnect).
                 while let Ok((data, pts_micros, keyframe)) = rx.recv() {
                     let au = AccessUnit {
@@ -582,11 +720,12 @@ impl VideoDecodeWorker {
                     if dec.feed(au).is_ok() {
                         while let Some(frame) = dec.poll() {
                             frames_worker.fetch_add(1, Ordering::Relaxed);
-                            if !first {
-                                first = true;
+                            if !announced.swap(true, Ordering::Relaxed) {
                                 let _ = event_tx.send(RtcEvent::FirstFrame);
                             }
-                            if let Some(sink) = &frame_sink {
+                            if let Some(sink) = &frame_sink
+                                && publish.load(Ordering::Relaxed)
+                            {
                                 sink.put(frame); // hand to the GL thread; latest-wins
                             }
                         }
@@ -624,6 +763,16 @@ struct MediaPipeline {
     audio_sink: Option<AudioSink>,
     clip_ring: ClipRing,
     keyframe_recovery: KeyframeRecovery,
+    frame_sink: Option<Arc<SharedFrame>>,
+    /// Video was just turned back on: feed the decoder nothing until a keyframe.
+    await_keyframe: bool,
+    audio_only: bool,
+    /// `FirstFrame` was sent for this session, by the decode thread or by audio.
+    announced: Arc<AtomicBool>,
+    /// Whether the decode thread may hand frames to the renderer.
+    publish: Arc<AtomicBool>,
+    audio_seen: bool,
+    event_tx: mpsc::UnboundedSender<RtcEvent>,
 }
 
 impl MediaPipeline {
@@ -632,13 +781,30 @@ impl MediaPipeline {
         audio_mid: Mid,
         frame_sink: Option<Arc<SharedFrame>>,
         event_tx: mpsc::UnboundedSender<RtcEvent>,
+        audio_only: bool,
+        live: &Live,
     ) -> Self {
+        let audio_sink = AudioSink::new().ok();
+        if let Some(sink) = &audio_sink {
+            sink.set_volume(live.volume);
+        }
+        let announced = Arc::new(AtomicBool::new(false));
+        let publish = Arc::new(AtomicBool::new(live.video_enabled));
         Self {
             video_mid,
             audio_mid,
-            video: VideoDecodeWorker::spawn(frame_sink, event_tx),
+            video: if audio_only {
+                None
+            } else {
+                VideoDecodeWorker::spawn(
+                    frame_sink.clone(),
+                    event_tx.clone(),
+                    Arc::clone(&announced),
+                    Arc::clone(&publish),
+                )
+            },
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
-            audio_sink: AudioSink::new().ok(),
+            audio_sink,
             clip_ring: ClipRing::with_clock(
                 20.0,
                 VideoTrackConfig::default(),
@@ -652,6 +818,24 @@ impl MediaPipeline {
                 }),
             ),
             keyframe_recovery: KeyframeRecovery::default(),
+            frame_sink,
+            // A session that starts with video off resumes from its first keyframe.
+            await_keyframe: !live.video_enabled,
+            audio_only,
+            announced,
+            publish,
+            audio_seen: false,
+            event_tx,
+        }
+    }
+
+    /// Whether the media this session is meant to play has started arriving: video,
+    /// or sound when no video is being decoded.
+    fn flowing(&self, video_enabled: bool) -> bool {
+        if self.audio_only || !video_enabled {
+            self.audio_seen
+        } else {
+            self.video_frames() > 0
         }
     }
 
@@ -671,18 +855,15 @@ fn handle_event(
     media: &mut MediaPipeline,
     event_tx: &mpsc::UnboundedSender<RtcEvent>,
     connected: &mut bool,
-    state: &mut ConnectionState,
     stats: &mut StatsAccumulator,
     client_metadata_sent: &mut bool,
     input_seq: &mut u32,
     now_ms: f64,
+    video_enabled: bool,
 ) -> Option<SessionEnd> {
     match ev {
         Event::Connected => {
             *connected = true;
-            // Reset the reconnect backoff: this session reached DTLS-up, so a later
-            // drop should retry from 3s rather than continue climbing the ladder.
-            state.on_connected();
             let _ = event_tx.send(RtcEvent::Connected);
         }
         // The 4 channels were registered at offer time (connect()); their str0m ids
@@ -713,9 +894,10 @@ fn handle_event(
                 }
             }
             if let Some(reason) = seq.take_disconnect() {
-                return Some(SessionEnd::Dropped(format!(
-                    "server disconnect: {reason:?}"
-                )));
+                return Some(SessionEnd::ConsoleEnded(match reason {
+                    DisconnectReason::Other(text) => text,
+                    other => format!("{other:?}"),
+                }));
             }
         }
         Event::MediaData(data) => {
@@ -729,12 +911,19 @@ fn handle_event(
                 // Hand the access unit to the decode thread (non-blocking) so the
                 // engine loop keeps draining the socket. Decode, the frame
                 // counter, FirstFrame, and GL publishing all happen on the worker.
-                if let Some(v) = &media.video {
+                if media.await_keyframe && data.is_keyframe() {
+                    media.await_keyframe = false;
+                }
+                if video_enabled
+                    && !media.await_keyframe
+                    && let Some(v) = &media.video
+                {
                     v.feed(data.data.to_vec(), pts, data.is_keyframe());
                 }
-                if media
-                    .keyframe_recovery
-                    .on_frame(data.contiguous, data.is_keyframe(), now_ms)
+                if video_enabled
+                    && media
+                        .keyframe_recovery
+                        .on_frame(data.contiguous, data.is_keyframe(), now_ms)
                     && let Ok(bytes) = serde_json::to_vec(&keyframe_request())
                 {
                     apply_write(
@@ -747,6 +936,14 @@ fn handle_event(
                     );
                 }
             } else if data.mid == media.audio_mid {
+                media.audio_seen = true;
+                // With no video being decoded, sound is what tells the host the
+                // stream is up.
+                if (media.audio_only || !video_enabled)
+                    && !media.announced.swap(true, Ordering::Relaxed)
+                {
+                    let _ = media.event_tx.send(RtcEvent::FirstFrame);
+                }
                 let a_pts = media_time_micros(&data);
                 let a_rtp = (a_pts as i128 * 48 / 1000) as u32; // µs → 48 kHz ticks
                 media.clip_ring.push_audio(data.data.to_vec(), a_rtp);

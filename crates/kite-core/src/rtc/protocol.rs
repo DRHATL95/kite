@@ -224,10 +224,27 @@ pub const CONFIG_ENTRIES: [ConfigEntry; 6] = [
 /// In production, pass `|| uuid_v4()`.  In tests, pass a deterministic string.
 ///
 /// dataChannels.ts:255-269 (sendConfigMessages)
-pub fn config_messages(mut make_id: impl FnMut() -> String) -> Vec<DcMessage> {
+pub fn config_messages(make_id: impl FnMut() -> String) -> Vec<DcMessage> {
+    config_messages_for(1920, 1080, make_id)
+}
+
+/// The same six messages, asking the console for a `width` x `height` picture.
+pub fn config_messages_for(
+    width: u32,
+    height: u32,
+    mut make_id: impl FnMut() -> String,
+) -> Vec<DcMessage> {
+    let dimensions = crate::rtc::options::dimensions_content(width, height);
     CONFIG_ENTRIES
         .iter()
-        .map(|e| DcMessage::new(e.target, e.content, make_id()))
+        .map(|e| {
+            let content = if e.target.ends_with("/dimensionschanged") {
+                dimensions.as_str()
+            } else {
+                e.content
+            };
+            DcMessage::new(e.target, content, make_id())
+        })
         .collect()
 }
 

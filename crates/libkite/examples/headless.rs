@@ -2,9 +2,12 @@
 //! console (or `XBOX_SERVER_ID`), count decoded frames for `KITE_HEADLESS_SECONDS`
 //! (default 15), disconnect. Nothing is drawn.
 //!
+//! Options: `KITE_QUALITY` = auto | high | medium | low, `KITE_AUDIO_ONLY=1`,
+//! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on 5 s later.
+//!
 //! Talks to the real console, so it only runs with `XBOX_E2E=1`:
 //! `XBOX_E2E=1 cargo run -p libkite --features native-webrtc --example headless`
-//! Exit code 0 means frames were decoded.
+//! Exit code 0 means media arrived: frames were decoded, or sound in audio-only.
 
 use std::ffi::{CStr, CString, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,12 +15,13 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use libkite::{
-    KiteEvent, KiteEventKind, KiteStatus, kite_connect, kite_disconnect, kite_free,
-    kite_list_consoles, kite_new,
+    KiteConnectOptions, KiteEvent, KiteEventKind, KiteQuality, KiteStatus, kite_connect,
+    kite_disconnect, kite_free, kite_list_consoles, kite_new, kite_set_video_enabled,
 };
 
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicBool = AtomicBool::new(false);
+static MEDIA: AtomicBool = AtomicBool::new(false);
 static CONSOLES: Mutex<Option<String>> = Mutex::new(None);
 
 unsafe extern "C" fn on_event(_user: *mut c_void, event: *const KiteEvent) {
@@ -46,6 +50,11 @@ unsafe extern "C" fn on_event(_user: *mut c_void, event: *const KiteEvent) {
             FAILED.store(true, Ordering::Relaxed);
             println!("error: {text}");
         }
+        KiteEventKind::FirstFrame => {
+            MEDIA.store(true, Ordering::Relaxed);
+            println!("FirstFrame");
+        }
+        KiteEventKind::Disconnected => println!("Disconnected ({:?}) {text}", event.end_reason),
         kind => println!("{kind:?} {text}"),
     }
 }
@@ -90,10 +99,34 @@ fn main() {
     if let Some(server_id) = server_id {
         let server_id = CString::new(server_id).expect("server id has no NUL");
         // SAFETY: `server_id` is a valid NUL-terminated string for the call.
-        let status = unsafe { kite_connect(engine, server_id.as_ptr()) };
+        let options = KiteConnectOptions {
+            quality: match std::env::var("KITE_QUALITY").as_deref() {
+                Ok("high") => KiteQuality::High,
+                Ok("medium") => KiteQuality::Medium,
+                Ok("low") => KiteQuality::Low,
+                _ => KiteQuality::Auto,
+            } as u32,
+            audio_only: u8::from(std::env::var("KITE_AUDIO_ONLY").as_deref() == Ok("1")),
+            volume: 1.0,
+        };
+        println!("options: {options:?}");
+        // SAFETY: both pointers are valid for the call.
+        let status = unsafe { kite_connect(engine, server_id.as_ptr(), &options) };
         assert_eq!(status, KiteStatus::Ok);
-        std::thread::sleep(Duration::from_secs(seconds));
-        ok = FRAMES.load(Ordering::Relaxed) > 0;
+        let video_off_at: Option<u64> = std::env::var("KITE_VIDEO_OFF_AT")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        for second in 0..seconds {
+            if Some(second) == video_off_at {
+                println!("video off: {:?}", kite_set_video_enabled(engine, false));
+            }
+            if Some(second) == video_off_at.map(|at| at + 5) {
+                println!("video on: {:?}", kite_set_video_enabled(engine, true));
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        ok = MEDIA.load(Ordering::Relaxed)
+            && (options.audio_only == 1 || FRAMES.load(Ordering::Relaxed) > 0);
         println!("disconnect: {:?}", kite_disconnect(engine));
     } else {
         println!("no console to connect to");
