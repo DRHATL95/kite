@@ -27,8 +27,8 @@ const FRAGMENT: &str = r#"
     uniform sampler2D v_tex;
     void main() {
         float y = (texture(y_tex, v_uv).r - 0.0627) * 1.1644;
-        float u = texture(u_tex, v_uv).r - 0.5;
-        float v = texture(v_tex, v_uv).r - 0.5;
+        float u = texture(u_tex, v_uv).r - 0.5020;
+        float v = texture(v_tex, v_uv).r - 0.5020;
         vec3 rgb = vec3(y + 1.7927 * v, y - 0.2132 * u - 0.5329 * v, y + 2.1124 * u);
         color = vec4(clamp(rgb, 0.0, 1.0), 1.0);
     }"#;
@@ -96,7 +96,13 @@ impl Renderer {
                 (glow::VERTEX_SHADER, VERTEX),
                 (glow::FRAGMENT_SHADER, FRAGMENT),
             ] {
-                let shader = gl.create_shader(kind)?;
+                let shader = match gl.create_shader(kind) {
+                    Ok(shader) => shader,
+                    Err(e) => {
+                        gl.delete_program(program);
+                        return Err(e);
+                    }
+                };
                 gl.shader_source(shader, &format!("{header}{source}"));
                 gl.compile_shader(shader);
                 let compiled = gl.get_shader_compile_status(shader);
@@ -116,10 +122,25 @@ impl Renderer {
                 return Err(format!("video shader did not link: {log}"));
             }
             gl.use_program(Some(program));
-            let vao = gl.create_vertex_array()?;
             let mut textures = Vec::with_capacity(3);
+            // On failure, free what was made: the context may well live on.
+            let undo = |gl: &glow::Context, vao, textures: &[glow::Texture], e: String| {
+                for texture in textures {
+                    gl.delete_texture(*texture);
+                }
+                if let Some(vao) = vao {
+                    gl.delete_vertex_array(vao);
+                }
+                gl.delete_program(program);
+                e
+            };
+            let vao = gl
+                .create_vertex_array()
+                .map_err(|e| undo(&gl, None, &textures, e))?;
             for (unit, name) in ["y_tex", "u_tex", "v_tex"].into_iter().enumerate() {
-                let texture = gl.create_texture()?;
+                let texture = gl
+                    .create_texture()
+                    .map_err(|e| undo(&gl, Some(vao), &textures, e))?;
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                 for (key, value) in [
@@ -153,7 +174,8 @@ impl Renderer {
     ///
     /// # Safety
     /// The context this renderer was made on must be current on this thread, and
-    /// `fbo` must name a framebuffer of that context (0 for the default one).
+    /// `fbo` must name a framebuffer of that context (0 for the default one). The
+    /// state that decides how much GL reads from a plane is set here, not assumed.
     pub(crate) unsafe fn draw(
         &mut self,
         frame: Option<&DecodedFrame>,
@@ -175,7 +197,13 @@ impl Renderer {
                 let size = (frame.width, frame.height);
                 let resized = self.picture != Some(size);
                 self.picture = Some(size);
+                // Rows are packed tight and read from the slice itself. Anything
+                // else left in this state would make GL read past the plane.
+                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
                 gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+                gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
+                gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, 0);
+                gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, 0);
                 for (unit, (w, h, bytes)) in planes.into_iter().enumerate() {
                     let (w, h) = (w as i32, h as i32);
                     gl.active_texture(glow::TEXTURE0 + unit as u32);
@@ -208,6 +236,17 @@ impl Renderer {
                     }
                 }
             }
+            // Nothing may clip, blend away or discard the picture.
+            for switch in [
+                glow::SCISSOR_TEST,
+                glow::BLEND,
+                glow::DEPTH_TEST,
+                glow::STENCIL_TEST,
+                glow::CULL_FACE,
+            ] {
+                gl.disable(switch);
+            }
+            gl.color_mask(true, true, true, true);
             gl.viewport(0, 0, width, height);
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);

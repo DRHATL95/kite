@@ -263,12 +263,19 @@ enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
 /**
  * Prepare to draw video with the OpenGL context that is current on this thread:
  * desktop GL 3.3 or later, or GLES 3.0 or later. Call it from the video control
- * when its context is created (Avalonia: `OnOpenGlInit`), and again if the context
- * is ever recreated. One context per thread.
+ * when its context is created (Avalonia: `OnOpenGlInit`). One engine and one context
+ * per thread. If the context is lost and recreated, call it again; to set up again
+ * on a context that is still alive, call `kite_gl_deinit` first or its objects leak.
+ *
+ * The context should be the video control's own. libkite sets the GL state it needs
+ * and restores none of it: after `kite_gl_init` and each `kite_gl_render` the bound
+ * framebuffer, viewport, program, vertex array, textures on units 0 to 2, active
+ * texture unit, pixel unpack state, clear colour, and the scissor, blend, depth,
+ * stencil and cull switches are libkite's.
  *
  * # Safety
  * A GL context must be current on this thread, and `loader` must return that
- * context's functions.
+ * context's functions. With no current context the process aborts.
  */
 enum KiteStatus kite_gl_init(KiteHandle handle, KiteGlLoader loader);
 

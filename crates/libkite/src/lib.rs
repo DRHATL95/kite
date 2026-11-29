@@ -219,7 +219,9 @@ type Sessions = session::Sessions<LiveStream>;
 struct LiveStream {
     handle: kite_core::rtc::engine::RtcHandle,
     input: Arc<input::Shared>,
+    /// This stream's frames, and the engine's slot naming whose are on screen.
     frames: Arc<SharedFrame>,
+    on_screen: Arc<Mutex<Arc<SharedFrame>>>,
 }
 
 #[cfg(feature = "native-webrtc")]
@@ -236,8 +238,16 @@ impl session::Stream for LiveStream {
     }
     fn stop(self) {
         self.handle.disconnect();
-        // Its last frame must not stay on screen.
-        self.frames.clear();
+        // Its last frame must not stay on screen. The decode thread may still be
+        // finishing one: swapping in an empty queue, not clearing this one, leaves
+        // that frame nowhere to be drawn from. A newer stream's queue is left alone.
+        let mut on_screen = self
+            .on_screen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if Arc::ptr_eq(&on_screen, &self.frames) {
+            *on_screen = SharedFrame::new();
+        }
     }
 }
 
@@ -247,9 +257,9 @@ struct Engine {
     auth: XboxAuth,
     emitter: Arc<Emitter>,
     input: Arc<input::Shared>,
-    /// Decoded frames waiting to be drawn by `kite_gl_render`.
+    /// The frame queue `kite_gl_render` draws from: the newest stream's.
     #[cfg(feature = "native-webrtc")]
-    frames: Arc<SharedFrame>,
+    on_screen: Arc<Mutex<Arc<SharedFrame>>>,
     #[cfg(feature = "native-webrtc")]
     sessions: Sessions,
 }
@@ -311,7 +321,7 @@ pub extern "C" fn kite_new(callback: KiteEventCallback, user_data: *mut c_void) 
         auth: XboxAuth::new(),
         input: Arc::default(),
         #[cfg(feature = "native-webrtc")]
-        frames: SharedFrame::new(),
+        on_screen: Arc::new(Mutex::new(SharedFrame::new())),
         #[cfg(feature = "native-webrtc")]
         sessions: Sessions::new(Arc::clone(&emitter)),
         emitter,
@@ -521,7 +531,10 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
     use kite_core::rtc::{EndReason, RtcEvent};
 
     let (auth, tasks) = (engine.auth.clone(), engine.tasks.clone());
-    let (input, frames) = (Arc::clone(&engine.input), Arc::clone(&engine.frames));
+    let input = Arc::clone(&engine.input);
+    // The screen goes to the new stream now: black until its first frame.
+    let (frames, on_screen) = (SharedFrame::new(), Arc::clone(&engine.on_screen));
+    *on_screen.lock().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&frames);
     let start = move || {
         if !tasks
             .block_on(auth.load_cached_tokens())
@@ -575,6 +588,7 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
             handle,
             input,
             frames,
+            on_screen,
         };
         Ok((stream, events))
     };
@@ -634,19 +648,36 @@ pub extern "C" fn kite_set_video_enabled(handle: KiteHandle, enabled: bool) -> K
 pub type KiteGlLoader = Option<unsafe extern "C" fn(name: *const c_char) -> *const c_void>;
 
 #[cfg(feature = "native-webrtc")]
+/// What one GL thread draws with.
+#[cfg(feature = "native-webrtc")]
+struct Drawing {
+    renderer: gl::Renderer,
+    /// The engine it was set up for.
+    owner: KiteHandle,
+    /// The frame queue its picture came from.
+    source: Option<Arc<SharedFrame>>,
+}
+
+#[cfg(feature = "native-webrtc")]
 thread_local! {
-    /// The renderer of the GL context this thread draws with.
-    static RENDERER: RefCell<Option<gl::Renderer>> = const { RefCell::new(None) };
+    static DRAWING: RefCell<Option<Drawing>> = const { RefCell::new(None) };
 }
 
 /// Prepare to draw video with the OpenGL context that is current on this thread:
 /// desktop GL 3.3 or later, or GLES 3.0 or later. Call it from the video control
-/// when its context is created (Avalonia: `OnOpenGlInit`), and again if the context
-/// is ever recreated. One context per thread.
+/// when its context is created (Avalonia: `OnOpenGlInit`). One engine and one context
+/// per thread. If the context is lost and recreated, call it again; to set up again
+/// on a context that is still alive, call `kite_gl_deinit` first or its objects leak.
+///
+/// The context should be the video control's own. libkite sets the GL state it needs
+/// and restores none of it: after `kite_gl_init` and each `kite_gl_render` the bound
+/// framebuffer, viewport, program, vertex array, textures on units 0 to 2, active
+/// texture unit, pixel unpack state, clear colour, and the scissor, blend, depth,
+/// stencil and cull switches are libkite's.
 ///
 /// # Safety
 /// A GL context must be current on this thread, and `loader` must return that
-/// context's functions.
+/// context's functions. With no current context the process aborts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kite_gl_init(handle: KiteHandle, loader: KiteGlLoader) -> KiteStatus {
     if let Err(status) = engine(handle) {
@@ -667,9 +698,13 @@ pub unsafe extern "C" fn kite_gl_init(handle: KiteHandle, loader: KiteGlLoader) 
         // SAFETY: that context is current, as the caller promises.
         match unsafe { gl::Renderer::new(context) } {
             Ok(renderer) => {
-                // A renderer already here belonged to a context that is gone, and its
-                // objects went with it: it is dropped without touching GL.
-                RENDERER.set(Some(renderer));
+                // A renderer already here is taken to belong to a context that is
+                // gone, its objects with it: it is dropped without touching GL.
+                DRAWING.set(Some(Drawing {
+                    renderer,
+                    owner: handle,
+                    source: None,
+                }));
                 KiteStatus::Ok
             }
             Err(message) => fail(message),
@@ -704,16 +739,30 @@ pub unsafe extern "C" fn kite_gl_render(
     };
     #[cfg(feature = "native-webrtc")]
     {
-        RENDERER.with_borrow_mut(|renderer| {
-            let Some(renderer) = renderer else {
-                return fail("kite_gl_render was called before kite_gl_init on this thread");
+        DRAWING.with_borrow_mut(|drawing| {
+            let Some(drawing) = drawing.as_mut().filter(|d| d.owner == handle) else {
+                return fail(
+                    "kite_gl_render needs kite_gl_init first, on this thread and for this engine",
+                );
             };
-            if engine.frames.take_cleared() {
-                renderer.forget();
+            let frames = Arc::clone(
+                &engine
+                    .on_screen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
+            // A different stream, or video turned off: the old picture goes.
+            let same_source = drawing
+                .source
+                .as_ref()
+                .is_some_and(|source| Arc::ptr_eq(source, &frames));
+            if !same_source || frames.take_cleared() {
+                drawing.renderer.forget();
             }
-            let frame = engine.frames.take_due(std::time::Instant::now());
+            let frame = frames.take_due(std::time::Instant::now());
+            drawing.source = Some(frames);
             // SAFETY: the caller promises the context and framebuffer.
-            unsafe { renderer.draw(frame.as_ref(), fbo, width, height) };
+            unsafe { drawing.renderer.draw(frame.as_ref(), fbo, width, height) };
             KiteStatus::Ok
         })
     }
@@ -733,9 +782,9 @@ pub unsafe extern "C" fn kite_gl_render(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kite_gl_deinit() -> KiteStatus {
     #[cfg(feature = "native-webrtc")]
-    if let Some(renderer) = RENDERER.take() {
+    if let Some(drawing) = DRAWING.take() {
         // SAFETY: the caller promises the context is current.
-        unsafe { renderer.destroy() };
+        unsafe { drawing.renderer.destroy() };
     }
     KiteStatus::Ok
 }
