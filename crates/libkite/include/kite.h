@@ -51,6 +51,10 @@ typedef enum KiteEventKind {
    * A command failed. `text` is the message.
    */
   KITE_EVENT_KIND_ERROR = 11,
+  /**
+   * `kite_save_clip` wrote a clip. `text` is the path of the MP4.
+   */
+  KITE_EVENT_KIND_CLIP_SAVED = 12,
 } KiteEventKind;
 
 /**
@@ -175,6 +179,12 @@ typedef struct KiteConnectOptions {
    * clamped to that range.
    */
   float volume;
+  /**
+   * Seconds a clip holds, at most 60 (1.x offers 15, 30 and 60). 0 turns clipping
+   * off: nothing is buffered and `kite_save_clip` reports an error. With null
+   * options it is 30.
+   */
+  uint32_t clip_seconds;
 } KiteConnectOptions;
 
 /**
@@ -232,7 +242,8 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 
 /**
  * Start streaming from the console with this `server_id` (from the `Consoles` event).
- * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0.
+ * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0,
+ * 30 s clips.
  * Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
  * `Disconnected`, or `Error`. A stream already running on this engine is closed
  * first, without a `Disconnected` event of its own, and so is a connect still in
@@ -246,6 +257,19 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 enum KiteStatus kite_connect(KiteHandle handle,
                              const char *server_id,
                              const struct KiteConnectOptions *options);
+
+/**
+ * Save the last seconds of the running stream as an MP4 in the folder `dir`, which
+ * is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
+ * clipping is off, see `KiteConnectOptions`, the stream has no video, or before the
+ * first keyframe). Returns
+ * `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
+ *
+ * # Safety
+ * `dir` must be null or point to a NUL-terminated string. It is not kept after the
+ * call.
+ */
+enum KiteStatus kite_save_clip(KiteHandle handle, const char *dir);
 
 /**
  * Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity; values

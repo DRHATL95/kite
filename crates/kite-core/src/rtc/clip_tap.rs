@@ -533,7 +533,13 @@ impl ClipRing {
         self.last_evict_sec = now_sec;
         let retain = self.retain_secs + EVICT_HEADROOM_SEC;
         self.video = evict_video(&self.video, now_sec, retain);
-        self.audio = evict_audio(&self.audio, now_sec, retain);
+        // Keep sound back to the oldest picture kept: keyframes are rare, so that
+        // can be well before the window, and a clip starting there needs its sound.
+        let audio_retain = self
+            .video
+            .first()
+            .map_or(retain, |v| retain.max(now_sec - v.pts_sec));
+        self.audio = evict_audio(&self.audio, now_sec, audio_retain);
     }
 
     /// Guarantee the first keyframe carries SPS (type 7) + PPS (type 8)
@@ -1027,5 +1033,29 @@ mod tests {
         assert_eq!(clip.height, 720);
         assert_eq!(clip.fps_num, 60);
         assert_eq!(clip.fps_den, 1);
+    }
+
+    /// The console sends keyframes rarely, so the clip can start well before
+    /// `retain_secs`. Its sound must start with its picture, not seconds later.
+    #[test]
+    fn audio_reaches_back_to_a_clip_that_starts_early() {
+        let mut ring = ClipRing::new(15.0);
+        // 25 s at 10 fps with keyframes at 0 s and 20 s only; Opus every 20 ms.
+        for i in 0..250u32 {
+            let key = i == 0 || i == 200;
+            let bytes = if key { keyframe_bytes() } else { delta_bytes() };
+            ring.push_video(bytes, i * 9_000, key);
+            for j in 0..5u32 {
+                ring.push_audio(vec![0x24], (i * 5 + j) * 960);
+            }
+        }
+        let clip = ring.assemble().unwrap();
+        // Anchored on the 0 s keyframe: the 20 s one is inside the 15 s window.
+        assert_eq!(clip.start_sec, 0.0);
+        let first_audio = clip.audio.first().unwrap().pts_sec;
+        assert!(
+            first_audio - clip.start_sec < 0.05,
+            "sound starts {first_audio} s after the picture"
+        );
     }
 }

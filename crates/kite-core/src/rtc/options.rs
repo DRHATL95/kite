@@ -44,7 +44,12 @@ pub struct StreamOptions {
     /// Starting playback gain: 0.0 is mute, 1.0 is unity. Changed later with
     /// `RtcHandle::set_volume`; the engine keeps the latest value across reconnects.
     pub volume: f32,
+    /// How many seconds a clip holds. 0 turns clipping off: nothing is buffered.
+    pub clip_seconds: u32,
 }
+
+/// The longest clip, as in 1.x (15, 30 or 60 s). A 60 s buffer at 17 Mbps is ~130 MB.
+pub const MAX_CLIP_SECONDS: u32 = 60;
 
 impl Default for StreamOptions {
     fn default() -> Self {
@@ -52,6 +57,7 @@ impl Default for StreamOptions {
             quality: Quality::Auto,
             audio_only: false,
             volume: 1.0,
+            clip_seconds: 30,
         }
     }
 }
