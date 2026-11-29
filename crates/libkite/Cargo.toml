@@ -20,6 +20,8 @@ serde_json.workspace = true
 # ponytail: XInput sees Xbox-compatible pads only. Revisit once the Avalonia window
 # exists to test the other backend's focus rule with.
 gilrs = { version = "0.11", default-features = false, features = ["xinput"], optional = true }
+# Draws the video in the host's GL context.
+glow = { workspace = true, optional = true }
 
 [dev-dependencies]
 cbindgen = { version = "0.29", default-features = false }
@@ -27,7 +29,7 @@ cbindgen = { version = "0.29", default-features = false }
 [features]
 # Streaming needs the native media stack (str0m, FFmpeg). Without it the library
 # still builds and signs in, and kite_connect returns KITE_STATUS_UNSUPPORTED.
-native-webrtc = ["kite-core/native-webrtc", "dep:gilrs"]
+native-webrtc = ["kite-core/native-webrtc", "dep:gilrs", "dep:glow"]
 
 [[example]]
 name = "headless"
