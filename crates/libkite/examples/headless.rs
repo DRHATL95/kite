@@ -7,8 +7,8 @@
 //! Exit code 0 means frames were decoded.
 
 use std::ffi::{CStr, CString, c_void};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use libkite::{
@@ -32,7 +32,9 @@ unsafe extern "C" fn on_event(_user: *mut c_void, event: *const KiteEvent) {
             .into_owned()
     };
     match event.kind {
-        KiteEventKind::Consoles => *CONSOLES.lock().unwrap() = Some(text),
+        KiteEventKind::Consoles => {
+            *CONSOLES.lock().unwrap_or_else(PoisonError::into_inner) = Some(text)
+        }
         KiteEventKind::Stats => {
             FRAMES.store(event.frames_decoded, Ordering::Relaxed);
             println!(
@@ -72,7 +74,11 @@ fn main() {
         assert_eq!(kite_list_consoles(engine), KiteStatus::Ok);
         let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && !FAILED.load(Ordering::Relaxed) {
-            if let Some(json) = CONSOLES.lock().unwrap().take() {
+            if let Some(json) = CONSOLES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+            {
                 return first_server_id(&json);
             }
             std::thread::sleep(Duration::from_millis(50));
