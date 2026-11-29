@@ -15,6 +15,7 @@ pub struct StatsAccumulator {
     last_sample_ms: Option<f64>,
     last_bytes: u64,
     last_frames: u64,
+    video_paused: bool,
 }
 
 impl StatsAccumulator {
@@ -32,6 +33,12 @@ impl StatsAccumulator {
         self.frames_total = total;
     }
 
+    /// Say whether video is deliberately not being decoded (audio-only, or turned
+    /// off by the host), so its absence is not counted as a freeze.
+    pub fn set_video_paused(&mut self, paused: bool) {
+        self.video_paused = paused;
+    }
+
     /// Produce a snapshot for `now_ms`, computing rates over the window since the
     /// previous sample. The first sample establishes a baseline (zero rates).
     pub fn sample(&mut self, now_ms: f64) -> StatsSnapshot {
@@ -43,7 +50,7 @@ impl StatsAccumulator {
                 bitrate_kbps = ((bytes_delta as f64 * 8.0) / dt / 1000.0).round() as u32;
                 let frames_delta = self.frames_total.saturating_sub(self.last_frames);
                 fps = (frames_delta as f64 / dt).round() as u32;
-                if frames_delta == 0 && self.frames_total > 0 {
+                if frames_delta == 0 && self.frames_total > 0 && !self.video_paused {
                     self.freeze_count += 1;
                 }
             }
@@ -63,6 +70,18 @@ impl StatsAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_new_frames_is_a_freeze_unless_video_is_paused() {
+        let mut a = StatsAccumulator::new();
+        a.set_frames_decoded(120);
+        a.sample(0.0);
+        assert_eq!(a.sample(2000.0).freeze_count, 1);
+        a.set_video_paused(true);
+        assert_eq!(a.sample(4000.0).freeze_count, 1);
+        a.set_video_paused(false);
+        assert_eq!(a.sample(6000.0).freeze_count, 2);
+    }
 
     #[test]
     fn first_sample_is_baseline_zero_rates() {

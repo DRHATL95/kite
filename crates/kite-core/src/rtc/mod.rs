@@ -30,6 +30,7 @@ pub mod transport;
 pub mod clip_tap;
 pub mod input;
 pub mod keepalive;
+pub mod options;
 pub mod protocol;
 pub mod stats;
 pub mod watchdog;
@@ -68,15 +69,33 @@ pub type Result<T> = std::result::Result<T, RtcError>;
 pub enum RtcEvent {
     Connecting,
     Connected,
-    /// First decoded video frame presented — UI leaves the "connecting" state.
-    /// (Phase 2: emitted on the first *received* video AU; decode lands Phase 3.)
+    /// Media is flowing: the first video frame was decoded, or the first audio packet
+    /// arrived when no video is being decoded (audio-only, or video turned off). The
+    /// host leaves its "connecting" state.
     FirstFrame,
     /// A reconnect attempt is starting (1-based attempt number).
     Reconnecting {
         attempt: u32,
     },
     Stats(StatsSnapshot),
-    Disconnected(String),
+    /// The stream is over and will not reconnect. `detail` is for logs.
+    Disconnected {
+        reason: EndReason,
+        detail: String,
+    },
+}
+
+/// Why a stream ended, for the host to choose its message from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndReason {
+    /// The console ended the session: powered off, standby, another user, idle kick.
+    ConsoleDisconnected,
+    /// Connected, but no video ever arrived.
+    MediaNeverStarted,
+    /// Video stopped arriving and reconnecting did not bring it back.
+    MediaStalled,
+    /// Could not connect, or the connection was lost and reconnecting failed.
+    ConnectionFailed,
 }
 
 /// Lightweight stats sample for the diagnostics HUD (cheap to clone/serialize).

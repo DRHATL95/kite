@@ -682,7 +682,7 @@ mod tauri_commands {
                 frames_decoded: s.frames_decoded,
                 freeze_count: s.freeze_count,
             },
-            RtcEvent::Disconnected(reason) => RtcEventDto::Disconnected { reason },
+            RtcEvent::Disconnected { detail, .. } => RtcEventDto::Disconnected { reason: detail },
         }
     }
 
@@ -849,8 +849,14 @@ mod tauri_commands {
             // opaque data that originates from the xHome API, not user input, so
             // the engine sources its own default rather than trusting a JS string
             // in the request URL. (Pass `None` → engine/signaling default.)
-            let mut handle = crate::rtc::engine::spawn(auth, server_id, None, frame_sink)
-                .map_err(|e| format!("engine spawn: {e}"))?;
+            let mut handle = crate::rtc::engine::spawn(
+                auth,
+                server_id,
+                None,
+                frame_sink,
+                crate::rtc::options::StreamOptions::default(),
+            )
+            .map_err(|e| format!("engine spawn: {e}"))?;
 
             // Take the event receiver out of the handle before locking it away.
             let rx = handle

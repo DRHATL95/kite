@@ -57,6 +57,12 @@ pub trait Signaling: Send {
     async fn end_session(&self, _session: &SessionInfo) -> Result<()> {
         Ok(())
     }
+
+    /// Renew whatever credentials the next `create_session` needs. Called before each
+    /// reconnect, because a stream can outlive the tokens it started with.
+    async fn refresh(&self) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Pure map: xHome `StreamConfig` → seam `SessionInfo` (keepalive defaults to 0).
@@ -83,25 +89,21 @@ pub(crate) fn ice_from(x: &crate::xhome::IceCandidate) -> IceCandidate {
 /// across its HTTP round-trip — safe and uncontended in the single-threaded
 /// engine; revisit the lock scope if the engine ever issues concurrent calls.
 pub struct XHomeSignaling {
+    auth: XboxAuth,
     client: Mutex<XHomeClient>,
 }
 
 impl XHomeSignaling {
     /// Build + log in (resolves the region base URI + gsToken). `auth` must
     /// already hold valid cached tokens (loaded via `XboxAuth::load_cached_tokens`).
-    ///
-    /// TODO(Phase 3): `login()` runs once here; the gsToken is valid ~1h and is
-    /// NOT refreshed across reconnects. A reconnect after expiry would 401 and
-    /// surface as a generic drop. Add a `Signaling::refresh` hook (or re-login on
-    /// 401) before long-lived sessions rely on reconnect. Harmless in Phase 2:
-    /// the reconnect ladder spans ≤18s, far inside the token lifetime.
     pub async fn connect(auth: XboxAuth) -> Result<Self> {
-        let mut client = XHomeClient::new(auth);
+        let mut client = XHomeClient::new(auth.clone());
         client
             .login()
             .await
             .map_err(|e| RtcError::Signaling(format!("xHome login: {e}")))?;
         Ok(Self {
+            auth,
             client: Mutex::new(client),
         })
     }
@@ -160,6 +162,21 @@ impl Signaling for XHomeSignaling {
             .await
             .map_err(|e| RtcError::Signaling(format!("keepalive: {e}")))?;
         Ok(())
+    }
+
+    /// The XSTS token and the gsToken minted from it at login both last about an
+    /// hour. Same steps as the app's `create_xhome_session` command.
+    async fn refresh(&self) -> Result<()> {
+        self.auth
+            .ensure_valid_tokens()
+            .await
+            .map_err(|e| RtcError::Signaling(format!("token refresh: {e}")))?;
+        self.client
+            .lock()
+            .await
+            .login()
+            .await
+            .map_err(|e| RtcError::Signaling(format!("xHome re-login: {e}")))
     }
 
     async fn end_session(&self, session: &SessionInfo) -> Result<()> {

@@ -55,8 +55,14 @@ fn main() -> wry::Result<()> {
         let loaded = rt.block_on(auth.load_cached_tokens()).expect("load tokens");
         assert!(loaded, "sign in first (app or wsl_login)");
         // Keep the handle alive for the program's lifetime by leaking it.
-        let handle =
-            engine::spawn(auth, server_id, None, Some(Arc::clone(&frames))).expect("spawn engine");
+        let handle = engine::spawn(
+            auth,
+            server_id,
+            None,
+            Some(Arc::clone(&frames)),
+            Default::default(),
+        )
+        .expect("spawn engine");
         std::mem::forget(handle);
         std::mem::forget(rt);
     }

@@ -11,8 +11,8 @@
 //!                   6 message /streaming/* configs, control videoKeyframeRequested
 
 use crate::rtc::protocol::{
-    self, DisconnectReason, InboundMsg, config_messages, control_authorization, gamepad_changed,
-    keyframe_request,
+    self, DisconnectReason, InboundMsg, config_messages_for, control_authorization,
+    gamepad_changed, keyframe_request,
 };
 
 /// The four Xbox channels. Order matches creation order (SCTP stream ids 0..3).
@@ -58,6 +58,8 @@ pub struct HandshakeSequencer {
     handshake_sent: bool,
     acked: bool,
     make_id: Box<dyn FnMut() -> String + Send>,
+    /// Picture size asked of the console, as (width, height).
+    dimensions: (u32, u32),
     disconnect: Option<DisconnectReason>,
     idle_warning: Option<u32>,
 }
@@ -69,9 +71,16 @@ impl HandshakeSequencer {
             handshake_sent: false,
             acked: false,
             make_id,
+            dimensions: (1920, 1080),
             disconnect: None,
             idle_warning: None,
         }
+    }
+
+    /// Ask the console for a picture of this size instead of 1080p.
+    pub fn with_dimensions(mut self, width: u32, height: u32) -> Self {
+        self.dimensions = (width, height);
+        self
     }
 
     /// True once HandshakeAck has been processed (the session is "ready").
@@ -135,8 +144,9 @@ impl HandshakeSequencer {
             label: ChannelLabel::Control,
             bytes: serde_json::to_vec(&gamepad_changed()).expect("serialize"),
         });
+        let (width, height) = self.dimensions;
         let id = &mut self.make_id;
-        for msg in config_messages(id) {
+        for msg in config_messages_for(width, height, id) {
             out.push(ChannelWrite {
                 label: ChannelLabel::Message,
                 bytes: serde_json::to_vec(&msg).expect("serialize"),
@@ -226,6 +236,27 @@ mod tests {
             data: ack,
         });
         assert!(again.is_empty());
+    }
+
+    #[test]
+    fn the_burst_asks_for_the_configured_picture_size() {
+        let mut seq = HandshakeSequencer::new(Box::new(det_ids())).with_dimensions(1280, 720);
+        let _ = seq.on_event(ChannelEvent::Opened(ChannelLabel::Message));
+        let w = seq.on_event(ChannelEvent::Inbound {
+            label: ChannelLabel::Message,
+            data: br#"{"type":"HandshakeAck"}"#.to_vec(),
+        });
+        let dimensions: Vec<serde_json::Value> = w
+            .iter()
+            .map(|x| serde_json::from_slice::<serde_json::Value>(&x.bytes).unwrap())
+            .filter(|v| v["target"] == "/streaming/characteristics/dimensionschanged")
+            .collect();
+        assert_eq!(dimensions.len(), 1);
+        let content: serde_json::Value =
+            serde_json::from_str(dimensions[0]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(content["preferredWidth"], 1280);
+        assert_eq!(content["preferredHeight"], 720);
+        assert_eq!(content["safeAreaRight"], 1280);
     }
 
     #[test]

@@ -13,7 +13,7 @@
 //! that is the only file a host author reads.
 //!
 //! Not here yet: drawing video into the host's GL context (waits on the Linux spike),
-//! stream options, gamepads, clip. Until gamepads land, a connected session sends
+//! gamepads, clip. Until gamepads land, a connected session sends
 //! neutral input so the console does not drop it as idle.
 
 use std::cell::{Cell, RefCell};
@@ -24,6 +24,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use kite_core::auth::XboxAuth;
+use kite_core::rtc::options::{Quality, StreamOptions};
 use kite_core::xhome::XHomeClient;
 
 #[cfg(any(test, feature = "native-webrtc"))]
@@ -71,6 +72,50 @@ pub enum KiteEventKind {
     Error = 11,
 }
 
+/// Why a stream ended. Set on `Disconnected` events; `text` has the detail for logs.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KiteEndReason {
+    /// Not a `Disconnected` event.
+    None = 0,
+    /// `kite_disconnect` was called.
+    HostClosed = 1,
+    /// The console ended the session: powered off, standby, another user, idle kick.
+    ConsoleDisconnected = 2,
+    /// Connected, but no video ever arrived.
+    MediaNeverStarted = 3,
+    /// Video stopped arriving and reconnecting did not bring it back.
+    MediaStalled = 4,
+    /// Could not connect, or the connection was lost and reconnecting failed.
+    ConnectionFailed = 5,
+}
+
+/// Values for `KiteConnectOptions.quality`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KiteQuality {
+    /// 1080p, no bitrate cap.
+    Auto = 0,
+    /// 1080p, 15 Mbit/s.
+    High = 1,
+    /// 720p, 8 Mbit/s.
+    Medium = 2,
+    /// 720p, 4 Mbit/s.
+    Low = 3,
+}
+
+/// Options for one stream. They hold until it ends, reconnects included.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct KiteConnectOptions {
+    /// A `KiteQuality` value.
+    pub quality: u32,
+    /// Stream sound only: no video is negotiated, decoded or drawn.
+    pub audio_only: bool,
+    /// Starting volume: 0.0 is mute, 1.0 is unity, 2.0 the maximum.
+    pub volume: f32,
+}
+
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct KiteEvent {
@@ -82,6 +127,7 @@ pub struct KiteEvent {
     pub fps: u32,
     pub freeze_count: u32,
     pub frames_decoded: u64,
+    pub end_reason: KiteEndReason,
 }
 
 /// Called on a libkite thread for every event. `user_data` is passed back untouched.
@@ -120,6 +166,7 @@ impl Emitter {
             fps: 0,
             freeze_count: 0,
             frames_decoded: 0,
+            end_reason: KiteEndReason::None,
         };
         fill(&mut event);
         // SAFETY: the host supplied this function pointer and `user_data` together in
@@ -136,6 +183,13 @@ impl Emitter {
 
     pub(crate) fn text(&self, kind: KiteEventKind, text: &str) {
         self.emit(kind, Some(text), |_| {});
+    }
+
+    #[cfg(any(test, feature = "native-webrtc"))]
+    pub(crate) fn ended(&self, reason: KiteEndReason, text: &str) {
+        self.emit(KiteEventKind::Disconnected, Some(text), |e| {
+            e.end_reason = reason
+        });
     }
 
     fn close(&self) {
@@ -364,7 +418,31 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
     KiteStatus::Ok
 }
 
+/// Read the host's options. `None` when a value in them is not valid.
+///
+/// # Safety
+/// `options` must be null or point to a `KiteConnectOptions` valid for reads.
+unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOptions> {
+    // SAFETY: null, or valid for reads, as the caller promises.
+    let Some(options) = (unsafe { options.as_ref() }) else {
+        return Some(StreamOptions::default());
+    };
+    let quality = match options.quality {
+        q if q == KiteQuality::Auto as u32 => Quality::Auto,
+        q if q == KiteQuality::High as u32 => Quality::High,
+        q if q == KiteQuality::Medium as u32 => Quality::Medium,
+        q if q == KiteQuality::Low as u32 => Quality::Low,
+        _ => return None,
+    };
+    options.volume.is_finite().then_some(StreamOptions {
+        quality,
+        audio_only: options.audio_only,
+        volume: options.volume,
+    })
+}
+
 /// Start streaming from the console with this `server_id` (from the `Consoles` event).
+/// `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0.
 /// Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
 /// `Disconnected`, or `Error`. A stream already running on this engine is closed
 /// first, without a `Disconnected` event of its own, and so is a connect still in
@@ -372,9 +450,14 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
 /// arrive.
 ///
 /// # Safety
-/// `server_id` must be null or point to a NUL-terminated string.
+/// `server_id` must be null or point to a NUL-terminated string. `options` must be
+/// null or point to a `KiteConnectOptions`. Neither is kept after the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kite_connect(handle: KiteHandle, server_id: *const c_char) -> KiteStatus {
+pub unsafe extern "C" fn kite_connect(
+    handle: KiteHandle,
+    server_id: *const c_char,
+    options: *const KiteConnectOptions,
+) -> KiteStatus {
     let engine = match engine(handle) {
         Ok(e) => e,
         Err(status) => return status,
@@ -386,17 +469,21 @@ pub unsafe extern "C" fn kite_connect(handle: KiteHandle, server_id: *const c_ch
     let Ok(server_id) = unsafe { CStr::from_ptr(server_id) }.to_str() else {
         return KiteStatus::InvalidArgument;
     };
-    connect(&engine, server_id.to_owned())
+    // SAFETY: the caller's promise about `options` is passed on unchanged.
+    let Some(options) = (unsafe { stream_options(options) }) else {
+        return KiteStatus::InvalidArgument;
+    };
+    connect(&engine, server_id.to_owned(), options)
 }
 
 #[cfg(not(feature = "native-webrtc"))]
-fn connect(_engine: &Engine, _server_id: String) -> KiteStatus {
+fn connect(_engine: &Engine, _server_id: String, _options: StreamOptions) -> KiteStatus {
     KiteStatus::Unsupported
 }
 
 #[cfg(feature = "native-webrtc")]
-fn connect(engine: &Engine, server_id: String) -> KiteStatus {
-    use kite_core::rtc::RtcEvent;
+fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteStatus {
+    use kite_core::rtc::{EndReason, RtcEvent};
 
     let (auth, tasks) = (engine.auth.clone(), engine.tasks.clone());
     let start = move || {
@@ -406,13 +493,23 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
         {
             return Err("not signed in".to_string());
         }
-        let mut stream = kite_core::rtc::engine::spawn(auth, server_id, None, None)
+        let mut stream = kite_core::rtc::engine::spawn(auth, server_id, None, None, options)
             .map_err(|e| e.to_string())?;
         let mut events = stream.take_events();
         let next = move || events.as_mut()?.blocking_recv();
         let events: session::Events = Box::new(std::iter::from_fn(next).map(|event| {
             let event = match event {
-                RtcEvent::Disconnected(reason) => return session::Event::Ended(reason),
+                RtcEvent::Disconnected { reason, detail } => {
+                    let reason = match reason {
+                        EndReason::ConsoleDisconnected => KiteEndReason::ConsoleDisconnected,
+                        EndReason::MediaNeverStarted => KiteEndReason::MediaNeverStarted,
+                        EndReason::MediaStalled => KiteEndReason::MediaStalled,
+                        EndReason::ConnectionFailed => KiteEndReason::ConnectionFailed,
+                    };
+                    return session::Event::Ended(Box::new(move |emitter: &Emitter| {
+                        emitter.ended(reason, &detail)
+                    }));
+                }
                 event => event,
             };
             let deliver: session::Deliver = Box::new(move |emitter: &Emitter| match event {
@@ -428,7 +525,7 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
                     e.frames_decoded = s.frames_decoded;
                     e.freeze_count = s.freeze_count;
                 }),
-                RtcEvent::Disconnected(_) => {}
+                RtcEvent::Disconnected { .. } => {}
             });
             session::Event::Deliver(deliver)
         }));
@@ -438,6 +535,51 @@ fn connect(engine: &Engine, server_id: String) -> KiteStatus {
         Ok(()) => KiteStatus::Ok,
         Err(e) => fail(format!("could not start the session thread: {e}")),
     }
+}
+
+/// Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity, 2.0
+/// the maximum. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
+/// when no stream is running yet: set the starting volume in `KiteConnectOptions`.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_set_volume(handle: KiteHandle, volume: f32) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    if !volume.is_finite() {
+        return KiteStatus::InvalidArgument;
+    }
+    #[cfg(feature = "native-webrtc")]
+    if engine
+        .sessions
+        .with_stream(|s| s.set_volume(volume))
+        .is_some()
+    {
+        return KiteStatus::Ok;
+    }
+    let _ = engine;
+    KiteStatus::NotConnected
+}
+
+/// Turn the running stream's video off (sound keeps playing; nothing is decoded or
+/// drawn) or back on. It is kept across reconnects and has no effect on an audio-only
+/// stream. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_set_video_enabled(handle: KiteHandle, enabled: bool) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    #[cfg(feature = "native-webrtc")]
+    if engine
+        .sessions
+        .with_stream(|s| s.set_video_enabled(enabled))
+        .is_some()
+    {
+        return KiteStatus::Ok;
+    }
+    let _ = (engine, enabled);
+    KiteStatus::NotConnected
 }
 
 /// End the stream, or cancel a connect still in progress. Returns at once;
@@ -480,7 +622,7 @@ mod tests {
             assert_eq!(kite_list_consoles(bad), KiteStatus::InvalidHandle);
             assert_eq!(kite_disconnect(bad), KiteStatus::InvalidHandle);
             // SAFETY: a valid C string; the handle is rejected before it is read.
-            let status = unsafe { kite_connect(bad, c"id".as_ptr()) };
+            let status = unsafe { kite_connect(bad, c"id".as_ptr(), std::ptr::null()) };
             assert_eq!(status, KiteStatus::InvalidHandle);
         }
     }
@@ -500,16 +642,77 @@ mod tests {
         // SAFETY: null is allowed by the contract; the second is NUL-terminated.
         unsafe {
             assert_eq!(
-                kite_connect(h, std::ptr::null()),
+                kite_connect(h, std::ptr::null(), std::ptr::null()),
                 KiteStatus::InvalidArgument
             );
             assert_eq!(
-                kite_connect(h, c"\xff".as_ptr()),
+                kite_connect(h, c"\xff".as_ptr(), std::ptr::null()),
                 KiteStatus::InvalidArgument
             );
         }
         assert_eq!(kite_disconnect(h), KiteStatus::NotConnected);
         assert_eq!(kite_free(h), KiteStatus::Ok);
+    }
+
+    fn options(quality: u32, audio_only: bool, volume: f32) -> Option<StreamOptions> {
+        let options = KiteConnectOptions {
+            quality,
+            audio_only,
+            volume,
+        };
+        // SAFETY: points to a live struct.
+        unsafe { stream_options(&options) }
+    }
+
+    #[test]
+    fn connect_options_map_onto_the_engine_options() {
+        // SAFETY: null is allowed by the contract.
+        let defaults = unsafe { stream_options(std::ptr::null()) };
+        assert_eq!(defaults, Some(StreamOptions::default()));
+        assert_eq!(
+            options(KiteQuality::Low as u32, true, 0.5),
+            Some(StreamOptions {
+                quality: Quality::Low,
+                audio_only: true,
+                volume: 0.5,
+            })
+        );
+        assert_eq!(
+            options(KiteQuality::High as u32, false, 1.0).map(|o| o.quality),
+            Some(Quality::High)
+        );
+        assert_eq!(
+            options(KiteQuality::Medium as u32, false, 1.0).map(|o| o.quality),
+            Some(Quality::Medium)
+        );
+    }
+
+    #[test]
+    fn connect_options_with_a_value_out_of_range_are_rejected() {
+        assert_eq!(options(4, false, 1.0), None);
+        assert_eq!(options(0, false, f32::NAN), None);
+        assert_eq!(options(0, false, f32::INFINITY), None);
+        let h = kite_new(None, std::ptr::null_mut());
+        let bad = KiteConnectOptions {
+            quality: 99,
+            audio_only: false,
+            volume: 1.0,
+        };
+        // SAFETY: both pointers are valid for the call.
+        let status = unsafe { kite_connect(h, c"id".as_ptr(), &bad) };
+        assert_eq!(status, KiteStatus::InvalidArgument);
+        assert_eq!(kite_free(h), KiteStatus::Ok);
+    }
+
+    #[test]
+    fn volume_and_video_commands_need_a_running_stream() {
+        let h = kite_new(None, std::ptr::null_mut());
+        assert_eq!(kite_set_volume(h, 0.5), KiteStatus::NotConnected);
+        assert_eq!(kite_set_volume(h, f32::NAN), KiteStatus::InvalidArgument);
+        assert_eq!(kite_set_video_enabled(h, false), KiteStatus::NotConnected);
+        assert_eq!(kite_free(h), KiteStatus::Ok);
+        assert_eq!(kite_set_volume(h, 0.5), KiteStatus::InvalidHandle);
+        assert_eq!(kite_set_video_enabled(h, true), KiteStatus::InvalidHandle);
     }
 
     #[test]

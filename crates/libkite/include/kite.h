@@ -53,6 +53,36 @@ typedef enum KiteEventKind {
   KITE_EVENT_KIND_ERROR = 11,
 } KiteEventKind;
 
+/**
+ * Why a stream ended. Set on `Disconnected` events; `text` has the detail for logs.
+ */
+typedef enum KiteEndReason {
+  /**
+   * Not a `Disconnected` event.
+   */
+  KITE_END_REASON_NONE = 0,
+  /**
+   * `kite_disconnect` was called.
+   */
+  KITE_END_REASON_HOST_CLOSED = 1,
+  /**
+   * The console ended the session: powered off, standby, another user, idle kick.
+   */
+  KITE_END_REASON_CONSOLE_DISCONNECTED = 2,
+  /**
+   * Connected, but no video ever arrived.
+   */
+  KITE_END_REASON_MEDIA_NEVER_STARTED = 3,
+  /**
+   * Video stopped arriving and reconnecting did not bring it back.
+   */
+  KITE_END_REASON_MEDIA_STALLED = 4,
+  /**
+   * Could not connect, or the connection was lost and reconnecting failed.
+   */
+  KITE_END_REASON_CONNECTION_FAILED = 5,
+} KiteEndReason;
+
 typedef enum KiteStatus {
   KITE_STATUS_OK = 0,
   /**
@@ -78,6 +108,28 @@ typedef enum KiteStatus {
 } KiteStatus;
 
 /**
+ * Values for `KiteConnectOptions.quality`.
+ */
+typedef enum KiteQuality {
+  /**
+   * 1080p, no bitrate cap.
+   */
+  KITE_QUALITY_AUTO = 0,
+  /**
+   * 1080p, 15 Mbit/s.
+   */
+  KITE_QUALITY_HIGH = 1,
+  /**
+   * 720p, 8 Mbit/s.
+   */
+  KITE_QUALITY_MEDIUM = 2,
+  /**
+   * 720p, 4 Mbit/s.
+   */
+  KITE_QUALITY_LOW = 3,
+} KiteQuality;
+
+/**
  * Names one engine. 0 is never a valid handle.
  */
 typedef uint64_t KiteHandle;
@@ -93,12 +145,31 @@ typedef struct KiteEvent {
   uint32_t fps;
   uint32_t freeze_count;
   uint64_t frames_decoded;
+  enum KiteEndReason end_reason;
 } KiteEvent;
 
 /**
  * Called on a libkite thread for every event. `user_data` is passed back untouched.
  */
 typedef void (*KiteEventCallback)(void *user_data, const struct KiteEvent *event);
+
+/**
+ * Options for one stream. They hold until it ends, reconnects included.
+ */
+typedef struct KiteConnectOptions {
+  /**
+   * A `KiteQuality` value.
+   */
+  uint32_t quality;
+  /**
+   * Stream sound only: no video is negotiated, decoded or drawn.
+   */
+  bool audio_only;
+  /**
+   * Starting volume: 0.0 is mute, 1.0 is unity, 2.0 the maximum.
+   */
+  float volume;
+} KiteConnectOptions;
 
 #ifdef __cplusplus
 extern "C" {
@@ -148,6 +219,7 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 
 /**
  * Start streaming from the console with this `server_id` (from the `Consoles` event).
+ * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0.
  * Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
  * `Disconnected`, or `Error`. A stream already running on this engine is closed
  * first, without a `Disconnected` event of its own, and so is a connect still in
@@ -155,9 +227,26 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
  * arrive.
  *
  * # Safety
- * `server_id` must be null or point to a NUL-terminated string.
+ * `server_id` must be null or point to a NUL-terminated string. `options` must be
+ * null or point to a `KiteConnectOptions`. Neither is kept after the call.
  */
-enum KiteStatus kite_connect(KiteHandle handle, const char *server_id);
+enum KiteStatus kite_connect(KiteHandle handle,
+                             const char *server_id,
+                             const struct KiteConnectOptions *options);
+
+/**
+ * Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity, 2.0
+ * the maximum. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
+ * when no stream is running yet: set the starting volume in `KiteConnectOptions`.
+ */
+enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
+
+/**
+ * Turn the running stream's video off (sound keeps playing; nothing is decoded or
+ * drawn) or back on. It is kept across reconnects and has no effect on an audio-only
+ * stream. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
+ */
+enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
 
 /**
  * End the stream, or cancel a connect still in progress. Returns at once;

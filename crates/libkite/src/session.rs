@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::{Emitter, KiteEventKind};
+use crate::{Emitter, KiteEndReason, KiteEventKind};
 
 /// How often neutral input is sent. The console drops a session that sends no input
 /// for about a minute; 16 ms is the 1.x gamepad poll rate.
@@ -32,8 +32,8 @@ pub(crate) type Deliver = Box<dyn FnOnce(&Emitter) + Send>;
 
 pub(crate) enum Event {
     Deliver(Deliver),
-    /// The stream ended by itself, for this reason. Nothing follows it.
-    Ended(String),
+    /// The stream ended by itself; this tells the host why. Nothing follows it.
+    Ended(Deliver),
 }
 
 /// Blocks for the stream's next event; ends when the stream has ended.
@@ -133,6 +133,12 @@ impl<S: Stream> Sessions<S> {
         was_active
     }
 
+    /// Run `f` on the running stream. `None` when there is none (not connected, or
+    /// still connecting). `f` must not block: the slot is locked while it runs.
+    pub(crate) fn with_stream<R>(&self, f: impl FnOnce(&S) -> R) -> Option<R> {
+        lock(&self.slot).stream.as_ref().map(f)
+    }
+
     /// End everything and wait for it: the stream is closed on the console and no
     /// worker thread is left running when this returns.
     pub(crate) fn shutdown(&self) {
@@ -160,7 +166,7 @@ fn finish<S: Stream>(slot: &Mutex<Slot<S>>, emitter: &Emitter, stream: Option<S>
     }
     let owed = std::mem::take(&mut lock(slot).owes_disconnected);
     if owed {
-        emitter.text(KiteEventKind::Disconnected, "closed by the host");
+        emitter.ended(KiteEndReason::HostClosed, "closed by the host");
     }
 }
 
@@ -232,11 +238,11 @@ fn run<S: Stream>(
             // can still arrive just after a disconnect or a replacing connect.
             Event::Deliver(deliver) if current(&slot) => deliver(&emitter),
             Event::Deliver(_) => {}
-            Event::Ended(reason) => {
+            Event::Ended(tell) => {
                 // Clear the slot before telling the host, so a disconnect sent in answer
                 // finds nothing to end.
                 if let Some(ended) = take(&slot) {
-                    emitter.text(KiteEventKind::Disconnected, &reason);
+                    tell(&emitter);
                     ended.stop();
                 }
                 return;
@@ -428,6 +434,21 @@ mod tests {
     }
 
     #[test]
+    fn with_stream_reaches_only_a_running_stream() {
+        let (s, _log) = sessions();
+        let probe = Arc::new(Probe::default());
+        let (start, go, _send) = gated(&probe);
+        assert_eq!(s.with_stream(|_| ()), None, "not connected");
+        s.connect(start).unwrap();
+        assert_eq!(s.with_stream(|_| ()), None, "still connecting");
+        go.send(()).unwrap();
+        live(&probe);
+        assert_eq!(s.with_stream(|_| 7), Some(7));
+        s.shutdown();
+        assert_eq!(s.with_stream(|_| ()), None, "closed");
+    }
+
+    #[test]
     fn a_stream_that_ends_by_itself_leaves_nothing_to_disconnect() {
         let (s, log) = sessions();
         let probe = Arc::new(Probe::default());
@@ -437,7 +458,8 @@ mod tests {
         live(&probe);
         let connected: Deliver = Box::new(|e| e.simple(KiteEventKind::Connected));
         let _ = send.send(Some(Event::Deliver(connected)));
-        let _ = send.send(Some(Event::Ended("lost".into())));
+        let lost: Deliver = Box::new(|e| e.ended(KiteEndReason::ConnectionFailed, "lost"));
+        let _ = send.send(Some(Event::Ended(lost)));
         wait("the stream's Disconnected", || events(log).len() == 2);
         // The host may answer that event with a disconnect: it must find nothing.
         assert!(!s.disconnect());
