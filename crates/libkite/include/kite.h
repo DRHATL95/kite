@@ -105,6 +105,11 @@ typedef enum KiteStatus {
    * See `kite_last_error`.
    */
   KITE_STATUS_FAILED = 5,
+  /**
+   * `kite_key` was given a key that does not drive the controller. Nothing was
+   * recorded; the host should treat the key as its own.
+   */
+  KITE_STATUS_UNMAPPED = 6,
 } KiteStatus;
 
 /**
@@ -248,6 +253,36 @@ enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
  * stream. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
  */
 enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
+
+/**
+ * Set the controller remap from JSON in the 1.x settings format: an object of
+ * output id to source, such as `{"a":{"kind":"button","index":1}}`. Null or `{}`
+ * clears it. It applies at once, to the running stream and to later ones, and only
+ * to a physical controller, never to the keyboard. Entries that are not valid are
+ * skipped; text that is not a JSON object is `KITE_STATUS_INVALID_ARGUMENT`.
+ *
+ * # Safety
+ * `json` must be null or point to a NUL-terminated string.
+ */
+enum KiteStatus kite_set_controller_mapping(KiteHandle handle, const char *json);
+
+/**
+ * Report a key going down or up, by its W3C `KeyboardEvent.code` (`KeyW`, `Space`,
+ * `ArrowUp`; Avalonia's `PhysicalKey` uses the same names). With no controller
+ * connected, held keys drive the console's controller. Returns
+ * `KITE_STATUS_UNMAPPED` for a key that has no controller meaning, so the host
+ * knows to handle it itself. Call `kite_release_keys` when the window loses focus.
+ *
+ * # Safety
+ * `code` must be null or point to a NUL-terminated string.
+ */
+enum KiteStatus kite_key(KiteHandle handle, const char *code, bool down);
+
+/**
+ * Forget every held key, as if each had been released. For when the window loses
+ * focus and the key-up events will never arrive.
+ */
+enum KiteStatus kite_release_keys(KiteHandle handle);
 
 /**
  * End the stream, or cancel a connect still in progress. Returns at once;
