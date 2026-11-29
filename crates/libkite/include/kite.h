@@ -51,6 +51,10 @@ typedef enum KiteEventKind {
    * A command failed. `text` is the message.
    */
   KITE_EVENT_KIND_ERROR = 11,
+  /**
+   * `kite_save_clip` wrote a clip. `text` is the path of the MP4.
+   */
+  KITE_EVENT_KIND_CLIP_SAVED = 12,
 } KiteEventKind;
 
 /**
@@ -246,6 +250,18 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 enum KiteStatus kite_connect(KiteHandle handle,
                              const char *server_id,
                              const struct KiteConnectOptions *options);
+
+/**
+ * Save the last seconds of the running stream as an MP4 in the folder `dir`, which
+ * is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
+ * nothing is buffered yet, before the first keyframe). Returns
+ * `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
+ *
+ * # Safety
+ * `dir` must be null or point to a NUL-terminated string. It is not kept after the
+ * call.
+ */
+enum KiteStatus kite_save_clip(KiteHandle handle, const char *dir);
 
 /**
  * Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity; values

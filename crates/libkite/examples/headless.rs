@@ -7,6 +7,8 @@
 //! Options: `KITE_QUALITY` = auto | high | medium | low, `KITE_AUDIO_ONLY=1`,
 //! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on
 //! `KITE_VIDEO_OFF_FOR` seconds later (default 5).
+//! `KITE_CLIP_AT=<seconds>` to save a clip then, into `KITE_CLIP_DIR` (default
+//! `kite-clips` in the temp folder).
 //!
 //! Talks to the real console, so it only runs with `XBOX_E2E=1`:
 //! `XBOX_E2E=1 cargo run -p libkite --features native-webrtc --example headless`
@@ -19,7 +21,8 @@ use std::time::{Duration, Instant};
 
 use libkite::{
     KiteConnectOptions, KiteEvent, KiteEventKind, KiteQuality, KiteStatus, kite_connect,
-    kite_disconnect, kite_free, kite_list_consoles, kite_new, kite_set_video_enabled,
+    kite_disconnect, kite_free, kite_list_consoles, kite_new, kite_save_clip,
+    kite_set_video_enabled,
 };
 
 static FRAMES: AtomicU64 = AtomicU64::new(0);
@@ -133,7 +136,23 @@ fn main() {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(5);
+        let clip_at: Option<u64> = std::env::var("KITE_CLIP_AT")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        let clip_dir = std::env::var("KITE_CLIP_DIR").unwrap_or_else(|_| {
+            std::env::temp_dir()
+                .join("kite-clips")
+                .to_string_lossy()
+                .into_owned()
+        });
+        let clip_dir = CString::new(clip_dir).expect("clip folder has no NUL");
         for second in 0..seconds {
+            if Some(second) == clip_at {
+                // SAFETY: `clip_dir` is a valid NUL-terminated string for the call.
+                println!("clip: {:?}", unsafe {
+                    kite_save_clip(engine, clip_dir.as_ptr())
+                });
+            }
             if Some(second) == video_off_at {
                 println!("video off: {:?}", kite_set_video_enabled(engine, false));
             }

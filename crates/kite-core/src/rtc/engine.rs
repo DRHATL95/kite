@@ -84,11 +84,15 @@ impl RtcHandle {
     /// Request a retroactive clip of the last buffered seconds. Returns the
     /// assembled (keyframe-aligned) clip, or None if nothing is buffered / engine gone.
     pub async fn clip(&self) -> Option<AssembledClip> {
+        self.request_clip().await.ok().flatten()
+    }
+
+    /// Like [`RtcHandle::clip`], but the reply can be awaited without borrowing the
+    /// handle. It resolves to an error if the engine is gone.
+    pub fn request_clip(&self) -> oneshot::Receiver<Option<AssembledClip>> {
         let (tx, rx) = oneshot::channel();
-        if self.cmd_tx.send(EngineCommand::Clip(tx)).is_err() {
-            return None;
-        }
-        rx.await.ok().flatten()
+        let _ = self.cmd_tx.send(EngineCommand::Clip(tx));
+        rx
     }
 
     /// Request a keyframe from the Xbox console by writing a keyframe-request
