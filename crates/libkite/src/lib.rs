@@ -13,7 +13,6 @@
 //! that is the only file a host author reads.
 //!
 //! Video is drawn by libkite into a GL context the host owns: see `kite_gl_init`.
-//!
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -497,7 +496,8 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
 }
 
 /// Start streaming from the console with this `server_id` (from the `Consoles` event).
-/// `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0.
+/// `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0,
+/// 30 s clips.
 /// Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
 /// `Disconnected`, or `Error`. A stream already running on this engine is closed
 /// first, without a `Disconnected` event of its own, and so is a connect still in
@@ -610,7 +610,8 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
 
 /// Save the last seconds of the running stream as an MP4 in the folder `dir`, which
 /// is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
-/// clipping is off, see `KiteConnectOptions`, or before the first keyframe). Returns
+/// clipping is off, see `KiteConnectOptions`, the stream has no video, or before the
+/// first keyframe). Returns
 /// `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
 ///
 /// # Safety
@@ -639,7 +640,7 @@ pub unsafe extern "C" fn kite_save_clip(handle: KiteHandle, dir: *const c_char) 
                     .spawn_blocking(move || kite_core::clip::save_assembled_clip(&clip, &dir))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string())),
-                Ok(None) => Err("nothing to clip: clipping is off, or no keyframe yet".to_string()),
+                Ok(None) => Err("nothing to clip: clipping is off, the stream is audio-only, or no keyframe yet".to_string()),
                 Err(_) => Err("the stream ended before the clip was taken".to_string()),
             };
             match saved {

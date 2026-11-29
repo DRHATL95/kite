@@ -242,7 +242,8 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 
 /**
  * Start streaming from the console with this `server_id` (from the `Consoles` event).
- * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0.
+ * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0,
+ * 30 s clips.
  * Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
  * `Disconnected`, or `Error`. A stream already running on this engine is closed
  * first, without a `Disconnected` event of its own, and so is a connect still in
@@ -260,7 +261,8 @@ enum KiteStatus kite_connect(KiteHandle handle,
 /**
  * Save the last seconds of the running stream as an MP4 in the folder `dir`, which
  * is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
- * clipping is off, see `KiteConnectOptions`, or before the first keyframe). Returns
+ * clipping is off, see `KiteConnectOptions`, the stream has no video, or before the
+ * first keyframe). Returns
  * `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
  *
  * # Safety

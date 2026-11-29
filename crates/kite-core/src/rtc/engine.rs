@@ -825,7 +825,8 @@ impl MediaPipeline {
             },
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink,
-            clip_ring: (options.clip_seconds > 0).then(|| clip_ring(options)),
+            // No picture, no clip: and with no video, nothing would ever trim the ring.
+            clip_ring: (!audio_only && options.clip_seconds > 0).then(|| clip_ring(options)),
             keyframe_recovery: KeyframeRecovery::default(),
             frame_sink,
             audio_only,
