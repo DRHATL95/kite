@@ -179,6 +179,12 @@ typedef struct KiteConnectOptions {
    * clamped to that range.
    */
   float volume;
+  /**
+   * Seconds a clip holds, at most 60 (1.x offers 15, 30 and 60). 0 turns clipping
+   * off: nothing is buffered and `kite_save_clip` reports an error. With null
+   * options it is 30.
+   */
+  uint32_t clip_seconds;
 } KiteConnectOptions;
 
 /**
@@ -254,7 +260,7 @@ enum KiteStatus kite_connect(KiteHandle handle,
 /**
  * Save the last seconds of the running stream as an MP4 in the folder `dir`, which
  * is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
- * nothing is buffered yet, before the first keyframe). Returns
+ * clipping is off, see `KiteConnectOptions`, or before the first keyframe). Returns
  * `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
  *
  * # Safety

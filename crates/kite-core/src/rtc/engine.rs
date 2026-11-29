@@ -437,6 +437,7 @@ async fn stream<S: Signaling, T: Transport>(
         frame_sink,
         event_tx.clone(),
         audio_only,
+        options,
         live,
     );
 
@@ -602,7 +603,7 @@ async fn stream<S: Signaling, T: Transport>(
                     write_channel(&mut rtc, ids.get(ChannelLabel::Input), &bytes);
                 }
                 Some(EngineCommand::Clip(reply)) => {
-                    let _ = reply.send(media.clip_ring.assemble());
+                    let _ = reply.send(media.clip_ring.as_ref().and_then(ClipRing::assemble));
                 }
                 Some(EngineCommand::RequestKeyframe) => {
                     if let Ok(bytes) = serde_json::to_vec(&keyframe_request()) {
@@ -658,6 +659,28 @@ async fn stream<S: Signaling, T: Transport>(
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+/// A clip buffer for this stream. Its size is the one the engine asks the console
+/// for (see `dimensions_content`), so the file says what the console sends.
+fn clip_ring(options: &StreamOptions) -> ClipRing {
+    let (width, height) = options.quality.dimensions();
+    ClipRing::with_clock(
+        f64::from(options.clip_seconds),
+        VideoTrackConfig {
+            width,
+            height,
+            ..VideoTrackConfig::default()
+        },
+        Box::new(|| {
+            use std::time::{SystemTime, UNIX_EPOCH};
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs_f64()
+                * 1000.0
+        }),
+    )
+}
 
 /// Map ChannelLabel → str0m ChannelId (indexed by label discriminant).
 #[derive(Default)]
@@ -758,7 +781,8 @@ struct MediaPipeline {
     video: Option<VideoDecodeWorker>,
     audio_dec: Option<OpusDecoder>,
     audio_sink: Option<AudioSink>,
-    clip_ring: ClipRing,
+    /// `None` when clipping is off.
+    clip_ring: Option<ClipRing>,
     keyframe_recovery: KeyframeRecovery,
     frame_sink: Option<Arc<SharedFrame>>,
     audio_only: bool,
@@ -777,6 +801,7 @@ impl MediaPipeline {
         frame_sink: Option<Arc<SharedFrame>>,
         event_tx: mpsc::UnboundedSender<RtcEvent>,
         audio_only: bool,
+        options: &StreamOptions,
         live: &Live,
     ) -> Self {
         let audio_sink = AudioSink::new().ok();
@@ -800,18 +825,7 @@ impl MediaPipeline {
             },
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink,
-            clip_ring: ClipRing::with_clock(
-                20.0,
-                VideoTrackConfig::default(),
-                Box::new(|| {
-                    use std::time::{SystemTime, UNIX_EPOCH};
-                    SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs_f64()
-                        * 1000.0
-                }),
-            ),
+            clip_ring: (options.clip_seconds > 0).then(|| clip_ring(options)),
             keyframe_recovery: KeyframeRecovery::default(),
             frame_sink,
             audio_only,
@@ -897,9 +911,9 @@ fn handle_event(
                 stats.record_video_bytes(data.data.len());
                 let pts = media_time_micros(&data);
                 let v_rtp = (pts as i128 * 9 / 100) as u32; // µs → 90 kHz ticks
-                media
-                    .clip_ring
-                    .push_video(data.data.to_vec(), v_rtp, data.is_keyframe());
+                if let Some(ring) = media.clip_ring.as_mut() {
+                    ring.push_video(data.data.to_vec(), v_rtp, data.is_keyframe());
+                }
                 // Hand the access unit to the decode thread (non-blocking) so the
                 // engine loop keeps draining the socket. Decode, the frame
                 // counter, FirstFrame, and GL publishing all happen on the worker.
@@ -929,7 +943,9 @@ fn handle_event(
                 }
                 let a_pts = media_time_micros(&data);
                 let a_rtp = (a_pts as i128 * 48 / 1000) as u32; // µs → 48 kHz ticks
-                media.clip_ring.push_audio(data.data.to_vec(), a_rtp);
+                if let Some(ring) = media.clip_ring.as_mut() {
+                    ring.push_audio(data.data.to_vec(), a_rtp);
+                }
                 if let (Some(dec), Some(sink)) =
                     (media.audio_dec.as_mut(), media.audio_sink.as_ref())
                     && let Ok(pcm) = dec.decode(&data.data, a_pts)

@@ -25,7 +25,7 @@ use std::time::Duration;
 use kite_core::auth::XboxAuth;
 #[cfg(feature = "native-webrtc")]
 use kite_core::rtc::media::frame_sink::SharedFrame;
-use kite_core::rtc::options::{Quality, StreamOptions};
+use kite_core::rtc::options::{MAX_CLIP_SECONDS, Quality, StreamOptions};
 use kite_core::rtc::pad::Mapping;
 use kite_core::xhome::XHomeClient;
 
@@ -125,6 +125,10 @@ pub struct KiteConnectOptions {
     /// Starting volume: 0.0 is mute, 1.0 is unity. Values outside 0.0 to 2.0 are
     /// clamped to that range.
     pub volume: f32,
+    /// Seconds a clip holds, at most 60 (1.x offers 15, 30 and 60). 0 turns clipping
+    /// off: nothing is buffered and `kite_save_clip` reports an error. With null
+    /// options it is 30.
+    pub clip_seconds: u32,
 }
 
 #[repr(C)]
@@ -481,11 +485,15 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
         q if q == KiteQuality::Low as u32 => Quality::Low,
         _ => return None,
     };
-    (options.audio_only <= 1 && options.volume.is_finite()).then_some(StreamOptions {
-        quality,
-        audio_only: options.audio_only == 1,
-        volume: options.volume,
-    })
+    (options.audio_only <= 1
+        && options.volume.is_finite()
+        && options.clip_seconds <= MAX_CLIP_SECONDS)
+        .then_some(StreamOptions {
+            quality,
+            audio_only: options.audio_only == 1,
+            volume: options.volume,
+            clip_seconds: options.clip_seconds,
+        })
 }
 
 /// Start streaming from the console with this `server_id` (from the `Consoles` event).
@@ -602,7 +610,7 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
 
 /// Save the last seconds of the running stream as an MP4 in the folder `dir`, which
 /// is created if missing: emits `ClipSaved` with the file's path, or `Error` (also when
-/// nothing is buffered yet, before the first keyframe). Returns
+/// clipping is off, see `KiteConnectOptions`, or before the first keyframe). Returns
 /// `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
 ///
 /// # Safety
@@ -631,7 +639,7 @@ pub unsafe extern "C" fn kite_save_clip(handle: KiteHandle, dir: *const c_char) 
                     .spawn_blocking(move || kite_core::clip::save_assembled_clip(&clip, &dir))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string())),
-                Ok(None) => Err("nothing to clip yet: no keyframe buffered".to_string()),
+                Ok(None) => Err("nothing to clip: clipping is off, or no keyframe yet".to_string()),
                 Err(_) => Err("the stream ended before the clip was taken".to_string()),
             };
             match saved {
@@ -991,10 +999,20 @@ mod tests {
     }
 
     fn options(quality: u32, audio_only: u8, volume: f32) -> Option<StreamOptions> {
+        clip_options(quality, audio_only, volume, 30)
+    }
+
+    fn clip_options(
+        quality: u32,
+        audio_only: u8,
+        volume: f32,
+        clip_seconds: u32,
+    ) -> Option<StreamOptions> {
         let options = KiteConnectOptions {
             quality,
             audio_only,
             volume,
+            clip_seconds,
         };
         // SAFETY: points to a live struct.
         unsafe { stream_options(&options) }
@@ -1011,7 +1029,13 @@ mod tests {
                 quality: Quality::Low,
                 audio_only: true,
                 volume: 0.5,
+                clip_seconds: 30,
             })
+        );
+        assert_eq!(clip_options(0, 0, 1.0, 0).map(|o| o.clip_seconds), Some(0));
+        assert_eq!(
+            clip_options(0, 0, 1.0, 60).map(|o| o.clip_seconds),
+            Some(60)
         );
         assert_eq!(
             options(KiteQuality::High as u32, 0, 1.0).map(|o| o.quality),
@@ -1029,11 +1053,13 @@ mod tests {
         assert_eq!(options(0, 2, 1.0), None);
         assert_eq!(options(0, 0, f32::NAN), None);
         assert_eq!(options(0, 0, f32::INFINITY), None);
+        assert_eq!(clip_options(0, 0, 1.0, 61), None);
         let h = kite_new(None, std::ptr::null_mut());
         let bad = KiteConnectOptions {
             quality: 99,
             audio_only: 0,
             volume: 1.0,
+            clip_seconds: 30,
         };
         // SAFETY: both pointers are valid for the call.
         let status = unsafe { kite_connect(h, c"id".as_ptr(), &bad) };

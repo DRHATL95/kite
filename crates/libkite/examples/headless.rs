@@ -8,7 +8,7 @@
 //! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on
 //! `KITE_VIDEO_OFF_FOR` seconds later (default 5).
 //! `KITE_CLIP_AT=<seconds>` to save a clip then, into `KITE_CLIP_DIR` (default
-//! `kite-clips` in the temp folder).
+//! `kite-clips` in the temp folder), holding `KITE_CLIP_SECONDS` (default 30).
 //!
 //! Talks to the real console, so it only runs with `XBOX_E2E=1`:
 //! `XBOX_E2E=1 cargo run -p libkite --features native-webrtc --example headless`
@@ -124,6 +124,10 @@ fn main() {
             } as u32,
             audio_only: u8::from(std::env::var("KITE_AUDIO_ONLY").as_deref() == Ok("1")),
             volume: 1.0,
+            clip_seconds: std::env::var("KITE_CLIP_SECONDS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30),
         };
         println!("options: {options:?}");
         // SAFETY: both pointers are valid for the call.
