@@ -106,7 +106,7 @@ fn main() {
                 Ok("low") => KiteQuality::Low,
                 _ => KiteQuality::Auto,
             } as u32,
-            audio_only: std::env::var("KITE_AUDIO_ONLY").as_deref() == Ok("1"),
+            audio_only: u8::from(std::env::var("KITE_AUDIO_ONLY").as_deref() == Ok("1")),
             volume: 1.0,
         };
         println!("options: {options:?}");
@@ -126,7 +126,7 @@ fn main() {
             std::thread::sleep(Duration::from_secs(1));
         }
         ok = MEDIA.load(Ordering::Relaxed)
-            && (options.audio_only || FRAMES.load(Ordering::Relaxed) > 0);
+            && (options.audio_only == 1 || FRAMES.load(Ordering::Relaxed) > 0);
         println!("disconnect: {:?}", kite_disconnect(engine));
     } else {
         println!("no console to connect to");

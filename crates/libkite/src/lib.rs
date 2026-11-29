@@ -110,9 +110,10 @@ pub enum KiteQuality {
 pub struct KiteConnectOptions {
     /// A `KiteQuality` value.
     pub quality: u32,
-    /// Stream sound only: no video is negotiated, decoded or drawn.
-    pub audio_only: bool,
-    /// Starting volume: 0.0 is mute, 1.0 is unity, 2.0 the maximum.
+    /// 1 to stream sound only (no video is negotiated, decoded or drawn), else 0.
+    pub audio_only: u8,
+    /// Starting volume: 0.0 is mute, 1.0 is unity. Values outside 0.0 to 2.0 are
+    /// clamped to that range.
     pub volume: f32,
 }
 
@@ -421,7 +422,8 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
 /// Read the host's options. `None` when a value in them is not valid.
 ///
 /// # Safety
-/// `options` must be null or point to a `KiteConnectOptions` valid for reads.
+/// `options` must be null or point to an aligned `KiteConnectOptions` valid for reads.
+/// Its fields may hold any bit pattern: every one is a plain number, checked here.
 unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOptions> {
     // SAFETY: null, or valid for reads, as the caller promises.
     let Some(options) = (unsafe { options.as_ref() }) else {
@@ -434,9 +436,9 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
         q if q == KiteQuality::Low as u32 => Quality::Low,
         _ => return None,
     };
-    options.volume.is_finite().then_some(StreamOptions {
+    (options.audio_only <= 1 && options.volume.is_finite()).then_some(StreamOptions {
         quality,
-        audio_only: options.audio_only,
+        audio_only: options.audio_only == 1,
         volume: options.volume,
     })
 }
@@ -537,8 +539,8 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
     }
 }
 
-/// Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity, 2.0
-/// the maximum. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
+/// Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity; values
+/// outside 0.0 to 2.0 are clamped. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
 /// when no stream is running yet: set the starting volume in `KiteConnectOptions`.
 #[unsafe(no_mangle)]
 pub extern "C" fn kite_set_volume(handle: KiteHandle, volume: f32) -> KiteStatus {
@@ -654,7 +656,7 @@ mod tests {
         assert_eq!(kite_free(h), KiteStatus::Ok);
     }
 
-    fn options(quality: u32, audio_only: bool, volume: f32) -> Option<StreamOptions> {
+    fn options(quality: u32, audio_only: u8, volume: f32) -> Option<StreamOptions> {
         let options = KiteConnectOptions {
             quality,
             audio_only,
@@ -670,7 +672,7 @@ mod tests {
         let defaults = unsafe { stream_options(std::ptr::null()) };
         assert_eq!(defaults, Some(StreamOptions::default()));
         assert_eq!(
-            options(KiteQuality::Low as u32, true, 0.5),
+            options(KiteQuality::Low as u32, 1, 0.5),
             Some(StreamOptions {
                 quality: Quality::Low,
                 audio_only: true,
@@ -678,24 +680,25 @@ mod tests {
             })
         );
         assert_eq!(
-            options(KiteQuality::High as u32, false, 1.0).map(|o| o.quality),
+            options(KiteQuality::High as u32, 0, 1.0).map(|o| o.quality),
             Some(Quality::High)
         );
         assert_eq!(
-            options(KiteQuality::Medium as u32, false, 1.0).map(|o| o.quality),
+            options(KiteQuality::Medium as u32, 0, 1.0).map(|o| o.quality),
             Some(Quality::Medium)
         );
     }
 
     #[test]
     fn connect_options_with_a_value_out_of_range_are_rejected() {
-        assert_eq!(options(4, false, 1.0), None);
-        assert_eq!(options(0, false, f32::NAN), None);
-        assert_eq!(options(0, false, f32::INFINITY), None);
+        assert_eq!(options(4, 0, 1.0), None);
+        assert_eq!(options(0, 2, 1.0), None);
+        assert_eq!(options(0, 0, f32::NAN), None);
+        assert_eq!(options(0, 0, f32::INFINITY), None);
         let h = kite_new(None, std::ptr::null_mut());
         let bad = KiteConnectOptions {
             quality: 99,
-            audio_only: false,
+            audio_only: 0,
             volume: 1.0,
         };
         // SAFETY: both pointers are valid for the call.

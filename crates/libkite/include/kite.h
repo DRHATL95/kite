@@ -162,11 +162,12 @@ typedef struct KiteConnectOptions {
    */
   uint32_t quality;
   /**
-   * Stream sound only: no video is negotiated, decoded or drawn.
+   * 1 to stream sound only (no video is negotiated, decoded or drawn), else 0.
    */
-  bool audio_only;
+  uint8_t audio_only;
   /**
-   * Starting volume: 0.0 is mute, 1.0 is unity, 2.0 the maximum.
+   * Starting volume: 0.0 is mute, 1.0 is unity. Values outside 0.0 to 2.0 are
+   * clamped to that range.
    */
   float volume;
 } KiteConnectOptions;
@@ -235,8 +236,8 @@ enum KiteStatus kite_connect(KiteHandle handle,
                              const struct KiteConnectOptions *options);
 
 /**
- * Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity, 2.0
- * the maximum. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
+ * Set the playback volume of the running stream: 0.0 is mute, 1.0 is unity; values
+ * outside 0.0 to 2.0 are clamped. It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED`
  * when no stream is running yet: set the starting volume in `KiteConnectOptions`.
  */
 enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
