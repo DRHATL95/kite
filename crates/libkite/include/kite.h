@@ -197,7 +197,8 @@ KiteHandle kite_new(KiteEventCallback callback, void *user_data);
  * Destroy an engine. Waits until the stream is closed on the console and libkite's
  * threads have stopped, which can take several seconds (longer if a connect is still
  * in progress), so do not call it on a thread the event callback waits on. The
- * callback is not called after this returns. Freeing twice returns
+ * callback goes silent as soon as this is called: a `Disconnected` still owed by an
+ * earlier `kite_disconnect` is not sent. Freeing twice returns
  * `KITE_STATUS_INVALID_HANDLE`; calling it from inside the callback is refused with
  * `KITE_STATUS_FAILED`.
  */
