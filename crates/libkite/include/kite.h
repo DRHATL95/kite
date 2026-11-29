@@ -40,7 +40,8 @@ typedef enum KiteEventKind {
    */
   KITE_EVENT_KIND_RECONNECTING = 8,
   /**
-   * `bitrate_kbps`, `fps`, `frames_decoded` and `freeze_count` are set.
+   * About every 2 s: `bitrate_kbps`, `fps`, `frames_decoded`, `freeze_count`,
+   * `loss_pct`, `jitter_ms`, `rtt_ms`, `nacks`, `plis`, `width` and `height`.
    */
   KITE_EVENT_KIND_STATS = 9,
   /**
@@ -155,6 +156,29 @@ typedef struct KiteEvent {
   uint32_t freeze_count;
   uint64_t frames_decoded;
   enum KiteEndReason end_reason;
+  /**
+   * Video packets lost, percent, from the last receiver report.
+   */
+  float loss_pct;
+  /**
+   * Video interarrival jitter, milliseconds.
+   */
+  float jitter_ms;
+  /**
+   * Round-trip time, milliseconds; 0 until measured.
+   */
+  uint32_t rtt_ms;
+  /**
+   * Retransmission (NACK) and picture-loss (PLI) requests sent for the video, as
+   * running totals for the current connection: they restart at a reconnect.
+   */
+  uint64_t nacks;
+  uint64_t plis;
+  /**
+   * Size of the decoded video; 0 before the first frame.
+   */
+  uint32_t width;
+  uint32_t height;
 } KiteEvent;
 
 /**

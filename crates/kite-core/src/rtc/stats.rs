@@ -1,8 +1,14 @@
 //! Pure stats accumulator: derives bitrate/fps/freezes from the engine's own
-//! byte + decoded-frame counters (no str0m getStats). Ports the bitrate formula
-//! from `ui/src/lib/connection/stats.ts`. Default build; unit-tested anywhere.
+//! byte + decoded-frame counters, and carries str0m's receive stats (loss, jitter,
+//! RTT, NACK/PLI) in the HUD's units. Ports the bitrate formula from
+//! `ui/src/lib/connection/stats.ts`. Default build; unit-tested anywhere.
+
+use std::time::Duration;
 
 use super::StatsSnapshot;
+
+/// H.264's RTP clock: jitter arrives in these ticks.
+const VIDEO_RTP_HZ: f32 = 90_000.0;
 
 /// Sample cadence the engine drives this at (ms). Matches the browser's 2 s.
 pub const STATS_SAMPLE_MS: f64 = 2000.0;
@@ -16,6 +22,13 @@ pub struct StatsAccumulator {
     last_bytes: u64,
     last_frames: u64,
     video_paused: bool,
+    loss_pct: f32,
+    jitter_ms: f32,
+    rtt_ms: u32,
+    nacks: u64,
+    plis: u64,
+    width: u32,
+    height: u32,
 }
 
 impl StatsAccumulator {
@@ -37,6 +50,39 @@ impl StatsAccumulator {
     /// off by the host), so its absence is not counted as a freeze.
     pub fn set_video_paused(&mut self, paused: bool) {
         self.video_paused = paused;
+    }
+
+    /// Take str0m's stats for the incoming video. `loss` is a fraction, `jitter` in
+    /// RTP ticks, `nacks` and `plis` running totals. A value str0m does not have
+    /// yet keeps the last one.
+    pub fn record_ingress(
+        &mut self,
+        loss: Option<f32>,
+        jitter: u32,
+        rtt: Option<Duration>,
+        nacks: u64,
+        plis: u64,
+    ) {
+        if let Some(loss) = loss {
+            self.loss_pct = loss * 100.0;
+        }
+        self.jitter_ms = jitter as f32 * 1000.0 / VIDEO_RTP_HZ;
+        if let Some(rtt) = rtt {
+            self.record_rtt(rtt);
+        }
+        self.nacks = nacks;
+        self.plis = plis;
+    }
+
+    /// A round-trip time from any source (the console may not send the report the
+    /// per-stream one comes from).
+    pub fn record_rtt(&mut self, rtt: Duration) {
+        self.rtt_ms = u32::try_from(rtt.as_millis()).unwrap_or(u32::MAX);
+    }
+
+    /// Size of the frames being decoded.
+    pub fn set_video_size(&mut self, width: u32, height: u32) {
+        (self.width, self.height) = (width, height);
     }
 
     /// Produce a snapshot for `now_ms`, computing rates over the window since the
@@ -63,6 +109,13 @@ impl StatsAccumulator {
             fps,
             frames_decoded: self.frames_total,
             freeze_count: self.freeze_count,
+            loss_pct: self.loss_pct,
+            jitter_ms: self.jitter_ms,
+            rtt_ms: self.rtt_ms,
+            nacks: self.nacks,
+            plis: self.plis,
+            width: self.width,
+            height: self.height,
         }
     }
 }
@@ -70,6 +123,31 @@ impl StatsAccumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receive_stats_are_in_the_huds_units() {
+        let mut a = StatsAccumulator::new();
+        // 2% lost, 450 ticks of jitter at 90 kHz = 5 ms, RTT 23 ms.
+        a.record_ingress(Some(0.02), 450, Some(Duration::from_millis(23)), 7, 2);
+        a.set_video_size(1280, 720);
+        let s = a.sample(0.0);
+        assert!((s.loss_pct - 2.0).abs() < 1e-4, "{}", s.loss_pct);
+        assert!((s.jitter_ms - 5.0).abs() < 1e-4, "{}", s.jitter_ms);
+        assert_eq!((s.rtt_ms, s.nacks, s.plis), (23, 7, 2));
+        assert_eq!((s.width, s.height), (1280, 720));
+    }
+
+    #[test]
+    fn a_report_without_loss_or_rtt_keeps_the_last_ones() {
+        let mut a = StatsAccumulator::new();
+        a.record_ingress(Some(0.5), 90, Some(Duration::from_millis(40)), 1, 0);
+        a.record_ingress(None, 180, None, 3, 1);
+        let s = a.sample(0.0);
+        assert!((s.loss_pct - 50.0).abs() < 1e-4);
+        assert_eq!(s.rtt_ms, 40);
+        assert!((s.jitter_ms - 2.0).abs() < 1e-4);
+        assert_eq!((s.nacks, s.plis), (3, 1));
+    }
 
     #[test]
     fn no_new_frames_is_a_freeze_unless_video_is_paused() {

@@ -334,6 +334,9 @@ async fn connect<S: Signaling, T: Transport>(
 
     let mut rtc = Rtc::builder()
         .set_reordering_size_video(VIDEO_REORDER_FRAMES)
+        // Loss, jitter, RTT and NACK/PLI counts for the HUD (MediaIngressStats,
+        // PeerStats); the engine samples them every STATS_SAMPLE_MS.
+        .set_stats_interval(Some(Duration::from_secs(1)))
         .build(Instant::now());
     rtc.add_local_candidate(
         Candidate::host(local_addr, "udp").map_err(|e| RtcError::Transport(e.to_string()))?,
@@ -590,6 +593,14 @@ async fn stream<S: Signaling, T: Transport>(
                 if t - last_stats_ms >= STATS_SAMPLE_MS {
                     last_stats_ms = t;
                     stats.set_frames_decoded(media.video_frames());
+                    let (width, height) = media.video_size();
+                    stats.set_video_size(width, height);
+                    // The clip says the size the console actually sends.
+                    if width > 0
+                        && let Some(ring) = media.clip_ring.as_mut()
+                    {
+                        ring.set_video_size(width, height);
+                    }
                     stats.set_video_paused(audio_only);
                     let _ = event_tx.send(RtcEvent::Stats(stats.sample(t)));
                 }
@@ -660,8 +671,9 @@ async fn stream<S: Signaling, T: Transport>(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-/// A clip buffer for this stream. Its size is the one the engine asks the console
-/// for (see `dimensions_content`), so the file says what the console sends.
+/// A clip buffer for this stream. It starts at the size the engine asks the console
+/// for (see `dimensions_content`); the stats tick replaces that with the size
+/// being decoded.
 fn clip_ring(options: &StreamOptions) -> ClipRing {
     let (width, height) = options.quality.dimensions();
     ClipRing::with_clock(
@@ -712,6 +724,8 @@ impl ChannelMap {
 struct VideoDecodeWorker {
     tx: stdmpsc::Sender<(Vec<u8>, u64, bool)>,
     frames: Arc<AtomicU64>,
+    /// Last decoded frame size, `width << 32 | height` (0 before the first).
+    size: Arc<AtomicU64>,
     _join: std::thread::JoinHandle<()>,
 }
 
@@ -727,6 +741,8 @@ impl VideoDecodeWorker {
         let (tx, rx) = stdmpsc::channel::<(Vec<u8>, u64, bool)>();
         let frames = Arc::new(AtomicU64::new(0));
         let frames_worker = Arc::clone(&frames);
+        let size = Arc::new(AtomicU64::new(0));
+        let size_worker = Arc::clone(&size);
         let join = std::thread::Builder::new()
             .name("rtc-decode".into())
             .spawn(move || {
@@ -740,6 +756,10 @@ impl VideoDecodeWorker {
                     if dec.feed(au).is_ok() {
                         while let Some(frame) = dec.poll() {
                             frames_worker.fetch_add(1, Ordering::Relaxed);
+                            size_worker.store(
+                                u64::from(frame.width) << 32 | u64::from(frame.height),
+                                Ordering::Relaxed,
+                            );
                             if !announced.swap(true, Ordering::Relaxed) {
                                 let _ = event_tx.send(RtcEvent::FirstFrame);
                             }
@@ -756,6 +776,7 @@ impl VideoDecodeWorker {
         Some(Self {
             tx,
             frames,
+            size,
             _join: join,
         })
     }
@@ -769,6 +790,12 @@ impl VideoDecodeWorker {
     /// Total frames decoded so far (read by the engine for stats + watchdog).
     fn frames(&self) -> u64 {
         self.frames.load(Ordering::Relaxed)
+    }
+
+    /// Width and height of the last decoded frame, (0, 0) before the first.
+    fn size(&self) -> (u32, u32) {
+        let packed = self.size.load(Ordering::Relaxed);
+        ((packed >> 32) as u32, packed as u32)
     }
 }
 
@@ -850,6 +877,11 @@ impl MediaPipeline {
     /// Frames decoded so far by the video worker (0 if no decoder).
     fn video_frames(&self) -> u64 {
         self.video.as_ref().map(|v| v.frames()).unwrap_or(0)
+    }
+
+    /// Size of the frames being decoded, (0, 0) before the first or with no decoder.
+    fn video_size(&self) -> (u32, u32) {
+        self.video.as_ref().map_or((0, 0), VideoDecodeWorker::size)
     }
 }
 
@@ -953,6 +985,19 @@ fn handle_event(
                 {
                     sink.submit(&pcm);
                 }
+            }
+        }
+        Event::MediaIngressStats(s) if s.mid == media.video_mid => {
+            stats.record_ingress(s.loss, s.jitter, s.rtt, s.nacks, s.plis);
+        }
+        Event::PeerStats(p) => {
+            // The ICE pair's STUN round trip, as 1.x shows (currentRoundTripTime):
+            // the console sends nothing RTP-based to time on a receive-only stream.
+            let ice_rtt = p
+                .selected_candidate_pair
+                .and_then(|pair| pair.current_round_trip_time);
+            if let Some(rtt) = ice_rtt.or(p.rtt) {
+                stats.record_rtt(rtt);
             }
         }
         _ => {}

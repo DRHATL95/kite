@@ -107,4 +107,17 @@ pub struct StatsSnapshot {
     /// Phase 2: received-AU count until decode (Phase 3).
     pub frames_decoded: u64,
     pub freeze_count: u32,
+    /// Video packets lost, percent, from the last receiver report (0 until one).
+    pub loss_pct: f32,
+    /// Video interarrival jitter, milliseconds.
+    pub jitter_ms: f32,
+    /// Round-trip time, milliseconds (0 until measured).
+    pub rtt_ms: u32,
+    /// Retransmission requests (NACKs) and picture-loss requests (PLIs) sent so far
+    /// for the video, this session.
+    pub nacks: u64,
+    pub plis: u64,
+    /// Size of the last decoded frame (0 before the first).
+    pub width: u32,
+    pub height: u32,
 }
