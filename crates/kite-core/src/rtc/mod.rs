@@ -31,6 +31,7 @@ pub mod clip_tap;
 pub mod input;
 pub mod keepalive;
 pub mod options;
+pub mod pad;
 pub mod protocol;
 pub mod stats;
 pub mod watchdog;

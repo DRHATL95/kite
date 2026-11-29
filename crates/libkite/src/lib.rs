@@ -13,8 +13,7 @@
 //! that is the only file a host author reads.
 //!
 //! Not here yet: drawing video into the host's GL context (waits on the Linux spike),
-//! gamepads, clip. Until gamepads land, a connected session sends
-//! neutral input so the console does not drop it as idle.
+//! clip.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -25,8 +24,10 @@ use std::time::Duration;
 
 use kite_core::auth::XboxAuth;
 use kite_core::rtc::options::{Quality, StreamOptions};
+use kite_core::rtc::pad::Mapping;
 use kite_core::xhome::XHomeClient;
 
+mod input;
 #[cfg(any(test, feature = "native-webrtc"))]
 mod session;
 
@@ -47,6 +48,9 @@ pub enum KiteStatus {
     Unsupported = 4,
     /// See `kite_last_error`.
     Failed = 5,
+    /// `kite_key` was given a key that does not drive the controller. Nothing was
+    /// recorded; the host should treat the key as its own.
+    Unmapped = 6,
 }
 
 #[repr(C)]
@@ -203,15 +207,29 @@ impl Emitter {
 }
 
 #[cfg(feature = "native-webrtc")]
-type Sessions = session::Sessions<kite_core::rtc::engine::RtcHandle>;
+type Sessions = session::Sessions<LiveStream>;
+
+/// A running engine and the input that feeds it.
+#[cfg(feature = "native-webrtc")]
+struct LiveStream {
+    handle: kite_core::rtc::engine::RtcHandle,
+    input: Arc<input::Shared>,
+}
 
 #[cfg(feature = "native-webrtc")]
-impl session::Stream for kite_core::rtc::engine::RtcHandle {
-    fn idle_input(&self) {
-        self.send_input(kite_core::rtc::input::GamepadFrame::neutral());
+impl session::Stream for LiveStream {
+    fn pump_input(&self) {
+        thread_local! {
+            /// One per input thread, so one per stream.
+            static PUMP: RefCell<Option<input::Pump>> = const { RefCell::new(None) };
+        }
+        let frame = PUMP.with_borrow_mut(|pump| pump.get_or_insert_default().next(&self.input));
+        if let Some(frame) = frame {
+            self.handle.send_input(frame);
+        }
     }
     fn stop(self) {
-        self.disconnect();
+        self.handle.disconnect();
     }
 }
 
@@ -220,6 +238,7 @@ struct Engine {
     tasks: tokio::runtime::Handle,
     auth: XboxAuth,
     emitter: Arc<Emitter>,
+    input: Arc<input::Shared>,
     #[cfg(feature = "native-webrtc")]
     sessions: Sessions,
 }
@@ -279,6 +298,7 @@ pub extern "C" fn kite_new(callback: KiteEventCallback, user_data: *mut c_void) 
         tasks: runtime.handle().clone(),
         runtime: Mutex::new(Some(runtime)),
         auth: XboxAuth::new(),
+        input: Arc::default(),
         #[cfg(feature = "native-webrtc")]
         sessions: Sessions::new(Arc::clone(&emitter)),
         emitter,
@@ -488,6 +508,7 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
     use kite_core::rtc::{EndReason, RtcEvent};
 
     let (auth, tasks) = (engine.auth.clone(), engine.tasks.clone());
+    let input = Arc::clone(&engine.input);
     let start = move || {
         if !tasks
             .block_on(auth.load_cached_tokens())
@@ -495,9 +516,9 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
         {
             return Err("not signed in".to_string());
         }
-        let mut stream = kite_core::rtc::engine::spawn(auth, server_id, None, None, options)
+        let mut handle = kite_core::rtc::engine::spawn(auth, server_id, None, None, options)
             .map_err(|e| e.to_string())?;
-        let mut events = stream.take_events();
+        let mut events = handle.take_events();
         let next = move || events.as_mut()?.blocking_recv();
         let events: session::Events = Box::new(std::iter::from_fn(next).map(|event| {
             let event = match event {
@@ -531,7 +552,7 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
             });
             session::Event::Deliver(deliver)
         }));
-        Ok((stream, events))
+        Ok((LiveStream { handle, input }, events))
     };
     match engine.sessions.connect(start) {
         Ok(()) => KiteStatus::Ok,
@@ -554,7 +575,7 @@ pub extern "C" fn kite_set_volume(handle: KiteHandle, volume: f32) -> KiteStatus
     #[cfg(feature = "native-webrtc")]
     if engine
         .sessions
-        .with_stream(|s| s.set_volume(volume))
+        .with_stream(|s| s.handle.set_volume(volume))
         .is_some()
     {
         return KiteStatus::Ok;
@@ -575,13 +596,91 @@ pub extern "C" fn kite_set_video_enabled(handle: KiteHandle, enabled: bool) -> K
     #[cfg(feature = "native-webrtc")]
     if engine
         .sessions
-        .with_stream(|s| s.set_video_enabled(enabled))
+        .with_stream(|s| s.handle.set_video_enabled(enabled))
         .is_some()
     {
         return KiteStatus::Ok;
     }
     let _ = (engine, enabled);
     KiteStatus::NotConnected
+}
+
+/// Set the controller remap from JSON in the 1.x settings format: an object of
+/// output id to source, such as `{"a":{"kind":"button","index":1}}`. Null or `{}`
+/// clears it. It applies at once, to the running stream and to later ones, and only
+/// to a physical controller, never to the keyboard. Entries that are not valid are
+/// skipped; text that is not a JSON object is `KITE_STATUS_INVALID_ARGUMENT`.
+///
+/// # Safety
+/// `json` must be null or point to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kite_set_controller_mapping(
+    handle: KiteHandle,
+    json: *const c_char,
+) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    let mapping = if json.is_null() {
+        Mapping::default()
+    } else {
+        // SAFETY: non-null, and the caller promises a NUL-terminated string.
+        let Ok(json) = unsafe { CStr::from_ptr(json) }.to_str() else {
+            return KiteStatus::InvalidArgument;
+        };
+        match Mapping::from_json(json) {
+            Ok(mapping) => mapping,
+            Err(_) => return KiteStatus::InvalidArgument,
+        }
+    };
+    engine.input.set_mapping(mapping);
+    KiteStatus::Ok
+}
+
+/// Report a key going down or up, by its W3C `KeyboardEvent.code` (`KeyW`, `Space`,
+/// `ArrowUp`; Avalonia's `PhysicalKey` uses the same names). With no controller
+/// connected, held keys drive the console's controller. Returns
+/// `KITE_STATUS_UNMAPPED` for a key that has no controller meaning, so the host
+/// knows to handle it itself. Call `kite_release_keys` when the window loses focus.
+///
+/// # Safety
+/// `code` must be null or point to a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kite_key(
+    handle: KiteHandle,
+    code: *const c_char,
+    down: bool,
+) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    if code.is_null() {
+        return KiteStatus::InvalidArgument;
+    }
+    // SAFETY: non-null, and the caller promises a NUL-terminated string.
+    let Ok(code) = unsafe { CStr::from_ptr(code) }.to_str() else {
+        return KiteStatus::InvalidArgument;
+    };
+    if engine.input.key(code, down) {
+        KiteStatus::Ok
+    } else {
+        KiteStatus::Unmapped
+    }
+}
+
+/// Forget every held key, as if each had been released. For when the window loses
+/// focus and the key-up events will never arrive.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_release_keys(handle: KiteHandle) -> KiteStatus {
+    match engine(handle) {
+        Ok(engine) => {
+            engine.input.release_keys();
+            KiteStatus::Ok
+        }
+        Err(status) => status,
+    }
 }
 
 /// End the stream, or cancel a connect still in progress. Returns at once;
@@ -705,6 +804,38 @@ mod tests {
         let status = unsafe { kite_connect(h, c"id".as_ptr(), &bad) };
         assert_eq!(status, KiteStatus::InvalidArgument);
         assert_eq!(kite_free(h), KiteStatus::Ok);
+    }
+
+    #[test]
+    fn key_and_mapping_commands_validate_their_text() {
+        let h = kite_new(None, std::ptr::null_mut());
+        // SAFETY: every pointer is null or a NUL-terminated literal.
+        unsafe {
+            assert_eq!(kite_key(h, c"Space".as_ptr(), true), KiteStatus::Ok);
+            assert_eq!(kite_key(h, c"F5".as_ptr(), true), KiteStatus::Unmapped);
+            assert_eq!(
+                kite_key(h, std::ptr::null(), true),
+                KiteStatus::InvalidArgument
+            );
+            assert_eq!(
+                kite_set_controller_mapping(h, std::ptr::null()),
+                KiteStatus::Ok
+            );
+            assert_eq!(
+                kite_set_controller_mapping(h, c"{\"a\":{\"kind\":\"none\"}}".as_ptr()),
+                KiteStatus::Ok
+            );
+            assert_eq!(
+                kite_set_controller_mapping(h, c"[]".as_ptr()),
+                KiteStatus::InvalidArgument
+            );
+        }
+        assert_eq!(kite_release_keys(h), KiteStatus::Ok);
+        assert_eq!(kite_free(h), KiteStatus::Ok);
+        assert_eq!(kite_release_keys(h), KiteStatus::InvalidHandle);
+        // SAFETY: NUL-terminated literal.
+        let status = unsafe { kite_key(h, c"Space".as_ptr(), true) };
+        assert_eq!(status, KiteStatus::InvalidHandle);
     }
 
     #[test]

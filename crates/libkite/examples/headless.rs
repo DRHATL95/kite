@@ -2,6 +2,8 @@
 //! console (or `XBOX_SERVER_ID`), count decoded frames for `KITE_HEADLESS_SECONDS`
 //! (default 15), disconnect. Nothing is drawn.
 //!
+//! A connected controller drives the console while it runs.
+//!
 //! Options: `KITE_QUALITY` = auto | high | medium | low, `KITE_AUDIO_ONLY=1`,
 //! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on 5 s later.
 //!
@@ -75,6 +77,16 @@ fn main() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(15);
+
+    // What libkite's input thread will find. With none, the session sends neutral
+    // input about once a second.
+    match gilrs::Gilrs::new() {
+        Ok(pads) => {
+            let names: Vec<String> = pads.gamepads().map(|(_, p)| p.name().to_owned()).collect();
+            println!("controllers: {names:?}");
+        }
+        Err(e) => println!("controllers: unavailable ({e})"),
+    }
 
     let engine = kite_new(Some(on_event), std::ptr::null_mut());
     assert_ne!(engine, 0, "kite_new failed");

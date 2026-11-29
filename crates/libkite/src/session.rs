@@ -15,14 +15,14 @@ use std::time::Duration;
 
 use crate::{Emitter, KiteEndReason, KiteEventKind};
 
-/// How often neutral input is sent. The console drops a session that sends no input
-/// for about a minute; 16 ms is the 1.x gamepad poll rate.
-// ponytail: neutral frames stand in for real gamepads until Phase 2 reads them here.
-const IDLE_INPUT_EVERY: Duration = Duration::from_millis(16);
+/// How often the controller is read and sent: the 1.x gamepad poll rate.
+const INPUT_EVERY: Duration = Duration::from_millis(16);
 
 /// What this module needs from a running stream. A fake stands in for tests.
 pub(crate) trait Stream: Send + 'static {
-    fn idle_input(&self);
+    /// Read the controller and send what is due. Called on the session's input
+    /// thread only, every `INPUT_EVERY`.
+    fn pump_input(&self);
     /// Close the stream and wait until it is closed on the console.
     fn stop(self);
 }
@@ -220,10 +220,10 @@ fn run<S: Stream>(
             .name("libkite-input".into())
             .spawn(move || {
                 loop {
-                    std::thread::sleep(IDLE_INPUT_EVERY);
+                    std::thread::sleep(INPUT_EVERY);
                     let guard = lock(&shared);
                     match &guard.stream {
-                        Some(stream) if guard.generation == generation => stream.idle_input(),
+                        Some(stream) if guard.generation == generation => stream.pump_input(),
                         _ => break,
                     }
                 }
@@ -267,15 +267,15 @@ mod tests {
     #[derive(Default)]
     struct Probe {
         stopped: AtomicBool,
-        idle_inputs: AtomicUsize,
+        pumps: AtomicUsize,
     }
 
     /// Stopping it ends its event stream, as closing a real stream does.
     struct Fake(Arc<Probe>, mpsc::Sender<Option<Event>>);
 
     impl Stream for Fake {
-        fn idle_input(&self) {
-            self.0.idle_inputs.fetch_add(1, Ordering::SeqCst);
+        fn pump_input(&self) {
+            self.0.pumps.fetch_add(1, Ordering::SeqCst);
         }
         fn stop(self) {
             self.0.stopped.store(true, Ordering::SeqCst);
@@ -328,9 +328,7 @@ mod tests {
     }
 
     fn live(probe: &Probe) {
-        wait("idle input", || {
-            probe.idle_inputs.load(Ordering::SeqCst) > 0
-        });
+        wait("idle input", || probe.pumps.load(Ordering::SeqCst) > 0);
     }
 
     /// A stream that starts when `go` is sent, then yields the events sent on the
@@ -364,7 +362,7 @@ mod tests {
         assert!(s.disconnect(), "a connect in flight counts as active");
         go.send(()).unwrap();
         s.shutdown();
-        assert_eq!(probe.idle_inputs.load(Ordering::SeqCst), 0, "never live");
+        assert_eq!(probe.pumps.load(Ordering::SeqCst), 0, "never live");
         assert_eq!(events(log), closed_by_host());
     }
 
@@ -395,7 +393,7 @@ mod tests {
         go2.send(()).unwrap();
         live(&second);
         assert!(!second.stopped.load(Ordering::SeqCst));
-        assert_eq!(first.idle_inputs.load(Ordering::SeqCst), 0);
+        assert_eq!(first.pumps.load(Ordering::SeqCst), 0);
         s.shutdown();
         assert!(second.stopped.load(Ordering::SeqCst));
         assert_eq!(events(log), vec![]);
@@ -484,9 +482,9 @@ mod tests {
         live(&probe);
         s.shutdown();
         assert!(probe.stopped.load(Ordering::SeqCst));
-        let after = probe.idle_inputs.load(Ordering::SeqCst);
-        std::thread::sleep(IDLE_INPUT_EVERY * 4);
-        assert_eq!(probe.idle_inputs.load(Ordering::SeqCst), after);
+        let after = probe.pumps.load(Ordering::SeqCst);
+        std::thread::sleep(INPUT_EVERY * 4);
+        assert_eq!(probe.pumps.load(Ordering::SeqCst), after);
         assert!(lock(&s.slot).workers.is_empty());
         let (again, _go, _send) = gated(&probe);
         assert!(s.connect(again).is_err(), "nothing starts after shutdown");
