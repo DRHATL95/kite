@@ -6,7 +6,8 @@
 //! and a worker that finds its generation is no longer current closes what it started.
 //!
 //! `Disconnected` reaches the host once per stream that ended by itself and once per
-//! accepted disconnect, unless a connect was issued before the latter could be sent.
+//! accepted disconnect, unless a connect or `kite_free` was issued before the latter
+//! could be sent.
 //! A stream replaced by a connect closes silently.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
