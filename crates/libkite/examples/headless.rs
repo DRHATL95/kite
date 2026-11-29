@@ -5,7 +5,8 @@
 //! A connected controller drives the console while it runs.
 //!
 //! Options: `KITE_QUALITY` = auto | high | medium | low, `KITE_AUDIO_ONLY=1`,
-//! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on 5 s later.
+//! `KITE_VIDEO_OFF_AT=<seconds>` to turn video off part-way and back on
+//! `KITE_VIDEO_OFF_FOR` seconds later (default 5).
 //!
 //! Talks to the real console, so it only runs with `XBOX_E2E=1`:
 //! `XBOX_E2E=1 cargo run -p libkite --features native-webrtc --example headless`
@@ -128,11 +129,15 @@ fn main() {
         let video_off_at: Option<u64> = std::env::var("KITE_VIDEO_OFF_AT")
             .ok()
             .and_then(|v| v.parse().ok());
+        let video_off_for: u64 = std::env::var("KITE_VIDEO_OFF_FOR")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5);
         for second in 0..seconds {
             if Some(second) == video_off_at {
                 println!("video off: {:?}", kite_set_video_enabled(engine, false));
             }
-            if Some(second) == video_off_at.map(|at| at + 5) {
+            if Some(second) == video_off_at.map(|at| at + video_off_for) {
                 println!("video on: {:?}", kite_set_video_enabled(engine, true));
             }
             std::thread::sleep(Duration::from_secs(1));

@@ -249,9 +249,12 @@ enum KiteStatus kite_connect(KiteHandle handle,
 enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
 
 /**
- * Turn the running stream's video off (sound keeps playing; nothing is decoded or
- * drawn) or back on. It is kept across reconnects and has no effect on an audio-only
- * stream. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is running yet.
+ * Turn the running stream's video off or back on. Off reconnects as audio-only, so
+ * the console stops sending video (about 0.4 Mbps instead of 20 or more); on
+ * reconnects with video. Each switch pauses the sound for about 5 s (a new session) and sends
+ * `Connecting`, `Connected` and `FirstFrame` again. It is kept across reconnects and
+ * has no effect on an audio-only stream. Returns `KITE_STATUS_NOT_CONNECTED` when no
+ * stream is running yet.
  */
 enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
 
