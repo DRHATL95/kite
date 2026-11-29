@@ -59,78 +59,122 @@ impl Shared {
     }
 }
 
-/// Reads the controller and decides what to send each tick. Lives on the input
-/// thread: the device handle must stay on the thread that opened it.
+/// Decides what to send each tick. One per stream, on its input thread.
 #[cfg(feature = "native-webrtc")]
+#[derive(Default)]
 pub(crate) struct Pump {
-    pads: Option<gilrs::Gilrs>,
     cadence: kite_core::rtc::pad::InputCadence,
 }
 
 #[cfg(feature = "native-webrtc")]
 impl Pump {
-    /// If the controller subsystem cannot be opened, the keyboard still works.
-    pub(crate) fn new() -> Self {
-        Self {
-            pads: gilrs::Gilrs::new().ok(),
-            cadence: Default::default(),
-        }
-    }
-
     pub(crate) fn next(&mut self, shared: &Shared) -> Option<kite_core::rtc::input::GamepadFrame> {
-        let physical = self.pads.as_mut().and_then(read_pad);
         self.cadence
-            .next(shared.state(physical))
+            .next(shared.state(pads::latest()))
             .map(|state| kite_core::rtc::pad::to_frame(&state))
     }
 }
 
-/// The first connected controller, in the Standard Gamepad layout.
-// ponytail: one controller, as in 1.x. The wire format has a pad index if more are wanted.
+/// The process's one controller reader. gilrs starts threads of its own that never
+/// stop and its handle may not change thread, so there is one reader for the life of
+/// the process, started by the first stream, however many streams follow.
 #[cfg(feature = "native-webrtc")]
-fn read_pad(pads: &mut gilrs::Gilrs) -> Option<kite_core::rtc::pad::PadState> {
-    use gilrs::{Axis, Button};
+mod pads {
+    use std::sync::{Mutex, Once, PoisonError};
+    use std::time::Duration;
+
+    use gilrs::ev::filter::axis_dpad_to_button;
+    use gilrs::{Axis, Button, Gilrs, GilrsBuilder};
     use kite_core::rtc::pad::{PadButton, PadState};
 
-    // gilrs only updates its picture of each pad as its events are read.
-    while pads.next_event().is_some() {}
-    let (_, pad) = pads.gamepads().next()?;
+    static LATEST: Mutex<Option<PadState>> = Mutex::new(None);
+    static START: Once = Once::new();
 
-    const BUTTONS: [Button; 17] = [
-        Button::South,
-        Button::East,
-        Button::West,
-        Button::North,
-        Button::LeftTrigger,
-        Button::RightTrigger,
-        Button::LeftTrigger2,
-        Button::RightTrigger2,
-        Button::Select,
-        Button::Start,
-        Button::LeftThumb,
-        Button::RightThumb,
-        Button::DPadUp,
-        Button::DPadDown,
-        Button::DPadLeft,
-        Button::DPadRight,
-        Button::Mode,
-    ];
-    let mut state = PadState::default();
-    for (slot, button) in state.buttons.iter_mut().zip(BUTTONS) {
-        let value = pad.button_data(button).map_or(0.0, |data| data.value());
-        *slot = PadButton {
-            pressed: pad.is_pressed(button),
-            value: f64::from(value),
-        };
+    /// With no stream running the reader only wakes this often.
+    const IDLE_WAIT: Duration = Duration::from_millis(250);
+
+    /// The first connected controller as of its last event, or `None` with no
+    /// controller (or no controller subsystem: the keyboard still works).
+    pub(super) fn latest() -> Option<PadState> {
+        START.call_once(|| {
+            // If no thread can be had, there are no controllers.
+            let _ = std::thread::Builder::new()
+                .name("libkite-pads".into())
+                .spawn(read);
+        });
+        *LATEST.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    // gilrs has up as positive; the Standard Gamepad layout has down.
-    state.axes = [
-        f64::from(pad.value(Axis::LeftStickX)),
-        -f64::from(pad.value(Axis::LeftStickY)),
-        f64::from(pad.value(Axis::RightStickX)),
-        -f64::from(pad.value(Axis::RightStickY)),
-    ];
-    Some(state)
+
+    fn read() {
+        // No default filters: they add a radial deadzone of about a quarter of the
+        // travel and rescale sticks and triggers, where 1.x sends what the pad
+        // reports and applies its own 0.1 deadzone. No force feedback: unused, and
+        // it costs a thread.
+        let Ok(mut pads) = GilrsBuilder::new()
+            .with_default_filters(false)
+            .set_update_state(false)
+            .with_force_feedback(false)
+            .build()
+        else {
+            return;
+        };
+        loop {
+            // gilrs only updates its picture of a pad as events are applied to it.
+            let mut next = pads.next_event_blocking(Some(IDLE_WAIT));
+            // Some pads report the D-pad as an axis; this turns it into buttons.
+            while let Some(event) = axis_dpad_to_button(next, &mut pads) {
+                pads.update(&event);
+                next = pads.next_event();
+            }
+            *LATEST.lock().unwrap_or_else(PoisonError::into_inner) = first_pad(&pads);
+        }
+    }
+
+    /// The first connected controller, in the Standard Gamepad layout.
+    // ponytail: one controller, as in 1.x. The wire format has a pad index if more
+    // are wanted.
+    fn first_pad(pads: &Gilrs) -> Option<PadState> {
+        // ponytail: `Mode` (Guide) never fires on Windows: XInput's public call does
+        // not report it. 1.x got it from Chromium, which uses the undocumented
+        // XInputGetStateEx. Until that is done here, the host needs its own way to
+        // send Guide.
+        const BUTTONS: [Button; 17] = [
+            Button::South,
+            Button::East,
+            Button::West,
+            Button::North,
+            Button::LeftTrigger,
+            Button::RightTrigger,
+            Button::LeftTrigger2,
+            Button::RightTrigger2,
+            Button::Select,
+            Button::Start,
+            Button::LeftThumb,
+            Button::RightThumb,
+            Button::DPadUp,
+            Button::DPadDown,
+            Button::DPadLeft,
+            Button::DPadRight,
+            Button::Mode,
+        ];
+        let (_, pad) = pads.gamepads().next()?;
+        let mut state = PadState::default();
+        for (slot, button) in state.buttons.iter_mut().zip(BUTTONS) {
+            let value = pad.button_data(button).map_or(0.0, |data| data.value());
+            *slot = PadButton {
+                pressed: pad.is_pressed(button),
+                value: f64::from(value),
+            };
+        }
+        // gilrs has up as positive; the Standard Gamepad layout has down.
+        state.axes = [
+            f64::from(pad.value(Axis::LeftStickX)),
+            -f64::from(pad.value(Axis::LeftStickY)),
+            f64::from(pad.value(Axis::RightStickX)),
+            -f64::from(pad.value(Axis::RightStickY)),
+        ];
+        Some(state)
+    }
 }
 
 #[cfg(test)]

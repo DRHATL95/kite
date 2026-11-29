@@ -223,8 +223,7 @@ impl session::Stream for LiveStream {
             /// One per input thread, so one per stream.
             static PUMP: RefCell<Option<input::Pump>> = const { RefCell::new(None) };
         }
-        let frame = PUMP
-            .with_borrow_mut(|pump| pump.get_or_insert_with(input::Pump::new).next(&self.input));
+        let frame = PUMP.with_borrow_mut(|pump| pump.get_or_insert_default().next(&self.input));
         if let Some(frame) = frame {
             self.handle.send_input(frame);
         }
