@@ -404,6 +404,11 @@ impl ClipRing {
         }
     }
 
+    /// Record the size the video is actually arriving at, for the clip's metadata.
+    pub fn set_video_size(&mut self, width: u32, height: u32) {
+        (self.track_config.width, self.track_config.height) = (width, height);
+    }
+
     /// Buffer one encoded video frame.
     ///
     /// `nal` must be Annex-B H.264 or AVCC; it is normalized to Annex-B and

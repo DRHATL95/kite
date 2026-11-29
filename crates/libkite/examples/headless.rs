@@ -48,8 +48,18 @@ unsafe extern "C" fn on_event(_user: *mut c_void, event: *const KiteEvent) {
         KiteEventKind::Stats => {
             FRAMES.store(event.frames_decoded, Ordering::Relaxed);
             println!(
-                "stats: {} fps, {} kbps, {} frames, {} freezes",
-                event.fps, event.bitrate_kbps, event.frames_decoded, event.freeze_count
+                "stats: {} fps, {} kbps, {} frames, {} freezes, {}x{}, loss {:.1}%, jitter {:.1} ms, rtt {} ms, {} nacks, {} plis",
+                event.fps,
+                event.bitrate_kbps,
+                event.frames_decoded,
+                event.freeze_count,
+                event.width,
+                event.height,
+                event.loss_pct,
+                event.jitter_ms,
+                event.rtt_ms,
+                event.nacks,
+                event.plis
             );
         }
         KiteEventKind::Error => {

@@ -71,7 +71,8 @@ pub enum KiteEventKind {
     FirstFrame = 7,
     /// `attempt` is the 1-based reconnect attempt.
     Reconnecting = 8,
-    /// `bitrate_kbps`, `fps`, `frames_decoded` and `freeze_count` are set.
+    /// About every 2 s: `bitrate_kbps`, `fps`, `frames_decoded`, `freeze_count`,
+    /// `loss_pct`, `jitter_ms`, `rtt_ms`, `nacks`, `plis`, `width` and `height`.
     Stats = 9,
     /// The session ended. `text` is the reason.
     Disconnected = 10,
@@ -142,6 +143,19 @@ pub struct KiteEvent {
     pub freeze_count: u32,
     pub frames_decoded: u64,
     pub end_reason: KiteEndReason,
+    /// Video packets lost, percent, from the last receiver report.
+    pub loss_pct: f32,
+    /// Video interarrival jitter, milliseconds.
+    pub jitter_ms: f32,
+    /// Round-trip time, milliseconds; 0 until measured.
+    pub rtt_ms: u32,
+    /// Retransmission (NACK) and picture-loss (PLI) requests sent for the video, as
+    /// running totals for the current connection: they restart at a reconnect.
+    pub nacks: u64,
+    pub plis: u64,
+    /// Size of the decoded video; 0 before the first frame.
+    pub width: u32,
+    pub height: u32,
 }
 
 /// Called on a libkite thread for every event. `user_data` is passed back untouched.
@@ -181,6 +195,13 @@ impl Emitter {
             freeze_count: 0,
             frames_decoded: 0,
             end_reason: KiteEndReason::None,
+            loss_pct: 0.0,
+            jitter_ms: 0.0,
+            rtt_ms: 0,
+            nacks: 0,
+            plis: 0,
+            width: 0,
+            height: 0,
         };
         fill(&mut event);
         // SAFETY: the host supplied this function pointer and `user_data` together in
@@ -589,6 +610,13 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
                     e.fps = s.fps;
                     e.frames_decoded = s.frames_decoded;
                     e.freeze_count = s.freeze_count;
+                    e.loss_pct = s.loss_pct;
+                    e.jitter_ms = s.jitter_ms;
+                    e.rtt_ms = s.rtt_ms;
+                    e.nacks = s.nacks;
+                    e.plis = s.plis;
+                    e.width = s.width;
+                    e.height = s.height;
                 }),
                 RtcEvent::Disconnected { .. } => {}
             });
