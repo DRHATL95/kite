@@ -1476,6 +1476,8 @@ mod tests {
             KiteStatus::Failed
         );
         assert!(!kite_last_error().is_null());
+        // The appender may still hold the file open (Windows); leftover is harmless.
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     static FREED_FROM_CALLBACK: AtomicU64 = AtomicU64::new(0);
