@@ -45,3 +45,18 @@ public class KiteEngineTests
         Assert.Contains("boom-from-subscriber", await logged.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 }
+
+// LogToDir installs a process-global subscriber (once per process), so it lives alone in its own
+// collection and runs after nothing else depends on it.
+[Collection("LogToDir")]
+public class LogToDirTests
+{
+    [Fact]
+    public void LogToDir_succeeds_once_then_fails()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "kite-engine-log-" + Guid.NewGuid().ToString("N"));
+        KiteEngine.LogToDir(dir, false);
+        var ex = Assert.Throws<KiteException>(() => KiteEngine.LogToDir(dir, false));
+        Assert.Equal(KiteStatus.Failed, ex.Status);
+    }
+}
