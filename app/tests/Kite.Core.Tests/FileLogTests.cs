@@ -45,9 +45,21 @@ public sealed class FileLogTests : IDisposable
         new FileLog(_dir).Info("now");
 
         var names = Directory.GetFiles(_dir, "kite-app.*.log").Select(Path.GetFileName).Order().ToList();
-        Assert.Equal(7, names.Count);
-        Assert.DoesNotContain("kite-app.2020-01-01.log", names);
-        Assert.DoesNotContain("kite-app.2020-01-02.log", names);
-        Assert.Contains($"kite-app.{DateTime.UtcNow:yyyy-MM-dd}.log", names);
+        var expected = Enumerable.Range(4, 6).Select(i => $"kite-app.2020-01-{i:00}.log")
+            .Append($"kite-app.{DateTime.UtcNow:yyyy-MM-dd}.log").Order().ToList();
+        Assert.Equal(expected, names);
+    }
+
+    [Fact]
+    public void Invalid_directory_never_throws()
+    {
+        Directory.CreateDirectory(_dir);
+        var file = Path.Combine(_dir, "afile");
+        File.WriteAllText(file, "x");
+        var log = new FileLog(Path.Combine(file, "sub"));
+        log.Info("hi");
+        log.Error("bad", new Exception("e"));
+        new FileLog("").Info("hi");
+        log.Info(null!);
     }
 }

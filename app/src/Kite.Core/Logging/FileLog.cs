@@ -13,10 +13,10 @@ public sealed class FileLog(string dir)
     void Write(string level, string msg)
     {
         var now = DateTime.UtcNow;
-        var line = $"{now:O} {level} {msg.ReplaceLineEndings(" | ")}{Environment.NewLine}";
-        // Logging must never take the app down.
+        // Logging must never take the app down, so formatting is inside the try too.
         try
         {
+            var line = $"{now:O} {level} {(msg ?? "").ReplaceLineEndings(" | ")}{Environment.NewLine}";
             lock (_gate)
             {
                 Directory.CreateDirectory(dir);
@@ -26,7 +26,7 @@ public sealed class FileLog(string dir)
                 if (isNew) Prune();
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception) { }
     }
 
     // Date-stamped names sort chronologically, so the newest 7 are the last 7 by name.
