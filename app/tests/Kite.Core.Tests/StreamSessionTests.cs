@@ -243,4 +243,17 @@ public sealed class StreamSessionTests
         s.ToggleFailed();
         Assert.False(s.VideoHidden);
     }
+
+    [Fact]
+    public void Can_toggle_video_only_while_streaming_with_no_toggle_in_flight()
+    {
+        var s = new StreamSession(new XboxConsole("F1", "Den", "XboxSeriesX", "On", false, "/p"), false);
+        Assert.False(s.CanToggleVideo);
+        s = Live();
+        Assert.True(s.CanToggleVideo);
+        s.ToggleVideo();
+        Assert.False(s.CanToggleVideo);
+        s.ToggleFailed();
+        Assert.True(s.CanToggleVideo);
+    }
 }

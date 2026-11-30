@@ -14,8 +14,14 @@ public sealed class StreamViewModelTests
     {
         public List<string> Calls { get; } = [];
         public bool FailSetVideo { get; init; }
+        public bool FailDisconnect { get; init; }
+        public List<string> Errors { get; } = [];
         public void Connect(string serverId, StreamOptions o) => Calls.Add($"Connect {serverId}");
-        public void Disconnect() => Calls.Add("Disconnect");
+        public void Disconnect()
+        {
+            Calls.Add("Disconnect");
+            if (FailDisconnect) throw new KiteException(KiteStatus.NotConnected, "not connected");
+        }
         public void SetVolume(float v) => Calls.Add($"SetVolume {v}");
         public void SetVideoEnabled(bool on)
         {
@@ -144,5 +150,38 @@ public sealed class StreamViewModelTests
         Assert.Equal(0, vm.VolumePct);
         vm.MuteCommand.Execute(null);
         Assert.Equal(40, vm.VolumePct);
+    }
+
+    [Fact]
+    public void Clip_failure_toast_drops_libkites_prefix()
+    {
+        var (vm, _, _) = Live(new KiteSettings { ClipEnabled = true });
+        vm.ClipCommand.Execute(null);
+        vm.OnEvent(new KiteEvent(KiteEventKind.Error, "clip: disk full", 0, KiteEndReason.None));
+        Assert.Equal("Clip failed: disk full", vm.ToastText);
+    }
+
+    [Fact]
+    public void Not_connected_on_the_defensive_disconnect_is_not_logged()
+    {
+        var logged = new List<string>();
+        var engine = new FakeEngine { FailDisconnect = true };
+        var vm = new StreamViewModel(engine, Den, new KiteSettings(), _ => { }, (m, _) => logged.Add(m));
+        vm.Start();
+        vm.OnEvent(new KiteEvent(KiteEventKind.Error, "boom", 0, KiteEndReason.None));
+        Assert.Contains("Disconnect", engine.Calls);
+        Assert.Empty(logged);
+    }
+
+    [Fact]
+    public void Hide_video_is_enabled_only_while_streaming()
+    {
+        var engine = new FakeEngine();
+        var vm = New(engine);
+        Assert.False(vm.CanToggleVideo);
+        Assert.False(vm.ToggleVideoCommand.CanExecute(null));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
+        Assert.True(vm.CanToggleVideo);
+        Assert.True(vm.ToggleVideoCommand.CanExecute(null));
     }
 }

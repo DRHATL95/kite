@@ -23,7 +23,7 @@ public sealed class StreamViewModel : ObservableObject
     private readonly Action<double> _saveVolume;
     private readonly Action<string, Exception?> _logError;
     private readonly StreamSession _session;
-    private readonly RelayCommand _clip;
+    private readonly RelayCommand _clip, _toggleVideo;
     private bool _finished, _connected, _clipPending, _hudOpen, _immersive, _fullscreen, _controlsVisible = true;
     private int _volumePct, _lastNonZero;
     private double _savedVolume;
@@ -47,7 +47,8 @@ public sealed class StreamViewModel : ObservableObject
         _clip = new(Clip, () => ShowClip && !_clipPending);
         DisconnectCommand = new RelayCommand(() => End(_session.DisconnectClicked()));
         CancelCommand = new RelayCommand(() => End(_session.CancelClicked()));
-        ToggleVideoCommand = new RelayCommand(ToggleVideo);
+        _toggleVideo = new(ToggleVideo, () => _session.CanToggleVideo);
+        ToggleVideoCommand = _toggleVideo;
         MuteCommand = new RelayCommand(Mute);
         ImmersiveCommand = new RelayCommand(() => IsImmersive = !IsImmersive);
         FullscreenCommand = new RelayCommand(() => ToggleFullscreen?.Invoke());
@@ -193,6 +194,12 @@ public sealed class StreamViewModel : ObservableObject
     public ICommand DisconnectCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand ToggleVideoCommand { get; }
+
+    /// <summary>True while a Hide/Show Video click would be accepted.</summary>
+    public bool CanToggleVideo => _session.CanToggleVideo;
+
+    /// <summary>A clip save is awaiting its ClipSaved or Error.</summary>
+    public bool ClipPending => _clipPending;
     public ICommand MuteCommand { get; }
     public ICommand ImmersiveCommand { get; }
     public ICommand FullscreenCommand { get; }
@@ -238,13 +245,13 @@ public sealed class StreamViewModel : ObservableObject
                 break;
             case KiteEventKind.Error when _clipPending: // the engine's Error carries no origin: a pending clip owns it
                 _clipPending = false;
-                SetToast($"Clip failed: {e.Text}", null);
+                SetToast($"Clip failed: {ClipText(e.Text)}", null);
                 break;
             case KiteEventKind.Error:
                 var wasFailed = _session.Phase == StreamPhase.Failed;
                 _session.OnError(e.Text ?? "");
                 // The stream may still be alive underneath: end it. Its HostClosed lands on a finished session.
-                if (!wasFailed && _session.Phase == StreamPhase.Failed) Call("disconnect after error", x => x.Disconnect());
+                if (!wasFailed && _session.Phase == StreamPhase.Failed) Call("disconnect after error", x => x.Disconnect(), expectNotConnected: true);
                 break;
             default: return;
         }
@@ -293,7 +300,7 @@ public sealed class StreamViewModel : ObservableObject
 
     private void End(StreamCommand cmd)
     {
-        if (cmd == StreamCommand.Disconnect) Call("disconnect", e => e.Disconnect());
+        if (cmd == StreamCommand.Disconnect) Call("disconnect", e => e.Disconnect(), expectNotConnected: true);
         Changed();
     }
 
@@ -318,7 +325,7 @@ public sealed class StreamViewModel : ObservableObject
         if (Call("save clip", e => e.SaveClip(ClipDir)) is { } error)
         {
             _clipPending = false;
-            SetToast($"Clip failed: {error}", null);
+            SetToast($"Clip failed: {ClipText(error)}", null);
         }
         _clip.RaiseCanExecuteChanged();
     }
@@ -341,7 +348,7 @@ public sealed class StreamViewModel : ObservableObject
     }
 
     /// <summary>Runs an engine call; returns null on success, else the failure (already logged).</summary>
-    private string? Call(string what, Action<IStreamEngine> call)
+    private string? Call(string what, Action<IStreamEngine> call, bool expectNotConnected = false)
     {
         if (_engine is null)
         {
@@ -353,12 +360,19 @@ public sealed class StreamViewModel : ObservableObject
             call(_engine);
             return null;
         }
+        catch (KiteException ex) when (expectNotConnected && ex.Status == KiteStatus.NotConnected)
+        {
+            return null; // nothing to end: the connect never took
+        }
         catch (Exception ex)
         {
             _logError($"{what} failed", ex);
             return ex.Message;
         }
     }
+
+    /// <summary>libkite prefixes clip errors with "clip: "; the toast already says "Clip failed".</summary>
+    private static string? ClipText(string? text) => text is not null && text.StartsWith("clip: ", StringComparison.Ordinal) ? text[6..] : text;
 
     /// <summary>Refreshes every binding and, once, reports the end.</summary>
     private void Changed()
@@ -372,6 +386,7 @@ public sealed class StreamViewModel : ObservableObject
         }
         Raise(string.Empty);
         _clip.RaiseCanExecuteChanged();
+        _toggleVideo.RaiseCanExecuteChanged();
     }
 
     private string Stat(Func<StreamStats, string> f) => _session.Stats is { } s ? f(s) : "—";

@@ -124,9 +124,12 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
 
     public StreamCommand CancelClicked() => End();
 
+    /// <summary>True when <see cref="ToggleVideo"/> would be accepted.</summary>
+    public bool CanToggleVideo => Phase == StreamPhase.Streaming && !AudioOnly && !_toggling;
+
     public StreamCommand ToggleVideo()
     {
-        if (Phase != StreamPhase.Streaming || AudioOnly || _toggling) return StreamCommand.None;
+        if (!CanToggleVideo) return StreamCommand.None;
         _toggling = true; // until the toggle's own reconnect reaches Connected
         VideoHidden = !VideoHidden;
         return StreamCommand.SetVideo;
