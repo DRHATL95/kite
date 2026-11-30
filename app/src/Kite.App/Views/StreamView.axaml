@@ -17,7 +17,7 @@
     </Border>
 
     <Panel Grid.Row="1">
-      <views:VideoControl x:Name="Video" />
+      <views:VideoControl x:Name="Video" IsVisible="{Binding ShowVideo}" />
 
       <!-- Audio-only panel -->
       <Border IsVisible="{Binding ShowAudioPanel}" Background="#101216">
@@ -80,7 +80,7 @@
         <Slider x:Name="Volume" Minimum="0" Maximum="100" Width="120" Value="{Binding VolumePct}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
         <TextBlock Text="{Binding VolumeText}" VerticalAlignment="Center" Width="40" />
         <Button Content="{Binding HideVideoLabel}" Command="{Binding ToggleVideoCommand}" ToolTip.Tip="{Binding HideVideoTip}" IsVisible="{Binding ShowHideVideo}" />
-        <Button Content="{Binding ImmersiveLabel}" Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" />
+        <Button Content="{Binding ImmersiveLabel}" Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" IsVisible="{Binding ShowImmersive}" />
         <Button Content="{Binding FullscreenLabel}" Command="{Binding FullscreenCommand}" ToolTip.Tip="{Binding FullscreenTip}" />
         <Button Content="Clip" Command="{Binding ClipCommand}" ToolTip.Tip="Save the last few seconds as a clip" IsVisible="{Binding ShowClip}" />
         <Button Content="Disconnect" Command="{Binding DisconnectCommand}" ToolTip.Tip="Disconnect from Xbox" Foreground="IndianRed" />

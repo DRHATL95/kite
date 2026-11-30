@@ -33,16 +33,57 @@ public sealed class StreamViewModelTests
     {
         engine ??= new FakeEngine();
         var ends = new List<(string?, bool)>();
-        var vm = new StreamViewModel(engine, Den, settings ?? new KiteSettings(), _ => { })
-        {
-            Finished = (m, failed) => ends.Add((m, failed)),
-            LogError = (_, _) => { }, // never the real app log
-        };
-        vm.Start();
+        var vm = New(engine, settings, ends);
         vm.OnEvent(new KiteEvent(KiteEventKind.Connecting, null, 0, KiteEndReason.None));
         vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
         vm.OnEvent(new KiteEvent(KiteEventKind.FirstFrame, null, 0, KiteEndReason.None));
         return (vm, engine, ends);
+    }
+
+    private static StreamViewModel New(FakeEngine engine, KiteSettings? settings = null, List<(string?, bool)>? ends = null)
+    {
+        var vm = new StreamViewModel(engine, Den, settings ?? new KiteSettings(), _ => { }, (_, _) => { })
+        {
+            Finished = (m, failed) => ends?.Add((m, failed)),
+        };
+        vm.Start();
+        return vm;
+    }
+
+    [Fact]
+    public void Volume_moved_during_the_splash_is_applied_on_connected()
+    {
+        var engine = new FakeEngine();
+        var vm = New(engine);
+        vm.VolumePct = 30;
+        Assert.DoesNotContain(engine.Calls, c => c.StartsWith("SetVolume"));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
+        Assert.Contains("SetVolume 0.3", engine.Calls);
+    }
+
+    [Fact]
+    public void An_error_that_fails_the_connect_disconnects_once()
+    {
+        var engine = new FakeEngine();
+        var ends = new List<(string?, bool)>();
+        var vm = New(engine, ends: ends);
+        vm.OnEvent(new KiteEvent(KiteEventKind.Error, "boom", 0, KiteEndReason.None));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Error, "again", 0, KiteEndReason.None));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Disconnected, null, 0, KiteEndReason.HostClosed));
+        Assert.Single(engine.Calls, "Disconnect");
+        Assert.Equal([("The connection failed. Please try again.", true)], ends);
+    }
+
+    [Fact]
+    public void Immersive_is_offered_only_with_video()
+    {
+        var (vm, _, _) = Live();
+        Assert.True(vm.ShowImmersive);
+        vm.ImmersiveCommand.Execute(null);
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.False(vm.ShowImmersive);
+        Assert.False(vm.IsImmersive);
+        Assert.False(vm.ShowVideo);
     }
 
     [Fact]

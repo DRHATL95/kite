@@ -194,7 +194,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_flow.StreamTarget is not { } target) return;
         Program.Log.Info($"stream start {target.ServerId}");
         StreamViewModel? stream = null;
-        stream = new StreamViewModel(_engine, target, Program.Settings, SaveVolume)
+        stream = new StreamViewModel(_engine, target, Program.Settings, SaveVolume, (m, e) => Program.Log.Error(m, e))
         {
             Finished = (message, failed) => OnStreamFinished(stream!, message, failed),
             ToggleFullscreen = () => ToggleFullscreen?.Invoke(),

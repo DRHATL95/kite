@@ -21,21 +21,25 @@ public sealed class StreamViewModel : ObservableObject
     private readonly XboxConsole _console;
     private readonly KiteSettings _settings;
     private readonly Action<double> _saveVolume;
+    private readonly Action<string, Exception?> _logError;
     private readonly StreamSession _session;
     private readonly RelayCommand _clip;
-    private bool _finished, _clipPending, _hudOpen, _immersive, _fullscreen, _controlsVisible = true;
+    private bool _finished, _connected, _clipPending, _hudOpen, _immersive, _fullscreen, _controlsVisible = true;
     private int _volumePct, _lastNonZero;
     private double _savedVolume;
     private string? _toastText, _toastPath;
     private int _toastGen;
 
     /// <param name="saveVolume">Persists the volume (0–1); called on slider release, mute and at the end.</param>
-    public StreamViewModel(IStreamEngine? engine, XboxConsole console, KiteSettings settings, Action<double> saveVolume)
+    /// <param name="logError">Where failures go (the app log in the app).</param>
+    public StreamViewModel(IStreamEngine? engine, XboxConsole console, KiteSettings settings, Action<double> saveVolume,
+        Action<string, Exception?> logError)
     {
         _engine = engine;
         _console = console;
         _settings = settings;
         _saveVolume = saveVolume;
+        _logError = logError;
         _session = new StreamSession(console, settings.AudioOnly);
         _savedVolume = settings.Volume;
         _volumePct = (int)Math.Round(Math.Clamp(settings.Volume, 0, 1) * 100);
@@ -59,8 +63,6 @@ public sealed class StreamViewModel : ObservableObject
     public Action<string>? Reveal { get; init; }
 
     public Action? ToggleFullscreen { get; init; }
-
-    public Action<string, Exception?> LogError { get; init; } = (m, e) => Program.Log.Error(m, e);
 
     public static string ClipDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Kite Clips");
 
@@ -110,7 +112,8 @@ public sealed class StreamViewModel : ObservableObject
             value = Math.Clamp(value, 0, 100);
             if (!SetField(ref _volumePct, value)) return;
             if (value > 0) _lastNonZero = value;
-            Call("set volume", e => e.SetVolume(value / 100f));
+            // libkite refuses it until the stream is connected; Connected applies the current level.
+            if (_connected) Call("set volume", e => e.SetVolume(value / 100f));
             Raise(nameof(VolumeText));
             Raise(nameof(MuteTip));
             Raise(nameof(MuteLabel));
@@ -140,6 +143,9 @@ public sealed class StreamViewModel : ObservableObject
         ? "Exit immersive mode (Esc) — bring back the app controls"
         : "Immersive mode — hide the app controls for a distraction-free view (Esc to exit)";
     public bool ShowStatusStrip => !_immersive;
+    public bool ShowImmersive => !_session.AudioOnly && !_session.VideoHidden;
+    /// <summary>The video control is collapsed (its frame loop stopped) when no video is shown.</summary>
+    public bool ShowVideo => !_session.AudioOnly && !_session.VideoHidden;
 
     /// <summary>Set by the window after it changes its state.</summary>
     public bool IsFullscreen
@@ -207,10 +213,20 @@ public sealed class StreamViewModel : ObservableObject
     {
         switch (e.Kind)
         {
-            case KiteEventKind.Connecting: _session.OnConnecting(); break;
-            case KiteEventKind.Connected: _session.OnConnected(); break;
+            case KiteEventKind.Connecting:
+                _connected = false;
+                _session.OnConnecting();
+                break;
+            case KiteEventKind.Connected:
+                _connected = true;
+                _session.OnConnected();
+                Call("set volume", x => x.SetVolume(_volumePct / 100f)); // a change made during the splash
+                break;
             case KiteEventKind.FirstFrame: _session.OnFirstFrame(); break;
-            case KiteEventKind.Reconnecting: _session.OnReconnecting((int)e.Attempt); break;
+            case KiteEventKind.Reconnecting:
+                _connected = false;
+                _session.OnReconnecting((int)e.Attempt);
+                break;
             case KiteEventKind.Stats when e.Stats is { } s:
                 _session.OnStats(new StreamStats(s.BitrateKbps, s.Fps, s.FreezeCount, s.FramesDecoded,
                     s.LossPct, s.JitterMs, s.RttMs, s.Nacks, s.Plis, s.Width, s.Height));
@@ -224,7 +240,12 @@ public sealed class StreamViewModel : ObservableObject
                 _clipPending = false;
                 SetToast($"Clip failed: {e.Text}", null);
                 break;
-            case KiteEventKind.Error: _session.OnError(e.Text ?? ""); break;
+            case KiteEventKind.Error:
+                var wasFailed = _session.Phase == StreamPhase.Failed;
+                _session.OnError(e.Text ?? "");
+                // The stream may still be alive underneath: end it. Its HostClosed lands on a finished session.
+                if (!wasFailed && _session.Phase == StreamPhase.Failed) Call("disconnect after error", x => x.Disconnect());
+                break;
             default: return;
         }
         Changed();
@@ -237,7 +258,7 @@ public sealed class StreamViewModel : ObservableObject
         try { return _engine.Key(code, down); }
         catch (Exception ex)
         {
-            LogError($"key {code} failed", ex);
+            _logError($"key {code} failed", ex);
             return false;
         }
     }
@@ -260,7 +281,7 @@ public sealed class StreamViewModel : ObservableObject
             _saveVolume(v);
             _savedVolume = v;
         }
-        catch (Exception ex) { LogError("saving the volume failed", ex); }
+        catch (Exception ex) { _logError("saving the volume failed", ex); }
     }
 
     private static StreamOptions Options(KiteSettings s) => new(
@@ -280,6 +301,7 @@ public sealed class StreamViewModel : ObservableObject
     {
         if (_session.ToggleVideo() != StreamCommand.SetVideo) return;
         if (Call("set video", e => e.SetVideoEnabled(!_session.VideoHidden)) is not null) _session.ToggleFailed();
+        if (_session.VideoHidden) IsImmersive = false; // its button is gone with the video
         Changed();
     }
 
@@ -323,7 +345,7 @@ public sealed class StreamViewModel : ObservableObject
     {
         if (_engine is null)
         {
-            LogError($"{what}: no engine", null);
+            _logError($"{what}: no engine", null);
             return "Kite couldn't start its engine.";
         }
         try
@@ -333,7 +355,7 @@ public sealed class StreamViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            LogError($"{what} failed", ex);
+            _logError($"{what} failed", ex);
             return ex.Message;
         }
     }
