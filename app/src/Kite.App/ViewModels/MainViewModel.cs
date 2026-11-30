@@ -118,10 +118,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
+    private bool _swallowClipError;
+
     private void OnEngineEvent(KiteEvent e)
     {
         try
         {
+            if (e.Kind == KiteEventKind.Error && _flow.TakeAbandonedError())
+            {
+                Program.Log.Info($"ignored the error of an abandoned console refresh: {e.Text}");
+                return;
+            }
+            if (e.Kind == KiteEventKind.Error && Stream is null && _swallowClipError && e.Text?.StartsWith("clip:", StringComparison.Ordinal) == true)
+            {
+                _swallowClipError = false;
+                Program.Log.Info($"ignored a clip error after the stream ended: {e.Text}");
+                return;
+            }
             if (Stream is { } stream && e.Kind is KiteEventKind.Connecting or KiteEventKind.Connected or KiteEventKind.FirstFrame
                     or KiteEventKind.Reconnecting or KiteEventKind.Stats or KiteEventKind.Disconnected or KiteEventKind.ClipSaved or KiteEventKind.Error)
             {
@@ -192,6 +205,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void StartStream()
     {
         if (_flow.StreamTarget is not { } target) return;
+        _swallowClipError = false;
         Program.Log.Info($"stream start {target.ServerId}");
         StreamViewModel? stream = null;
         stream = new StreamViewModel(_engine, target, Program.Settings, SaveVolume, (m, e) => Program.Log.Error(m, e))
@@ -225,6 +239,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void LeaveStream(StreamViewModel stream, string? message)
     {
         if (Stream != stream) return;
+        _swallowClipError = stream.ClipPending;
         Stream = null;
         Run(_flow.StreamEnded(message));
     }

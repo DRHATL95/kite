@@ -18,6 +18,7 @@ public sealed class SignInFlow
 
     private Pending _pending;
     private bool _started;
+    private int _abandoned;
 
     public Screen Screen { get; private set; } = Screen.Checking;
     public string? SignInUrl { get; private set; }
@@ -87,6 +88,7 @@ public sealed class SignInFlow
     {
         // A list refresh may be in flight (the old list is still shown); Play drops it. Sign-in/out still block.
         if (Screen != Screen.Consoles || _pending is Pending.SignIn or Pending.SignOut || !ConsolePresentation.IsConnectable(console.PowerState)) return EngineCommand.None;
+        if (_pending == Pending.Consoles) _abandoned++; // its result (or error) will still arrive
         _pending = Pending.None;
         StreamTarget = console;
         Banner = null;
@@ -137,6 +139,7 @@ public sealed class SignInFlow
 
     public EngineCommand OnConsoles(string json)
     {
+        if (_abandoned > 0) { _abandoned--; return EngineCommand.None; } // the dropped refresh answered; it is done
         if (Screen != Screen.Consoles || _pending != Pending.Consoles) return EngineCommand.None;
         _pending = Pending.None;
         if (ConsoleJson.TryParse(json, out var parsed))
@@ -149,6 +152,14 @@ public sealed class SignInFlow
             Error = "Couldn't read the console list.";
         }
         return EngineCommand.None;
+    }
+
+    /// <summary>True (once per call) when an Error is owed to a console refresh that <see cref="PlayClicked"/> dropped.</summary>
+    public bool TakeAbandonedError()
+    {
+        if (_abandoned == 0) return false;
+        _abandoned--;
+        return true;
     }
 
     /// <summary>The engine's Error event carries no origin, so route it by what is pending.</summary>

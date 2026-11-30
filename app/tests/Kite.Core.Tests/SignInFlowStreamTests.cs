@@ -118,4 +118,37 @@ public sealed class SignInFlowStreamTests
         f.PlayClicked(f.Consoles[0]);
         Assert.Null(f.Banner);
     }
+
+    private static SignInFlow RefreshThenPlay()
+    {
+        var f = OnList();
+        f.RefreshClicked();
+        f.PlayClicked(f.Consoles[0]);
+        return f;
+    }
+
+    [Fact]
+    public void An_abandoned_refresh_error_is_swallowed_once()
+    {
+        var f = RefreshThenPlay();
+        Assert.True(f.TakeAbandonedError());
+        Assert.False(f.TakeAbandonedError());
+    }
+
+    [Fact]
+    public void An_abandoned_refresh_result_clears_the_debt_without_touching_the_next_refresh()
+    {
+        var f = RefreshThenPlay();
+        f.OnConsoles("[]");
+        Assert.False(f.TakeAbandonedError());
+        f.StreamEnded(null);
+        Assert.True(f.ConsolesLoading);
+    }
+
+    [Fact]
+    public void A_normal_stream_error_is_not_owed_to_anyone()
+    {
+        var f = Streaming();
+        Assert.False(f.TakeAbandonedError());
+    }
 }
