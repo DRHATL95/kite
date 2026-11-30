@@ -51,6 +51,24 @@ public sealed class FileLogTests : IDisposable
     }
 
     [Fact]
+    public void Redactor_applies_to_whole_line()
+    {
+        var log = new FileLog(_dir) { Redact = s => s.Replace("secret", "[R]") };
+        log.Error("x", new Exception("secret"));
+        var text = File.ReadAllText(Directory.GetFiles(_dir, "kite-app.*.log")[0]);
+        Assert.Contains("[R]", text);
+        Assert.DoesNotContain("secret", text);
+    }
+
+    [Fact]
+    public void Throwing_redactor_still_writes()
+    {
+        var log = new FileLog(_dir) { Redact = _ => throw new InvalidOperationException() };
+        log.Info("kept");
+        Assert.Contains("kept", File.ReadAllText(Directory.GetFiles(_dir, "kite-app.*.log")[0]));
+    }
+
+    [Fact]
     public void Invalid_directory_never_throws()
     {
         Directory.CreateDirectory(_dir);

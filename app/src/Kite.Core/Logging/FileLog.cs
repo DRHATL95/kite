@@ -6,6 +6,9 @@ public sealed class FileLog(string dir)
     const int Keep = 7;
     readonly object _gate = new();
 
+    /// <summary>Applied to each whole formatted line; if it throws the line is written as-is.</summary>
+    public Func<string, string>? Redact { get; set; }
+
     public void Info(string msg) => Write("INFO", msg);
 
     public void Error(string msg, Exception? e = null) => Write("ERROR", e is null ? msg : $"{msg}: {e}");
@@ -16,7 +19,10 @@ public sealed class FileLog(string dir)
         // Logging must never take the app down, so formatting is inside the try too.
         try
         {
-            var line = $"{now:O} {level} {(msg ?? "").ReplaceLineEndings(" | ")}{Environment.NewLine}";
+            var line = $"{now:O} {level} {(msg ?? "").ReplaceLineEndings(" | ")}";
+            try { if (Redact is { } r) line = r(line); }
+            catch (Exception) { }
+            line += Environment.NewLine;
             lock (_gate)
             {
                 Directory.CreateDirectory(dir);

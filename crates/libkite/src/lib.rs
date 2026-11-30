@@ -326,6 +326,31 @@ pub extern "C" fn kite_last_error() -> *const c_char {
     LAST_ERROR.with(|e| e.borrow().as_ptr())
 }
 
+thread_local! {
+    static REDACTED: RefCell<CString> = RefCell::new(CString::default());
+}
+
+/// `text` with secrets (bearer tokens, XSTS/refresh tokens, ...) scrubbed, the same
+/// scrubber the engine log uses. Valid until the next `kite_redact` call on this thread.
+/// Never null; a null `text` gives `""`. Needs no handle.
+///
+/// # Safety
+/// `text` must be null or point to a NUL-terminated string. It is not kept after the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kite_redact(text: *const c_char) -> *const c_char {
+    let out = if text.is_null() {
+        String::new()
+    } else {
+        // SAFETY: non-null, and the caller promises a NUL-terminated string.
+        kite_core::redact::redact(&unsafe { CStr::from_ptr(text) }.to_string_lossy())
+    };
+    let out = CString::new(out.replace('\0', "")).unwrap_or_default();
+    REDACTED.with(|r| {
+        *r.borrow_mut() = out;
+        r.borrow().as_ptr()
+    })
+}
+
 /// Install the engine's file log: `kite-engine.<date>.log` in `dir`, rolled daily, the
 /// newest 7 kept. Every line is redacted. `verbose` logs kite's own crates at debug
 /// instead of info; everything else stays at warn (str0m is far too chatty below that).
@@ -1442,6 +1467,21 @@ mod tests {
         // SAFETY: just set on this thread, NUL-terminated by CString.
         let text = unsafe { CStr::from_ptr(kite_last_error()) };
         assert_eq!(text.to_str().unwrap(), "boom");
+    }
+
+    #[test]
+    fn redact_export_scrubs_tokens() {
+        let c = CString::new("Authorization: Bearer abc.def").unwrap();
+        // SAFETY: `c` is NUL-terminated and outlives the call.
+        let out = unsafe { CStr::from_ptr(kite_redact(c.as_ptr())) }
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(out.contains("[REDACTED]"), "{out}");
+        assert!(!out.contains("abc.def"), "{out}");
+        // SAFETY: null is allowed.
+        let empty = unsafe { CStr::from_ptr(kite_redact(std::ptr::null())) };
+        assert_eq!(empty.to_str().unwrap(), "");
     }
 
     #[test]

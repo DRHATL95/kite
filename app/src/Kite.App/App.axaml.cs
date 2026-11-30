@@ -3,8 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Avalonia.Input.Platform;
 using Avalonia.Threading;
+using Kite.App.ViewModels;
 using Kite.Core;
+using Kite.Engine;
 
 namespace Kite.App;
 
@@ -18,8 +21,17 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow();
+            KiteEngine? engine = null;
+            try { engine = new KiteEngine { Log = msg => Program.Log.Error(msg) }; }
+            catch (Exception e) { Program.Log.Error("engine unavailable", e); }
+            var vm = new MainViewModel(engine);
+            var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
+            vm.OpenUrl = url => window.Launcher.LaunchUriAsync(new Uri(url));
+            vm.CopyText = text => window.Clipboard is { } clipboard
+                ? clipboard.SetTextAsync(text)
+                : Task.FromException(new InvalidOperationException("no clipboard available"));
+            desktop.Exit += (_, _) => vm.Dispose();
 
             void Show()
             {
@@ -48,5 +60,7 @@ public partial class App : Application
             TrayIcon.SetIcons(this, new TrayIcons { tray });
         }
         base.OnFrameworkInitializationCompleted();
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow.DataContext: MainViewModel started })
+            started.Start();
     }
 }

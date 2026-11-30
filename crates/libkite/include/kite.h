@@ -239,6 +239,16 @@ extern "C" {
 const char *kite_last_error(void);
 
 /**
+ * `text` with secrets (bearer tokens, XSTS/refresh tokens, ...) scrubbed, the same
+ * scrubber the engine log uses. Valid until the next `kite_redact` call on this thread.
+ * Never null; a null `text` gives `""`. Needs no handle.
+ *
+ * # Safety
+ * `text` must be null or point to a NUL-terminated string. It is not kept after the call.
+ */
+const char *kite_redact(const char *text);
+
+/**
  * Install the engine's file log: `kite-engine.<date>.log` in `dir`, rolled daily, the
  * newest 7 kept. Every line is redacted. `verbose` logs kite's own crates at debug
  * instead of info; everything else stays at warn (str0m is far too chatty below that).

@@ -1,0 +1,173 @@
+using System.Windows.Input;
+using Avalonia.Threading;
+using Kite.App.Mvvm;
+using Kite.Core;
+using Kite.Core.SignIn;
+using Kite.Engine;
+
+namespace Kite.App.ViewModels;
+
+/// <summary>Owns the engine and the sign-in flow; every flow call is followed by Refresh().</summary>
+public sealed class MainViewModel : ObservableObject, IDisposable
+{
+    private readonly KiteEngine? _engine;
+    private readonly SignInFlow _flow = new();
+    private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _signOut, _openPage, _copy;
+    private string _copyLabel = "Copy link";
+    private int _copyGen;
+
+    /// <summary>Set by the window: opens a URL in the browser, false on failure.</summary>
+    public Func<string, Task<bool>>? OpenUrl { get; set; }
+
+    /// <summary>Set by the window: puts text on the clipboard.</summary>
+    public Func<string, Task>? CopyText { get; set; }
+
+    /// <param name="engine">Null when libkite failed to load; every engine command then reports that.</param>
+    public MainViewModel(KiteEngine? engine)
+    {
+        _engine = engine;
+        _signIn = new(() => Run(_flow.SignInClicked()), () => !_flow.IsBusy);
+        _tryAgain = new(() => Run(_flow.TryAgainClicked()), () => !_flow.IsBusy);
+        _back = new(() => Run(_flow.BackToStartClicked()), () => !_flow.IsBusy);
+        _refresh = new(() => Run(_flow.RefreshClicked()), () => !_flow.IsBusy);
+        _signOut = new(() => Run(_flow.SignOutClicked()));
+        _openPage = new(() => _ = OpenAsync(), () => _flow.SignInUrl is not null);
+        _copy = new(() => _ = CopyAsync(), () => _flow.SignInUrl is not null);
+        if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
+    }
+
+    public Screen Screen => _flow.Screen;
+    public bool IsChecking => Screen == Screen.Checking;
+    public bool IsLogin => Screen is Screen.Login or Screen.Checking;
+    public bool IsWaiting => Screen == Screen.Waiting;
+    public bool IsFailed => Screen == Screen.SignInFailed;
+    public bool IsConsoles => Screen == Screen.Consoles;
+    public bool CanSignIn => Screen == Screen.Login;
+    public string? SignInUrl => _flow.SignInUrl;
+    public string? Error => _flow.Error;
+    public bool HasError => _flow.Error is not null;
+    public bool IsBusy => _flow.IsBusy;
+    // Exactly one of loading / error / empty / list shows on the console screen (error wins).
+    public bool ShowError => IsConsoles && HasError;
+    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading;
+    public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0;
+    public bool ShowList => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count > 0;
+    public string DisplayName => AppPaths.DisplayName;
+    public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
+    public IReadOnlyList<ConsoleItemViewModel> Consoles { get; private set; } = [];
+
+    public ICommand SignInCommand => _signIn;
+    public ICommand TryAgainCommand => _tryAgain;
+    public ICommand BackCommand => _back;
+    public ICommand RefreshCommand => _refresh;
+    public ICommand SignOutCommand => _signOut;
+    public ICommand OpenPageCommand => _openPage;
+    public ICommand CopyCommand => _copy;
+
+    public void Start() => Run(_flow.Start());
+
+    private void Run(EngineCommand cmd)
+    {
+        try
+        {
+            if (_engine is null)
+            {
+                if (cmd != EngineCommand.None) _flow.OnError("Kite couldn't start its engine. Reinstall Kite, or check the log.");
+                Refresh();
+                return;
+            }
+            switch (cmd)
+            {
+                case EngineCommand.CheckSignIn: _engine.CheckSignIn(); break;
+                case EngineCommand.SignIn: _engine.SignIn(); break;
+                case EngineCommand.SignOut: _engine.SignOut(); break;
+                case EngineCommand.ListConsoles: _engine.ListConsoles(); break;
+            }
+        }
+        catch (Exception e)
+        {
+            Program.Log.Error($"engine command {cmd} failed", e);
+            _flow.OnError(e.Message);
+        }
+        Refresh();
+    }
+
+    private void OnEngineEvent(KiteEvent e)
+    {
+        try
+        {
+            var cmd = EngineCommand.None;
+            switch (e.Kind)
+            {
+                case KiteEventKind.SignInUrl:
+                    cmd = _flow.OnSignInUrl(e.Text ?? "");
+                    if (_flow.Screen == Screen.Waiting) _ = OpenAsync();
+                    break;
+                case KiteEventKind.SignedIn: cmd = _flow.OnSignedIn(); break;
+                case KiteEventKind.SignedOut: cmd = _flow.OnSignedOut(); break;
+                case KiteEventKind.Consoles: cmd = _flow.OnConsoles(e.Text ?? ""); break;
+                case KiteEventKind.Error:
+                    Program.Log.Error($"engine error: {e.Text}");
+                    cmd = _flow.OnError(e.Text ?? "Something went wrong.");
+                    break;
+            }
+            Run(cmd);
+        }
+        catch (Exception ex)
+        {
+            Program.Log.Error("engine event handling failed", ex);
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        var url = _flow.SignInUrl;
+        if (url is null) return;
+        try
+        {
+            if (OpenUrl is null || !await OpenUrl(url)) _flow.BrowserOpenFailed();
+            else _flow.BrowserOpened();
+        }
+        catch (Exception ex)
+        {
+            Program.Log.Error("opening the browser failed", ex);
+            _flow.BrowserOpenFailed();
+        }
+        Refresh();
+    }
+
+    private async Task CopyAsync()
+    {
+        var url = _flow.SignInUrl;
+        if (url is null || CopyText is null) return;
+        try
+        {
+            await CopyText(url);
+            var gen = ++_copyGen;
+            CopyLabel = "Copied!";
+            await Task.Delay(2000);
+            if (gen == _copyGen) CopyLabel = "Copy link";
+        }
+        catch (Exception ex)
+        {
+            Program.Log.Error("copying the link failed", ex);
+        }
+    }
+
+    private void Play(string serverId) => Program.Log.Info($"play requested {serverId}");
+
+    private void Refresh()
+    {
+        Consoles = _flow.Consoles.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+        Raise(string.Empty); // every property
+        _signIn.RaiseCanExecuteChanged();
+        _tryAgain.RaiseCanExecuteChanged();
+        _back.RaiseCanExecuteChanged();
+        _refresh.RaiseCanExecuteChanged();
+        _signOut.RaiseCanExecuteChanged();
+        _openPage.RaiseCanExecuteChanged();
+        _copy.RaiseCanExecuteChanged();
+    }
+
+    public void Dispose() => _engine?.Dispose();
+}
