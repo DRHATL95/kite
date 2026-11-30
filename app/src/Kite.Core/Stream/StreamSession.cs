@@ -132,6 +132,14 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
         return StreamCommand.SetVideo;
     }
 
+    /// <summary>The engine refused the <see cref="ToggleVideo"/> it was sent: undo the flip. No-op without a toggle in flight.</summary>
+    public void ToggleFailed()
+    {
+        if (!_toggling) return;
+        _toggling = false;
+        VideoHidden = !VideoHidden;
+    }
+
     private StreamCommand End()
     {
         if (Finished) return StreamCommand.None;
