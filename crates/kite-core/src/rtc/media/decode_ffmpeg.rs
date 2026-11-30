@@ -18,6 +18,8 @@ pub struct FfmpegDecoder {
     decoder: ffmpeg::decoder::Video,
     /// A D3D11VA device is attached; frames may still come back in software.
     hardware: bool,
+    /// Fell back to software mid-stream: it shows nothing until a keyframe.
+    wants_keyframe: bool,
 }
 
 /// Take the D3D11 surface format when the decoder offers it, else its default
@@ -91,7 +93,17 @@ impl FfmpegDecoder {
             .decoder()
             .video()
             .map_err(|e| RtcError::Decode(format!("open H264 decoder: {e}")))?;
-        Ok(Self { decoder, hardware })
+        Ok(Self {
+            decoder,
+            hardware,
+            wants_keyframe: false,
+        })
+    }
+
+    /// Whether the stream needs a keyframe to show anything again; true once
+    /// per mid-stream fallback.
+    pub fn take_keyframe_request(&mut self) -> bool {
+        std::mem::take(&mut self.wants_keyframe)
     }
 }
 
@@ -118,11 +130,18 @@ impl VideoDecoder for FfmpegDecoder {
             let r = unsafe { ffi::av_hwframe_transfer_data(cpu.as_mut_ptr(), frame.as_ptr(), 0) };
             if r < 0 {
                 // The GPU went away (driver reset, device removed). Go on in
-                // software: it shows nothing until the next keyframe, which the
-                // media watchdog asks for when frames stop.
-                tracing::warn!("video decode: D3D11VA readback failed ({r}), software from now");
-                if let Ok(sw) = Self::open(false) {
-                    *self = sw;
+                // software, from the next keyframe. Tried once: if software will
+                // not open either, the media watchdog ends the session.
+                if self.hardware {
+                    self.hardware = false;
+                    tracing::warn!("video decode: D3D11VA readback failed ({r}), software");
+                    match Self::open(false) {
+                        Ok(sw) => {
+                            *self = sw;
+                            self.wants_keyframe = true;
+                        }
+                        Err(e) => tracing::warn!("video decode: no software decoder: {e}"),
+                    }
                 }
                 return None;
             }

@@ -566,6 +566,20 @@ async fn stream<S: Signaling, T: Transport>(
                     }
                 }
 
+                // The decoder fell back to software mid-stream: it shows nothing
+                // until the next keyframe.
+                if media
+                    .video
+                    .as_ref()
+                    .is_some_and(VideoDecodeWorker::take_keyframe_request)
+                    && let Ok(bytes) = serde_json::to_vec(&keyframe_request())
+                {
+                    apply_write(&mut rtc, &ids, &ChannelWrite {
+                        label: ChannelLabel::Control,
+                        bytes,
+                    });
+                }
+
                 // Drive the media watchdog ~every MONITOR_TICK_MS.
                 if watchdog_armed && t - last_tick_ms >= MONITOR_TICK_MS {
                     last_tick_ms = t;
@@ -726,6 +740,8 @@ struct VideoDecodeWorker {
     frames: Arc<AtomicU64>,
     /// Last decoded frame size, `width << 32 | height` (0 before the first).
     size: Arc<AtomicU64>,
+    /// The decoder changed mid-stream and needs a keyframe (see `take_keyframe_request`).
+    wants_keyframe: Arc<AtomicBool>,
     _join: std::thread::JoinHandle<()>,
 }
 
@@ -743,6 +759,8 @@ impl VideoDecodeWorker {
         let frames_worker = Arc::clone(&frames);
         let size = Arc::new(AtomicU64::new(0));
         let size_worker = Arc::clone(&size);
+        let wants_keyframe = Arc::new(AtomicBool::new(false));
+        let wants_keyframe_worker = Arc::clone(&wants_keyframe);
         let join = std::thread::Builder::new()
             .name("rtc-decode".into())
             .spawn(move || {
@@ -769,6 +787,9 @@ impl VideoDecodeWorker {
                                 sink.put(frame); // hand to the GL thread; latest-wins
                             }
                         }
+                        if dec.take_keyframe_request() {
+                            wants_keyframe_worker.store(true, Ordering::Relaxed);
+                        }
                     }
                 }
             })
@@ -777,6 +798,7 @@ impl VideoDecodeWorker {
             tx,
             frames,
             size,
+            wants_keyframe,
             _join: join,
         })
     }
@@ -790,6 +812,11 @@ impl VideoDecodeWorker {
     /// Total frames decoded so far (read by the engine for stats + watchdog).
     fn frames(&self) -> u64 {
         self.frames.load(Ordering::Relaxed)
+    }
+
+    /// Whether the decoder asked for a keyframe since the last call.
+    fn take_keyframe_request(&self) -> bool {
+        self.wants_keyframe.swap(false, Ordering::Relaxed)
     }
 
     /// Width and height of the last decoded frame, (0, 0) before the first.

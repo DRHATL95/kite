@@ -60,7 +60,9 @@ fn frame_planes(frame: &DecodedFrame) -> Option<Vec<Plane<'_>>> {
     };
     sized
         .iter()
-        .all(|(w, h, texel, bytes)| *w > 0 && *h > 0 && bytes.len() >= (w * h * texel) as usize)
+        .all(|(w, h, texel, bytes)| {
+            *w > 0 && *h > 0 && bytes.len() >= *w as usize * *h as usize * *texel as usize
+        })
         .then_some(sized)
 }
 
