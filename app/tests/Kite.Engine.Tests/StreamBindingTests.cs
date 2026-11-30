@@ -37,4 +37,13 @@ public class StreamBindingTests
             Assert.Equal(off, (int)Marshal.OffsetOf<NativeEvent>(name));
         Assert.Equal(80, Marshal.SizeOf<NativeEvent>());
     }
+
+    [Fact]
+    public void Native_connect_options_layout_matches_kite_h()
+    {
+        (string, int)[] offsets = [("Quality", 0), ("AudioOnly", 4), ("Volume", 8), ("ClipSeconds", 12), ("AudioDevice", 16)];
+        foreach (var (name, off) in offsets)
+            Assert.Equal(off, (int)Marshal.OffsetOf<NativeConnectOptions>(name));
+        Assert.Equal(24, Marshal.SizeOf<NativeConnectOptions>());
+    }
 }

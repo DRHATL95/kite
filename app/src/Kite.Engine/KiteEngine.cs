@@ -91,8 +91,9 @@ public sealed unsafe class KiteEngine : IStreamEngine, IDisposable
     public void SetControllerMapping(string? json) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_controller_mapping(_handle, json)); }
 
     /// <summary>
-    /// Reports a key by W3C code. Returns true when libkite took it; false when the key has no controller
-    /// meaning (Unmapped: handle it yourself) or no stream is running. Any other failure throws.
+    /// Reports a key by W3C code. Returns true when libkite took it (any mapped key, stream or not); false when
+    /// the key has no controller meaning (Unmapped: handle it yourself). NotConnected is also false, defensively
+    /// (libkite does not currently return it). Any other failure throws.
     /// </summary>
     public bool Key(string w3cCode, bool down)
     {
