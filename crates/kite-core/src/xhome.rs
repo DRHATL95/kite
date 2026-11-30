@@ -228,7 +228,7 @@ const NANO_VERSION: &str = "V3;WebrtcTransport.dll";
 impl XHomeClient {
     pub fn new(auth: XboxAuth) -> Self {
         Self {
-            client: Client::new(),
+            client: crate::http::client(),
             auth,
             gs_token: None,
             api_base: None,

@@ -224,10 +224,34 @@ fn needs_refresh(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
     expires_at <= now + chrono::Duration::minutes(5)
 }
 
+/// The user hash from an XSTS response. An empty claims list is an error, not a panic.
+fn user_hash(xsts: &XSTSAuthResponse) -> Result<String> {
+    xsts.display_claims
+        .xui
+        .first()
+        .map(|u| u.uhs.clone())
+        .ok_or_else(|| XboxError::AuthError("XSTS response had no user claims".to_string()))
+}
+
+/// Why a refresh failed. Only a rejection means the saved sign-in is dead.
+#[derive(Debug)]
+enum RefreshError {
+    /// Microsoft refused the refresh token (e.g. `invalid_grant`): sign in again.
+    Rejected(XboxError),
+    /// Anything else (no network, timeout, 5xx/429, Xbox Live/XSTS trouble): the
+    /// saved sign-in may still be good, so it is kept and the next attempt retries.
+    Transient(XboxError),
+}
+
+/// True when the token endpoint's answer means the refresh token itself is no good.
+fn is_rejection(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED
+}
+
 impl XboxAuth {
     pub fn new() -> Self {
         Self {
-            client: Client::new(),
+            client: crate::http::client(),
             tokens: Arc::new(Mutex::new(None)),
             flow_error: Arc::new(Mutex::new(None)),
         }
@@ -260,14 +284,17 @@ impl XboxAuth {
             info!("Cached tokens expired, attempting refresh...");
             match self.refresh_tokens(refresh_token).await {
                 Ok(()) => return Ok(true),
-                Err(e) => {
-                    warn!("Failed to refresh tokens: {}", e);
-                    if let Err(clear_err) = store.clear() {
-                        warn!(
-                            "Failed to clear expired tokens from keychain: {}",
-                            clear_err
-                        );
-                    }
+                Err(RefreshError::Rejected(e)) => {
+                    warn!("Refresh token rejected, signing out: {}", e);
+                    self.forget_saved_sign_in().await;
+                }
+                // Keep the saved sign-in: offline or a Microsoft hiccup must not sign
+                // the user out. The caller shows the error; the next attempt retries.
+                Err(RefreshError::Transient(e)) => {
+                    warn!("Token refresh failed, keeping saved sign-in: {}", e);
+                    return Err(XboxError::AuthError(format!(
+                        "Couldn't reach Microsoft to refresh your sign-in. Check your connection and try again. ({e})"
+                    )));
                 }
             }
         }
@@ -278,7 +305,8 @@ impl XboxAuth {
     /// Ensure the in-memory XSTS token is valid for an imminent API call,
     /// refreshing it via the stored refresh token if it is within the expiry
     /// buffer. Called before creating an xHome session so a reconnect after ~1h
-    /// doesn't 401 on a stale token. Err means interactive re-auth is required.
+    /// doesn't 401 on a stale token. A rejected refresh token also forgets the saved
+    /// sign-in (sign in again); any other failure keeps it so a later attempt can retry.
     pub async fn ensure_valid_tokens(&self) -> Result<()> {
         let (expires_at, refresh_token) = {
             let guard = self.tokens.lock().await;
@@ -294,7 +322,23 @@ impl XboxAuth {
             XboxError::AuthError("Token expired and no refresh token; sign in again".to_string())
         })?;
         info!("XSTS token near expiry — refreshing before session creation");
-        self.refresh_tokens(&rt).await
+        match self.refresh_tokens(&rt).await {
+            Ok(()) => Ok(()),
+            Err(RefreshError::Rejected(e)) => {
+                warn!("Refresh token rejected, signing out: {}", e);
+                self.forget_saved_sign_in().await;
+                Err(e)
+            }
+            Err(RefreshError::Transient(e)) => Err(e),
+        }
+    }
+
+    /// Drop the tokens from memory and the keychain after Microsoft rejected them.
+    async fn forget_saved_sign_in(&self) {
+        *self.tokens.lock().await = None;
+        if let Err(e) = Self::token_store().and_then(|store| store.clear()) {
+            warn!("Failed to clear rejected tokens from keychain: {}", e);
+        }
     }
 
     /// Save tokens to the OS keychain.
@@ -308,7 +352,7 @@ impl XboxAuth {
     }
 
     /// Refresh tokens using refresh token
-    async fn refresh_tokens(&self, refresh_token: &str) -> Result<()> {
+    async fn refresh_tokens(&self, refresh_token: &str) -> std::result::Result<(), RefreshError> {
         info!("Refreshing access token...");
 
         let client_id = resolve_client_id();
@@ -326,45 +370,63 @@ impl XboxAuth {
             .send()
             .await
             .map_err(|e| {
-                XboxError::AuthError(format!("Token refresh failed: {}", error_chain(&e)))
+                RefreshError::Transient(XboxError::AuthError(format!(
+                    "Token refresh failed: {}",
+                    error_chain(&e)
+                )))
             })?;
 
-        if !response.status().is_success() {
+        let status = response.status();
+        if !status.is_success() {
             let error_text = response.text().await.unwrap_or_default();
-            return Err(XboxError::AuthError(format!(
-                "Token refresh failed: {}",
-                error_text
-            )));
+            let error = XboxError::AuthError(format!("Token refresh failed: {}", error_text));
+            return Err(if is_rejection(status) {
+                RefreshError::Rejected(error)
+            } else {
+                RefreshError::Transient(error)
+            });
         }
 
         let poll_response = response.json::<TokenResponse>().await.map_err(|e| {
-            XboxError::AuthError(format!("Failed to parse refresh response: {}", e))
+            RefreshError::Transient(XboxError::AuthError(format!(
+                "Failed to parse refresh response: {}",
+                e
+            )))
         })?;
 
         if let Some(access_token) = poll_response.access_token {
             // Exchange for Xbox Live tokens
-            let xbox_token = self.authenticate_xbox_live(&access_token).await?;
-            let xsts_token = self.get_xsts_token(&xbox_token.token).await?;
+            let xbox_token = self
+                .authenticate_xbox_live(&access_token)
+                .await
+                .map_err(RefreshError::Transient)?;
+            let xsts_token = self
+                .get_xsts_token(&xbox_token.token)
+                .await
+                .map_err(RefreshError::Transient)?;
 
+            let uhs = user_hash(&xsts_token).map_err(RefreshError::Transient)?;
             let tokens = XboxTokens {
                 access_token,
                 refresh_token: poll_response
                     .refresh_token
                     .or(Some(refresh_token.to_string())),
                 xsts_token: xsts_token.token,
-                user_hash: xsts_token.display_claims.xui[0].uhs.clone(),
+                user_hash: uhs,
                 expires_at: Utc::now()
                     + chrono::Duration::seconds(poll_response.expires_in.unwrap_or(3600)),
             };
 
             *self.tokens.lock().await = Some(tokens);
-            self.save_tokens_to_cache().await?;
+            self.save_tokens_to_cache()
+                .await
+                .map_err(RefreshError::Transient)?;
             return Ok(());
         }
 
-        Err(XboxError::AuthError(
+        Err(RefreshError::Transient(XboxError::AuthError(
             "No access token in refresh response".to_string(),
-        ))
+        )))
     }
 
     /// Start the OAuth2 authorization-code (+ PKCE) sign-in flow.
@@ -528,11 +590,12 @@ impl XboxAuth {
         let xbox_token = self.authenticate_xbox_live(&access_token).await?;
         let xsts_token = self.get_xsts_token(&xbox_token.token).await?;
 
+        let uhs = user_hash(&xsts_token)?;
         let tokens = XboxTokens {
             access_token,
             refresh_token: token.refresh_token,
             xsts_token: xsts_token.token,
-            user_hash: xsts_token.display_claims.xui[0].uhs.clone(),
+            user_hash: uhs,
             expires_at: Utc::now() + chrono::Duration::seconds(token.expires_in.unwrap_or(3600)),
         };
         *self.tokens.lock().await = Some(tokens);
@@ -726,6 +789,36 @@ mod tests {
             resolve_client_id_from(Some("custom-id".to_string())),
             "custom-id"
         );
+    }
+
+    #[test]
+    fn only_400_and_401_from_the_token_endpoint_are_rejections() {
+        use reqwest::StatusCode;
+        assert!(is_rejection(StatusCode::BAD_REQUEST)); // invalid_grant
+        assert!(is_rejection(StatusCode::UNAUTHORIZED));
+        for transient in [
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::GATEWAY_TIMEOUT,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+        ] {
+            assert!(
+                !is_rejection(transient),
+                "{transient} must keep the sign-in"
+            );
+        }
+    }
+
+    #[test]
+    fn user_hash_is_an_error_not_a_panic_without_claims() {
+        let parse = |json: &str| serde_json::from_str::<XSTSAuthResponse>(json).unwrap();
+        let empty = parse(r#"{"Token":"t","DisplayClaims":{"xui":[]}}"#);
+        assert!(user_hash(&empty).is_err());
+        let one = parse(r#"{"Token":"t","DisplayClaims":{"xui":[{"uhs":"123"}]}}"#);
+        assert_eq!(user_hash(&one).unwrap(), "123");
     }
 
     #[test]
