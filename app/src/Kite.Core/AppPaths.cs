@@ -21,11 +21,14 @@ public static class AppPaths
         : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
 
     public static string DataDir { get; } =
-        Path.Combine(BaseDir(Current, f => Environment.GetFolderPath(f)), DataFolder);
+        Path.Combine(BaseDir(Current, f => Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify)), DataFolder);
+
+    /// <summary>Window title and tray tooltip. Drop " Preview" with <see cref="DataFolder"/>'s suffix at general release.</summary>
+    public const string DisplayName = "Kite Preview";
 
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string LogDir => Path.Combine(DataDir, "logs");
 
     public static string LegacyFile =>
-        LegacySettingsFile(Current, f => Environment.GetFolderPath(f));
+        LegacySettingsFile(Current, f => Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify));
 }
