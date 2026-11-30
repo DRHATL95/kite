@@ -31,6 +31,9 @@ internal static unsafe partial class Native
     internal static partial nint kite_last_error();
 
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial nint kite_redact(string text);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial KiteStatus kite_log_to_dir(string dir, [MarshalAs(UnmanagedType.U1)] bool verbose);
 
     [LibraryImport(Lib)]

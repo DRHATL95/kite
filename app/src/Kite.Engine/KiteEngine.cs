@@ -34,6 +34,10 @@ public sealed unsafe class KiteEngine : IDisposable
     /// </summary>
     public static void LogToDir(string dir, bool verbose) => Check(Native.kite_log_to_dir(dir, verbose));
 
+    /// <summary>Scrubs secrets from <paramref name="text"/> with the engine's own redactor.</summary>
+    public static string Redact(string text) =>
+        Marshal.PtrToStringUTF8(Native.kite_redact(text)) ?? "";
+
     public void ListAudioOutputs()
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);

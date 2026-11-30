@@ -20,7 +20,11 @@ internal static class Program
         SettingsSource source;
         (Settings, source) = new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Load();
 
-        try { KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose); }
+        try
+        {
+            KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose);
+            Log.Redact = KiteEngine.Redact; // only once the library is known to load
+        }
         catch (Exception e) { Log.Error("engine logging unavailable", e); }
 
         Log.Info($"startup, settings: {source}");
