@@ -43,12 +43,24 @@ public sealed class SignInFlowStreamTests
     }
 
     [Fact]
-    public void Play_while_busy_is_ignored()
+    public void Play_while_signing_out_is_ignored()
     {
         var f = OnList();
-        f.RefreshClicked();
+        f.SignOutClicked();
         Assert.Equal(EngineCommand.None, f.PlayClicked(f.Consoles[0]));
         Assert.Equal(Screen.Consoles, f.Screen);
+    }
+
+    [Fact]
+    public void Play_right_after_a_stream_works_while_the_list_refreshes()
+    {
+        var f = Streaming();
+        f.StreamEnded(null);
+        Assert.True(f.ConsolesLoading);
+        Assert.Equal(EngineCommand.Connect, f.PlayClicked(f.Consoles[0]));
+        Assert.False(f.IsBusy);
+        f.OnConsoles(Json); // late result is ignored on the stream screen
+        Assert.Equal(Screen.Stream, f.Screen);
     }
 
     [Fact]

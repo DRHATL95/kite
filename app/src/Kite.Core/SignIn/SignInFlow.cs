@@ -85,7 +85,9 @@ public sealed class SignInFlow
 
     public EngineCommand PlayClicked(XboxConsole console)
     {
-        if (Screen != Screen.Consoles || IsBusy || !ConsolePresentation.IsConnectable(console.PowerState)) return EngineCommand.None;
+        // A list refresh may be in flight (the old list is still shown); Play drops it. Sign-in/out still block.
+        if (Screen != Screen.Consoles || _pending is Pending.SignIn or Pending.SignOut || !ConsolePresentation.IsConnectable(console.PowerState)) return EngineCommand.None;
+        _pending = Pending.None;
         StreamTarget = console;
         Banner = null;
         Error = null;

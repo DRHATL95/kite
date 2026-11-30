@@ -10,6 +10,7 @@ public static class StreamText
         StreamPhase.Connecting => "Connecting",
         StreamPhase.Reconnecting => "Reconnecting",
         StreamPhase.Streaming => "Streaming",
+        StreamPhase.Ended => "Idle",
         _ => "Failed",
     };
 

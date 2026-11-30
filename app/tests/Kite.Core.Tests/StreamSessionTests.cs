@@ -76,7 +76,6 @@ public sealed class StreamSessionTests
     [InlineData(EndReason.MediaStalled, StreamPhase.Failed, "Couldn't get video from the console. It may be unresponsive — try restarting the console.")]
     [InlineData(EndReason.ConnectionFailed, StreamPhase.Failed, "The connection failed. Please try again.")]
     [InlineData(EndReason.None, StreamPhase.Failed, "The connection failed. Please try again.")]
-    [InlineData(EndReason.HostClosed, StreamPhase.Ended, null)]
     public void End_reason_messages_match_1x(EndReason reason, StreamPhase phase, string? message)
     {
         var s = Live();
@@ -84,6 +83,31 @@ public sealed class StreamSessionTests
         Assert.Equal(phase, s.Phase);
         Assert.Equal(message, s.EndMessage);
         Assert.False(s.ShowSplash);
+    }
+
+    [Fact]
+    public void Stale_host_closed_does_not_end_a_new_session()
+    {
+        var s = New();
+        s.OnDisconnected(EndReason.HostClosed, null);
+        Assert.Equal(StreamPhase.Connecting, s.Phase);
+        s.OnConnected();
+        s.OnDisconnected(EndReason.HostClosed, null);
+        Assert.Equal(StreamPhase.Streaming, s.Phase);
+        Assert.Null(s.EndMessage);
+    }
+
+    [Fact]
+    public void Toggle_is_refused_until_its_reconnect_connects()
+    {
+        var s = Live();
+        Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
+        Assert.Equal(StreamCommand.None, s.ToggleVideo()); // double click
+        Assert.True(s.VideoHidden);
+        s.OnConnecting();
+        Assert.Equal(StreamCommand.None, s.ToggleVideo());
+        s.OnConnected();
+        Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
     }
 
     [Fact]
@@ -163,6 +187,7 @@ public sealed class StreamSessionTests
         var s = Live();
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
         Assert.True(s.VideoHidden);
+        s.OnConnected();
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
         Assert.False(s.VideoHidden);
     }

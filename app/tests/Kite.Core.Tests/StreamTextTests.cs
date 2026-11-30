@@ -10,6 +10,7 @@ public sealed class StreamTextTests
     [InlineData(StreamPhase.Reconnecting, "Reconnecting")]
     [InlineData(StreamPhase.Streaming, "Streaming")]
     [InlineData(StreamPhase.Failed, "Failed")]
+    [InlineData(StreamPhase.Ended, "Idle")]
     public void Status_labels(StreamPhase phase, string label) => Assert.Equal(label, StreamText.StatusLabel(phase));
 
     [Fact]

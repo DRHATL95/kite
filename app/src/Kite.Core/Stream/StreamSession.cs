@@ -26,6 +26,7 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
 
     private bool _connected;
     private bool _firstFrame;
+    private bool _toggling;
 
     public StreamPhase Phase { get; private set; } = StreamPhase.Connecting;
     public int Attempt { get; private set; }
@@ -69,6 +70,7 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     {
         if (Finished) return;
         _connected = true;
+        _toggling = false;
         Phase = StreamPhase.Streaming;
     }
 
@@ -85,6 +87,7 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
         if (Finished) return;
         Phase = StreamPhase.Reconnecting;
         Attempt = attempt;
+        _toggling = false;
         _connected = false;
         _firstFrame = false;
     }
@@ -97,11 +100,9 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     public void OnDisconnected(EndReason reason, string? detail)
     {
         if (Finished) return;
-        if (reason == EndReason.HostClosed)
-        {
-            Phase = StreamPhase.Ended;
-            return;
-        }
+        // HostClosed only follows our own kite_disconnect, which DisconnectClicked/CancelClicked already ended.
+        // Events carry no stream id, so on a live session it is a stale one from the previous stream.
+        if (reason == EndReason.HostClosed) return;
         Phase = StreamPhase.Failed;
         EndMessage = reason switch
         {
@@ -125,7 +126,8 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
 
     public StreamCommand ToggleVideo()
     {
-        if (Phase != StreamPhase.Streaming || AudioOnly) return StreamCommand.None;
+        if (Phase != StreamPhase.Streaming || AudioOnly || _toggling) return StreamCommand.None;
+        _toggling = true; // until the toggle's own reconnect reaches Connected
         VideoHidden = !VideoHidden;
         return StreamCommand.SetVideo;
     }
