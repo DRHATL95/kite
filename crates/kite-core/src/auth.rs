@@ -243,14 +243,6 @@ enum RefreshError {
     Transient(XboxError),
 }
 
-impl From<RefreshError> for XboxError {
-    fn from(e: RefreshError) -> Self {
-        match e {
-            RefreshError::Rejected(e) | RefreshError::Transient(e) => e,
-        }
-    }
-}
-
 /// True when the token endpoint's answer means the refresh token itself is no good.
 fn is_rejection(status: reqwest::StatusCode) -> bool {
     status == reqwest::StatusCode::BAD_REQUEST || status == reqwest::StatusCode::UNAUTHORIZED
