@@ -14,17 +14,22 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // First, so no app line is written unredacted while libkite is loadable. The probe fails
+        // only when the library itself won't load (DllNotFound / BadImage / EntryPointNotFound).
+        try
+        {
+            KiteEngine.Redact("");
+            Log.Redact = KiteEngine.Redact;
+        }
+        catch (Exception) { }
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("unhandled exception", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("unobserved task exception", e.Exception);
 
         SettingsSource source;
         (Settings, source) = new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Load();
 
-        try
-        {
-            KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose);
-            Log.Redact = KiteEngine.Redact; // only once the library is known to load
-        }
+        try { KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose); }
         catch (Exception e) { Log.Error("engine logging unavailable", e); }
 
         Log.Info($"startup, settings: {source}");
