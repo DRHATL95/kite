@@ -1,0 +1,79 @@
+using Kite.Core.Settings;
+
+namespace Kite.Core.Tests;
+
+public sealed class SettingsStoreTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "kite-settings-" + Guid.NewGuid().ToString("N"));
+    string Own => Path.Combine(_dir, "own", "settings.json");
+    string Legacy => Path.Combine(_dir, "legacy", "settings.json");
+
+    public SettingsStoreTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    void WriteLegacy(string json)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Legacy)!);
+        File.WriteAllText(Legacy, json);
+    }
+
+    [Fact]
+    public void Load_imports_when_no_own_file()
+    {
+        WriteLegacy("""{"kite-theme":"carbon","kite-volume":"0.5"}""");
+        var s = new SettingsStore(Own, Legacy).Load();
+        Assert.Equal("carbon", s.Theme);
+        Assert.Equal(0.5, s.Volume);
+        Assert.True(File.Exists(Own));
+    }
+
+    [Fact]
+    public void Load_does_not_reimport_when_own_file_exists()
+    {
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        var store = new SettingsStore(Own, Legacy);
+        store.Save(new KiteSettings { Theme = "ember" });
+        Assert.Equal("ember", store.Load().Theme);
+    }
+
+    [Fact]
+    public void Load_defaults_when_neither_exists() =>
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+
+    [Fact]
+    public void Load_returns_defaults_for_corrupt_own_file_without_overwriting()
+    {
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, "{not json");
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.Equal("{not json", File.ReadAllText(Own));
+    }
+
+    [Fact]
+    public void Save_replaces_atomically()
+    {
+        var store = new SettingsStore(Own, Legacy);
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, new string('x', 5000));
+        var s = new KiteSettings { Theme = "paper", Volume = 0.1, ControllerMappingJson = "{\"a\":1}" };
+        store.Save(s);
+        Assert.Equal(s, store.Load());
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Own)!, "*.tmp"));
+        Assert.DoesNotContain("xxxx", File.ReadAllText(Own));
+    }
+
+    [Fact]
+    public void Legacy_file_is_never_written()
+    {
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        File.SetLastWriteTimeUtc(Legacy, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var bytes = File.ReadAllBytes(Legacy);
+        var mtime = File.GetLastWriteTimeUtc(Legacy);
+        var store = new SettingsStore(Own, Legacy);
+        store.Save(store.Load() with { Theme = "paper" });
+        store.Load();
+        Assert.Equal(bytes, File.ReadAllBytes(Legacy));
+        Assert.Equal(mtime, File.GetLastWriteTimeUtc(Legacy));
+    }
+}
