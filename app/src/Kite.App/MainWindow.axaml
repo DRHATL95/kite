@@ -11,8 +11,13 @@
     <views:WaitingView IsVisible="{Binding IsWaiting}" />
     <views:SignInFailedView IsVisible="{Binding IsFailed}" />
     <views:ConsoleListView IsVisible="{Binding IsConsoles}" />
-    <Panel IsVisible="{Binding IsStream}">
-      <views:StreamView DataContext="{Binding Stream}" />
-    </Panel>
+    <!-- Stream-scoped: the view (and its GL context) exists only while Stream is set; detaching runs OnOpenGlDeinit. -->
+    <ContentControl Content="{Binding Stream}">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:StreamViewModel">
+          <views:StreamView />
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
   </Panel>
 </Window>

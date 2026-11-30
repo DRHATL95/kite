@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
@@ -8,7 +9,8 @@ namespace Kite.App.Views;
 /// <summary>
 /// Draws libkite's video. Avalonia makes the control's context current only inside the three
 /// overrides, all on one thread, which is what kite_gl_init/render/deinit require.
-/// Hidden (the stream screen not shown), Avalonia does not render it, so the frame loop stops.
+/// It lives only on the stream screen (attach inits, detach deinits). Collapsed (no video shown),
+/// it stops asking for frames; showing it again restarts the loop.
 /// </summary>
 public sealed class VideoControl : OpenGlControlBase
 {
@@ -20,6 +22,7 @@ public sealed class VideoControl : OpenGlControlBase
 
     protected override void OnOpenGlInit(GlInterface gl)
     {
+        Program.Log.Info("video GL init");
         _ready = null;
         if (Engine is not { } engine) return;
         try
@@ -33,9 +36,12 @@ public sealed class VideoControl : OpenGlControlBase
 
     protected override void OnOpenGlRender(GlInterface gl, int fb)
     {
-        if (_ready is null) return;
+        if (_ready is null || !IsVisible) return;
+        // The FBO's size, computed as OpenGlControlBase.GetPixelSize does in 12.2.0 (truncated, at least 1).
         var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
-        try { _ready.GlRender((uint)fb, (int)(Bounds.Width * scale), (int)(Bounds.Height * scale)); }
+        var w = Math.Max(1, (int)(Bounds.Width * scale));
+        var h = Math.Max(1, (int)(Bounds.Height * scale));
+        try { _ready.GlRender((uint)fb, w, h); }
         catch (Exception e)
         {
             if (!_renderFailed) Program.Log.Error("video render failed", e); // once, not per frame
@@ -44,8 +50,15 @@ public sealed class VideoControl : OpenGlControlBase
         RequestNextFrameRendering();
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && IsVisible) RequestNextFrameRendering();
+    }
+
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
+        Program.Log.Info("video GL deinit");
         if (_ready is null) return;
         _ready = null;
         try { KiteEngine.GlDeinit(); }
