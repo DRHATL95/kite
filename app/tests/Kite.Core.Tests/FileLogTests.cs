@@ -44,7 +44,7 @@ public sealed class FileLogTests : IDisposable
 
         new FileLog(_dir).Info("now");
 
-        var names = Directory.GetFiles(_dir, "kite-app.*.log").Select(Path.GetFileName).Order().ToList();
+        var names = Directory.GetFiles(_dir, "kite-app.*.log").Select(p => Path.GetFileName(p)!).Order().ToList();
         var expected = Enumerable.Range(4, 6).Select(i => $"kite-app.2020-01-{i:00}.log")
             .Append($"kite-app.{DateTime.UtcNow:yyyy-MM-dd}.log").Order().ToList();
         Assert.Equal(expected, names);

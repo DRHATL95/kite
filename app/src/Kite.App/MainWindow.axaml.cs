@@ -11,7 +11,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        if (ClosePolicy.HideToTray(Program.Settings.MinimizeToTray, QuitRequested))
+        if (ClosePolicy.HideToTray(Program.Settings.MinimizeToTray, QuitRequested, e.CloseReason == WindowCloseReason.WindowClosing))
         {
             e.Cancel = true;
             Hide();
