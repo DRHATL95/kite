@@ -36,7 +36,7 @@ impl Quality {
 }
 
 /// Options fixed for the life of one stream, reconnects included.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StreamOptions {
     pub quality: Quality,
     /// Negotiate no video at all: nothing is decoded or drawn.
@@ -46,6 +46,10 @@ pub struct StreamOptions {
     pub volume: f32,
     /// How many seconds a clip holds. 0 turns clipping off: nothing is buffered.
     pub clip_seconds: u32,
+    /// Starting output device, by its friendly name (as 1.x saves it). Empty means
+    /// the system default, as does a name no longer present. Changed later with
+    /// `RtcHandle::set_audio_device`; kept across reconnects like `volume`.
+    pub audio_device: String,
 }
 
 /// The longest clip, as in 1.x (15, 30 or 60 s). A 60 s buffer at 17 Mbps is ~130 MB.
@@ -58,6 +62,7 @@ impl Default for StreamOptions {
             audio_only: false,
             volume: 1.0,
             clip_seconds: 30,
+            audio_device: String::new(),
         }
     }
 }
@@ -102,6 +107,11 @@ mod tests {
     const SDP: &str = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n\
         m=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=rtpmap:111 opus/48000/2\r\n\
         m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=rtpmap:96 H264/90000\r\n";
+
+    #[test]
+    fn default_audio_device_is_the_system_default() {
+        assert_eq!(StreamOptions::default().audio_device, "");
+    }
 
     #[test]
     fn presets_match_the_1x_settings() {

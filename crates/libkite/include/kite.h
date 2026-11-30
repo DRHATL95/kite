@@ -56,6 +56,11 @@ typedef enum KiteEventKind {
    * `kite_save_clip` wrote a clip. `text` is the path of the MP4.
    */
   KITE_EVENT_KIND_CLIP_SAVED = 12,
+  /**
+   * `text` is a JSON array of the names of the audio output devices, for
+   * `KiteConnectOptions.audio_device` and `kite_set_audio_device`.
+   */
+  KITE_EVENT_KIND_AUDIO_OUTPUTS = 13,
 } KiteEventKind;
 
 /**
@@ -209,6 +214,12 @@ typedef struct KiteConnectOptions {
    * options it is 30.
    */
   uint32_t clip_seconds;
+  /**
+   * Name of the output device to play sound on, as `AudioOutputs` lists it. Null or
+   * "" is the system default; a name not found plays on the default. UTF-8,
+   * NUL-terminated, and not kept after the call.
+   */
+  const char *audio_device;
 } KiteConnectOptions;
 
 /**
@@ -267,7 +278,7 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
 /**
  * Start streaming from the console with this `server_id` (from the `Consoles` event).
  * `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0,
- * 30 s clips.
+ * 30 s clips, the system's default audio output.
  * Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
  * `Disconnected`, or `Error`. A stream already running on this engine is closed
  * first, without a `Disconnected` event of its own, and so is a connect still in
@@ -276,7 +287,8 @@ enum KiteStatus kite_list_consoles(KiteHandle handle);
  *
  * # Safety
  * `server_id` must be null or point to a NUL-terminated string. `options` must be
- * null or point to a `KiteConnectOptions`. Neither is kept after the call.
+ * null or point to a `KiteConnectOptions` whose `audio_device` is null or points to a
+ * NUL-terminated string. None of them is kept after the call.
  */
 enum KiteStatus kite_connect(KiteHandle handle,
                              const char *server_id,
@@ -301,6 +313,24 @@ enum KiteStatus kite_save_clip(KiteHandle handle, const char *dir);
  * when no stream is running yet: set the starting volume in `KiteConnectOptions`.
  */
 enum KiteStatus kite_set_volume(KiteHandle handle, float volume);
+
+/**
+ * List the audio output devices: emits `AudioOutputs`. Returns
+ * `KITE_STATUS_UNSUPPORTED` in a build without a media stack.
+ */
+enum KiteStatus kite_list_audio_outputs(KiteHandle handle);
+
+/**
+ * Play the running stream's sound on the output device `name`, as `AudioOutputs`
+ * lists it. Null or "" is the system default; a name not found plays on the default.
+ * It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is
+ * running yet: set the starting device in `KiteConnectOptions`.
+ *
+ * # Safety
+ * `name` must be null or point to a NUL-terminated string. It is not kept after the
+ * call.
+ */
+enum KiteStatus kite_set_audio_device(KiteHandle handle, const char *name);
 
 /**
  * Turn the running stream's video off or back on. Off reconnects as audio-only, so

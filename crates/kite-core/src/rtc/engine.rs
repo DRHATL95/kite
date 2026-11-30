@@ -56,6 +56,8 @@ pub enum EngineCommand {
     RequestKeyframe,
     /// Set audio playback gain (0.0 = mute, 1.0 = unity).
     SetVolume(f32),
+    /// Play audio on the output device with this friendly name ("" = system default).
+    SetAudioDevice(String),
     /// Turn video off or on. The session is replaced by an audio-only one (or back),
     /// so the console stops sending video while it is off.
     SetVideoEnabled(bool),
@@ -65,6 +67,7 @@ pub enum EngineCommand {
 /// What the host can change while streaming. Kept across reconnects.
 struct Live {
     volume: f32,
+    audio_device: String,
     video_enabled: bool,
 }
 
@@ -105,6 +108,14 @@ impl RtcHandle {
     /// Set audio playback volume (0.0 = mute, 1.0 = unity). No-ops if gone.
     pub fn set_volume(&self, gain: f32) {
         let _ = self.cmd_tx.send(EngineCommand::SetVolume(gain));
+    }
+
+    /// Play audio on the output device named `name` (as `output_devices` lists it;
+    /// "" = system default). A name not present plays on the default. No-ops if gone.
+    pub fn set_audio_device(&self, name: &str) {
+        let _ = self
+            .cmd_tx
+            .send(EngineCommand::SetAudioDevice(name.to_owned()));
     }
 
     /// Turn video off or back on. The engine reconnects as audio-only (or back), so
@@ -189,6 +200,7 @@ async fn drive(
     let mut state = ConnectionState::new();
     let mut live = Live {
         volume: options.volume,
+        audio_device: options.audio_device.clone(),
         video_enabled: true,
     };
 
@@ -242,6 +254,9 @@ async fn drive(
                                 cmd = cmd_rx.recv() => match cmd {
                                     Some(EngineCommand::Disconnect) | None => return Ok(()),
                                     Some(EngineCommand::SetVolume(gain)) => live.volume = gain,
+                                    Some(EngineCommand::SetAudioDevice(name)) => {
+                                        live.audio_device = name;
+                                    }
                                     Some(EngineCommand::SetVideoEnabled(on)) => {
                                         live.video_enabled = on;
                                     }
@@ -663,6 +678,10 @@ async fn stream<S: Signaling, T: Transport>(
                         sink.set_volume(gain);
                     }
                 }
+                Some(EngineCommand::SetAudioDevice(name)) => {
+                    media.switch_audio_device(&name, live.volume);
+                    live.audio_device = name;
+                }
                 Some(EngineCommand::SetVideoEnabled(on)) => {
                     if on != live.video_enabled && !options.audio_only {
                         live.video_enabled = on;
@@ -854,6 +873,8 @@ struct MediaPipeline {
     video: Option<VideoDecodeWorker>,
     audio_dec: Option<OpusDecoder>,
     audio_sink: Option<AudioSink>,
+    /// The failed sink was already replaced by a default one this session.
+    audio_fallback_used: bool,
     /// `None` when clipping is off.
     clip_ring: Option<ClipRing>,
     keyframe_recovery: KeyframeRecovery,
@@ -877,7 +898,15 @@ impl MediaPipeline {
         options: &StreamOptions,
         live: &Live,
     ) -> Self {
-        let audio_sink = AudioSink::new().ok();
+        let audio_sink = AudioSink::new(&live.audio_device)
+            .or_else(|e| {
+                tracing::warn!(
+                    "audio device {:?} failed ({e}), using default",
+                    live.audio_device
+                );
+                AudioSink::new("")
+            })
+            .ok();
         if let Some(sink) = &audio_sink {
             sink.set_volume(live.volume);
         }
@@ -898,6 +927,7 @@ impl MediaPipeline {
             },
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink,
+            audio_fallback_used: false,
             // No picture, no clip: and with no video, nothing would ever trim the ring.
             clip_ring: (!audio_only && options.clip_seconds > 0).then(|| clip_ring(options)),
             keyframe_recovery: KeyframeRecovery::default(),
@@ -907,6 +937,42 @@ impl MediaPipeline {
             publish,
             audio_seen: false,
             event_tx,
+        }
+    }
+
+    /// Move playback to the device named `name`, at `volume`. If it can't be
+    /// opened the current output keeps playing.
+    fn switch_audio_device(&mut self, name: &str, volume: f32) {
+        match AudioSink::new(name) {
+            Ok(sink) => {
+                sink.set_volume(volume);
+                self.audio_sink = Some(sink);
+                self.audio_fallback_used = false;
+            }
+            Err(e) => tracing::warn!("audio device {name:?} failed ({e}), keeping current output"),
+        }
+    }
+
+    /// Replace a sink whose stream failed (its device went away) with one on the
+    /// system default, keeping the volume, so sound carries on.
+    // ponytail: once per session (a new device choice re-arms it); retry on a
+    // timer if a default device that keeps failing turns out to matter.
+    fn recover_audio(&mut self) {
+        let Some(old) = self.audio_sink.as_ref() else {
+            return;
+        };
+        if !old.failed() || self.audio_fallback_used {
+            return;
+        }
+        self.audio_fallback_used = true;
+        let volume = old.volume();
+        tracing::warn!("audio output failed, reopening on the system default");
+        match AudioSink::new("") {
+            Ok(sink) => {
+                sink.set_volume(volume);
+                self.audio_sink = Some(sink);
+            }
+            Err(e) => tracing::warn!("reopening audio on the default device failed: {e}"),
         }
     }
 
@@ -1025,6 +1091,7 @@ fn handle_event(
                 if let Some(ring) = media.clip_ring.as_mut() {
                     ring.push_audio(data.data.to_vec(), a_rtp);
                 }
+                media.recover_audio();
                 if let (Some(dec), Some(sink)) =
                     (media.audio_dec.as_mut(), media.audio_sink.as_ref())
                     && let Ok(pcm) = dec.decode(&data.data, a_pts)
