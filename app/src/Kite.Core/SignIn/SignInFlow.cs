@@ -2,9 +2,9 @@ using Kite.Core.Consoles;
 
 namespace Kite.Core.SignIn;
 
-public enum Screen { Checking, Login, Waiting, SignInFailed, Consoles }
+public enum Screen { Checking, Login, Waiting, SignInFailed, Consoles, Stream }
 
-public enum EngineCommand { None, CheckSignIn, SignIn, SignOut, ListConsoles }
+public enum EngineCommand { None, CheckSignIn, SignIn, SignOut, ListConsoles, Connect }
 
 /// <summary>
 /// Screen routing for sign-in and the console list. Pure state: no UI, async or events.
@@ -26,6 +26,10 @@ public sealed class SignInFlow
     public bool ConsolesLoading => _pending == Pending.Consoles;
     public IReadOnlyList<XboxConsole> Consoles { get; private set; } = [];
     public bool ConsolesLoaded { get; private set; }
+    public XboxConsole? StreamTarget { get; private set; }
+
+    /// <summary>A notice after a stream ends; separate from <see cref="Error"/>.</summary>
+    public string? Banner { get; private set; }
 
     public EngineCommand Start()
     {
@@ -79,6 +83,29 @@ public sealed class SignInFlow
         return EngineCommand.SignOut;
     }
 
+    public EngineCommand PlayClicked(XboxConsole console)
+    {
+        if (Screen != Screen.Consoles || IsBusy || !ConsolePresentation.IsConnectable(console.PowerState)) return EngineCommand.None;
+        StreamTarget = console;
+        Banner = null;
+        Error = null;
+        Screen = Screen.Stream;
+        return EngineCommand.Connect;
+    }
+
+    /// <summary>Back to the list with the end message as a banner, refreshing the list as 1.x does.</summary>
+    public EngineCommand StreamEnded(string? message)
+    {
+        if (Screen != Screen.Stream) return EngineCommand.None;
+        StreamTarget = null;
+        Screen = Screen.Consoles;
+        Banner = message;
+        _pending = Pending.Consoles;
+        return EngineCommand.ListConsoles;
+    }
+
+    public void DismissBanner() => Banner = null;
+
     public EngineCommand OnSignInUrl(string url)
     {
         if (_pending != Pending.SignIn) return EngineCommand.None;
@@ -90,7 +117,7 @@ public sealed class SignInFlow
 
     public EngineCommand OnSignedIn()
     {
-        if (Screen != Screen.Checking && _pending != Pending.SignIn) return EngineCommand.None;
+        if (Screen == Screen.Stream || (Screen != Screen.Checking && _pending != Pending.SignIn)) return EngineCommand.None;
         Screen = Screen.Consoles;
         SignInUrl = null;
         Error = null;
@@ -100,6 +127,7 @@ public sealed class SignInFlow
 
     public EngineCommand OnSignedOut()
     {
+        if (Screen == Screen.Stream) return EngineCommand.None;
         if (Screen == Screen.Checking) Screen = Screen.Login;
         else if (_pending == Pending.SignOut) ResetToLogin();
         return EngineCommand.None;
@@ -124,6 +152,7 @@ public sealed class SignInFlow
     /// <summary>The engine's Error event carries no origin, so route it by what is pending.</summary>
     public EngineCommand OnError(string message)
     {
+        if (Screen == Screen.Stream) return EngineCommand.None;
         var pending = _pending;
         if (pending == Pending.None && Screen == Screen.Login) return EngineCommand.None; // abandoned sign-in
         if (pending == Pending.None && Screen == Screen.Checking) Screen = Screen.Login; // the startup check failed

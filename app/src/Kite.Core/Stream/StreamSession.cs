@@ -1,0 +1,139 @@
+using Kite.Core.Consoles;
+
+namespace Kite.Core.Stream;
+
+public enum StreamPhase { Connecting, Reconnecting, Streaming, Failed, Ended }
+
+public enum StepState { Pending, Active, Done, NotApplicable }
+
+public enum StreamCommand { None, Disconnect, SetVideo }
+
+/// <summary>Mirrors libkite's <c>KiteEndReason</c> (same values).</summary>
+public enum EndReason { None = 0, HostClosed = 1, ConsoleDisconnected = 2, MediaNeverStarted = 3, MediaStalled = 4, ConnectionFailed = 5 }
+
+/// <summary>Core-side copy of Engine's <c>KiteStats</c>; Core cannot reference Kite.Engine.</summary>
+public readonly record struct StreamStats(
+    uint BitrateKbps, uint Fps, uint FreezeCount, ulong FramesDecoded,
+    float LossPct, float JitterMs, uint RttMs, ulong Nacks, ulong Plis, uint Width, uint Height);
+
+/// <summary>
+/// One stream attempt, from Play to its end. Pure state: no async, timers or events.
+/// Rule: after Ended or Failed every event and action is ignored.
+/// </summary>
+public sealed class StreamSession(XboxConsole console, bool audioOnly)
+{
+    private const string DefaultFailure = "The connection failed. Please try again.";
+
+    private bool _connected;
+    private bool _firstFrame;
+
+    public StreamPhase Phase { get; private set; } = StreamPhase.Connecting;
+    public int Attempt { get; private set; }
+    public bool VideoHidden { get; private set; }
+    public bool AudioOnly { get; } = audioOnly;
+    public StreamStats? Stats { get; private set; }
+    public string? EndMessage { get; private set; }
+
+    public string Title => $"Waking {(string.IsNullOrWhiteSpace(console.DeviceName) ? "Xbox" : console.DeviceName)}";
+    public string Subtitle => $"{ConsolePresentation.TypeLabel(console.ConsoleType)} · negotiating connection";
+
+    // No video is expected when the stream is audio-only, or the user switched it off (a reconnect as audio-only).
+    private bool NoVideo => AudioOnly || VideoHidden;
+    private bool Finished => Phase is StreamPhase.Failed or StreamPhase.Ended;
+
+    public StepState SessionStep => StepState.Done;
+    public StepState HandshakeStep => _connected ? StepState.Done : StepState.Active;
+    public StepState VideoStep => NoVideo ? StepState.NotApplicable
+        : _firstFrame ? StepState.Done
+        : _connected ? StepState.Active : StepState.Pending;
+
+    public bool ShowSplash => Phase switch
+    {
+        StreamPhase.Connecting or StreamPhase.Reconnecting => true,
+        StreamPhase.Streaming => NoVideo ? !_connected : !_firstFrame,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Also sent after <see cref="ToggleVideo"/> (libkite reconnects): while Streaming that only re-shows
+    /// the splash. It is not a failure path; the phase stays Streaming and failures arrive as Disconnected.
+    /// </summary>
+    public void OnConnecting()
+    {
+        if (Finished) return;
+        _connected = false;
+        _firstFrame = false;
+    }
+
+    public void OnConnected()
+    {
+        if (Finished) return;
+        _connected = true;
+        Phase = StreamPhase.Streaming;
+    }
+
+    public void OnFirstFrame()
+    {
+        if (Finished) return;
+        _connected = true;
+        _firstFrame = true;
+        Phase = StreamPhase.Streaming;
+    }
+
+    public void OnReconnecting(int attempt)
+    {
+        if (Finished) return;
+        Phase = StreamPhase.Reconnecting;
+        Attempt = attempt;
+        _connected = false;
+        _firstFrame = false;
+    }
+
+    public void OnStats(StreamStats stats)
+    {
+        if (!Finished) Stats = stats;
+    }
+
+    public void OnDisconnected(EndReason reason, string? detail)
+    {
+        if (Finished) return;
+        if (reason == EndReason.HostClosed)
+        {
+            Phase = StreamPhase.Ended;
+            return;
+        }
+        Phase = StreamPhase.Failed;
+        EndMessage = reason switch
+        {
+            EndReason.ConsoleDisconnected => "Console disconnected — it may have been powered off, put in standby, or taken over by another user.",
+            EndReason.MediaNeverStarted or EndReason.MediaStalled => "Couldn't get video from the console. It may be unresponsive — try restarting the console.",
+            _ => DefaultFailure,
+        };
+    }
+
+    /// <summary>While Streaming libkite keeps streaming after an Error, so it is ignored.</summary>
+    public void OnError(string message)
+    {
+        if (Phase is not (StreamPhase.Connecting or StreamPhase.Reconnecting)) return;
+        Phase = StreamPhase.Failed;
+        EndMessage = DefaultFailure;
+    }
+
+    public StreamCommand DisconnectClicked() => End();
+
+    public StreamCommand CancelClicked() => End();
+
+    public StreamCommand ToggleVideo()
+    {
+        if (Phase != StreamPhase.Streaming || AudioOnly) return StreamCommand.None;
+        VideoHidden = !VideoHidden;
+        return StreamCommand.SetVideo;
+    }
+
+    private StreamCommand End()
+    {
+        if (Finished) return StreamCommand.None;
+        Phase = StreamPhase.Ended;
+        return StreamCommand.Disconnect;
+    }
+}
