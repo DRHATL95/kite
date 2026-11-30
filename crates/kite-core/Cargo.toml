@@ -12,6 +12,7 @@ tokio.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
 tracing.workspace = true
+regex.workspace = true
 getrandom.workspace = true
 thiserror = "2.0"
 # OS keychain for token storage

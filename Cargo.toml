@@ -10,6 +10,7 @@ tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", features = ["json"] }
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
+regex = "1"
 getrandom = "0.4"
 str0m = "0.23"
 ffmpeg-the-third = "6"
@@ -53,7 +54,7 @@ dirs = "6.0"
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter", "registry", "fmt"] }
 tracing-appender = "0.2"
-regex = "1"
+regex.workspace = true
 
 # Used directly only by the gated examples (rtc_spike, render_spike).
 str0m = { workspace = true, optional = true }
