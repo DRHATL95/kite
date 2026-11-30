@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="Black">
+  <Grid x:Name="Root" RowDefinitions="Auto,*,Auto">
+    <!-- Status strip -->
+    <Border Grid.Row="0" IsVisible="{Binding ShowStatusStrip}" Background="#1B1D24" Padding="12,6">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasStats}">
+          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="fps" Opacity="0.6" /><TextBlock Text="{Binding FpsText}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="loss" Opacity="0.6" /><TextBlock Text="{Binding LossText}" Foreground="{Binding LossBrush}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="rtt" Opacity="0.6" /><TextBlock Text="{Binding RttText}" /></StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Ellipse Width="8" Height="8" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusLabel}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding AttemptText}" IsVisible="{Binding ShowAttempt}" Foreground="Orange" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Panel Grid.Row="1">
+      <views:VideoControl x:Name="Video" IsVisible="{Binding ShowVideo}" />
+
+      <!-- Audio-only panel -->
+      <Border IsVisible="{Binding ShowAudioPanel}" Background="#101216">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Text="AUDIO ONLY" FontSize="12" Opacity="0.6" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding ConsoleName}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" />
+          <TextBlock Text="Connected · audio flowing" Opacity="0.7" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <!-- Connecting splash -->
+      <Border IsVisible="{Binding ShowSplash}" Background="#101216">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Width="360">
+          <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding Subtitle}" Opacity="0.7" HorizontalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+            <TextBlock Text="{Binding SessionStep}" Opacity="{Binding SessionStepOpacity}" />
+            <TextBlock Text="{Binding HandshakeStep}" Opacity="{Binding HandshakeStepOpacity}" />
+            <TextBlock Text="{Binding VideoStep}" Opacity="{Binding VideoStepOpacity}" />
+          </StackPanel>
+          <ProgressBar IsIndeterminate="True" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <!-- Diagnostics HUD -->
+      <Border IsVisible="{Binding HudOpen}" Background="#CC000000" CornerRadius="6" Padding="12" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Top">
+        <StackPanel Spacing="6">
+          <TextBlock Text="DIAGNOSTICS" FontSize="12" Opacity="0.6" />
+          <Grid ColumnDefinitions="Auto,16,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Text="FPS" Opacity="0.7" /><TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding HudFps}" />
+            <TextBlock Grid.Row="1" Text="Resolution" Opacity="0.7" /><TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding HudResolution}" />
+            <TextBlock Grid.Row="2" Text="Decoded" Opacity="0.7" /><TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding HudDecoded}" />
+            <TextBlock Grid.Row="3" Text="Freezes" Opacity="0.7" /><TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding HudFreezes}" />
+            <TextBlock Grid.Row="4" Text="Bitrate (kbps)" Opacity="0.7" /><TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding HudBitrate}" />
+            <TextBlock Grid.Row="5" Text="Loss %" Opacity="0.7" /><TextBlock Grid.Row="5" Grid.Column="2" Text="{Binding HudLoss}" />
+            <TextBlock Grid.Row="6" Text="Jitter (ms)" Opacity="0.7" /><TextBlock Grid.Row="6" Grid.Column="2" Text="{Binding HudJitter}" />
+            <TextBlock Grid.Row="7" Text="RTT (ms)" Opacity="0.7" /><TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding HudRtt}" />
+            <TextBlock Grid.Row="8" Text="NACK" Opacity="0.7" /><TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding HudNack}" />
+            <TextBlock Grid.Row="9" Text="PLI" Opacity="0.7" /><TextBlock Grid.Row="9" Grid.Column="2" Text="{Binding HudPli}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+      <Button Content="HUD" IsVisible="{Binding ShowHudPill}" Command="{Binding HudCommand}" CornerRadius="12" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+
+      <!-- Clip toast -->
+      <Border IsVisible="{Binding ShowToast}" Background="#E6202329" CornerRadius="6" Padding="12,8" Margin="0,0,0,72" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="{Binding ToastText}" VerticalAlignment="Center" />
+          <Button Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
+          <Button Content="×" Command="{Binding DismissToastCommand}" ToolTip.Tip="Dismiss" />
+        </StackPanel>
+      </Border>
+    </Panel>
+
+    <!-- Controls bar: docked in row 2, floated over the video in immersive (code-behind moves it) -->
+    <Border x:Name="Bar" Grid.Row="2" Background="#1B1D24" Padding="12,6" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="{Binding MuteLabel}" Command="{Binding MuteCommand}" ToolTip.Tip="{Binding MuteTip}" />
+        <Slider x:Name="Volume" Minimum="0" Maximum="100" Width="120" Value="{Binding VolumePct}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding VolumeText}" VerticalAlignment="Center" Width="40" />
+        <Button Content="{Binding HideVideoLabel}" Command="{Binding ToggleVideoCommand}" IsEnabled="{Binding CanToggleVideo}" ToolTip.Tip="{Binding HideVideoTip}" IsVisible="{Binding ShowHideVideo}" />
+        <Button Content="{Binding ImmersiveLabel}" Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" IsVisible="{Binding ShowImmersive}" />
+        <Button Content="{Binding FullscreenLabel}" Command="{Binding FullscreenCommand}" ToolTip.Tip="{Binding FullscreenTip}" />
+        <Button Content="Clip" Command="{Binding ClipCommand}" ToolTip.Tip="Save the last few seconds as a clip" IsVisible="{Binding ShowClip}" />
+        <Button Content="Disconnect" Command="{Binding DisconnectCommand}" ToolTip.Tip="Disconnect from Xbox" Foreground="IndianRed" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

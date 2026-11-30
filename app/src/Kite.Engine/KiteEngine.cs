@@ -1,10 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using Kite.Engine.Interop;
 
 namespace Kite.Engine;
 
-public sealed unsafe class KiteEngine : IDisposable
+public sealed unsafe class KiteEngine : IStreamEngine, IDisposable
 {
     private ulong _handle;
     private GCHandle _self;
@@ -56,6 +57,83 @@ public sealed unsafe class KiteEngine : IDisposable
     /// <summary>Emits Consoles or Error.</summary>
     public void ListConsoles() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_list_consoles(_handle)); }
 
+    /// <summary>Starts streaming from a console; emits Connecting, Connected, FirstFrame, Stats, ...</summary>
+    public void Connect(string serverId, StreamOptions o)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        var device = string.IsNullOrEmpty(o.AudioDevice) ? null : Encoding.UTF8.GetBytes(o.AudioDevice + "\0");
+        // libkite keeps neither the options nor the device name past the call, so pinning for the call is enough.
+        fixed (byte* dev = device)
+        {
+            var native = new NativeConnectOptions
+            {
+                Quality = o.Quality,
+                AudioOnly = (byte)(o.AudioOnly ? 1 : 0),
+                Volume = o.Volume,
+                ClipSeconds = o.ClipSeconds,
+                AudioDevice = dev,
+            };
+            Check(Native.kite_connect(_handle, serverId, &native));
+        }
+    }
+
+    /// <summary>Throws NotConnected when there is nothing to end.</summary>
+    public void Disconnect() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_disconnect(_handle)); }
+
+    public void SetVolume(float v) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_volume(_handle, v)); }
+
+    public void SetVideoEnabled(bool on) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_video_enabled(_handle, on)); }
+
+    /// <summary>Emits ClipSaved or Error.</summary>
+    public void SaveClip(string dir) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_save_clip(_handle, dir)); }
+
+    /// <summary>1.x-format controller remap JSON; null or "{}" clears it.</summary>
+    public void SetControllerMapping(string? json) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_controller_mapping(_handle, json)); }
+
+    /// <summary>
+    /// Reports a key by W3C code. Returns true when libkite took it (any mapped key, stream or not); false when
+    /// the key has no controller meaning (Unmapped: handle it yourself). NotConnected is also false, defensively
+    /// (libkite does not currently return it). Any other failure throws.
+    /// </summary>
+    public bool Key(string w3cCode, bool down)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        var status = Native.kite_key(_handle, w3cCode, down);
+        if (status == KiteStatus.Ok) return true;
+        if (status is KiteStatus.Unmapped or KiteStatus.NotConnected) return false;
+        throw new KiteException(status, LastError());
+    }
+
+    public void ReleaseKeys() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_release_keys(_handle)); }
+
+    // The GL calls below belong to the GL thread, with the context current.
+
+    [ThreadStatic] private static Func<string, IntPtr>? t_loader;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint GlLoad(byte* name)
+    {
+        try { return t_loader?.Invoke(Marshal.PtrToStringUTF8((nint)name)!) ?? 0; }
+        catch { return 0; }
+    }
+
+    /// <summary>libkite resolves its GL functions inside this call, so the loader is only used until it returns.</summary>
+    public void GlInit(Func<string, IntPtr> getProcAddress)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        t_loader = getProcAddress;
+        try { Check(Native.kite_gl_init(_handle, &GlLoad)); }
+        finally { t_loader = null; }
+    }
+
+    public void GlRender(uint fbo, int width, int height)
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        Check(Native.kite_gl_render(_handle, fbo, width, height));
+    }
+
+    public static void GlDeinit() => Check(Native.kite_gl_deinit());
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
@@ -81,7 +159,11 @@ public sealed unsafe class KiteEngine : IDisposable
         {
             engine = GCHandle.FromIntPtr(userData).Target as KiteEngine;
             if (engine is null) return;
-            var ev = new KiteEvent(e->Kind, e->Text == 0 ? null : Marshal.PtrToStringUTF8(e->Text), e->Attempt, e->EndReason);
+            KiteStats? stats = e->Kind == KiteEventKind.Stats
+                ? new KiteStats(e->BitrateKbps, e->Fps, e->FreezeCount, e->FramesDecoded, e->LossPct, e->JitterMs,
+                    e->RttMs, e->Nacks, e->Plis, e->Width, e->Height)
+                : null;
+            var ev = new KiteEvent(e->Kind, e->Text == 0 ? null : Marshal.PtrToStringUTF8(e->Text), e->Attempt, e->EndReason, stats);
             engine.Event?.Invoke(ev);
         }
         catch (Exception ex)

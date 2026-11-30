@@ -39,4 +39,13 @@ public enum KiteStatus
     Unmapped = 6,
 }
 
-public readonly record struct KiteEvent(KiteEventKind Kind, string? Text, uint Attempt, KiteEndReason EndReason);
+public enum KiteQuality
+{
+    Auto = 0,
+    High = 1,
+    Medium = 2,
+    Low = 3,
+}
+
+/// <summary><see cref="Stats"/> is set on <see cref="KiteEventKind.Stats"/> events only.</summary>
+public readonly record struct KiteEvent(KiteEventKind Kind, string? Text, uint Attempt, KiteEndReason EndReason, KiteStats? Stats = null);

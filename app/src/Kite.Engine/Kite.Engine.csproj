@@ -26,6 +26,10 @@
     <Copy SourceFiles="@(_KiteNative)" DestinationFolder="$(KiteArtifacts)" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
   </Target>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kite.Engine.Tests" />
+  </ItemGroup>
+
   <Import Project="$(MSBuildThisFileDirectory)..\..\NativeKite.targets" />
 
 </Project>

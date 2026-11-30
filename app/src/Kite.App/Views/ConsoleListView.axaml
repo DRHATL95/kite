@@ -7,6 +7,12 @@
         <TextBlock Text="signed in" Opacity="0.6" VerticalAlignment="Center" />
       </StackPanel>
     </DockPanel>
+    <Border DockPanel.Dock="Top" IsVisible="{Binding HasBanner}" BorderBrush="IndianRed" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,16">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissBannerCommand}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" />
       <TextBlock Text="YOUR CONSOLES" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
