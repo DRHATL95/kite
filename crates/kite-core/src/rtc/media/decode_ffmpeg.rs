@@ -1,7 +1,14 @@
-//! Software H.264 (Annex-B) decoder adapter over ffmpeg-the-third, emitting
-//! CPU-side I420 frames. Ported from the proven Phase-0 spike. HW (VA-API) and
-//! zero-copy GPU output are a later phase (co-designed with the renderer).
+//! H.264 (Annex-B) decoder over ffmpeg-the-third, emitting CPU-side frames.
+//!
+//! On Windows it decodes on the GPU through D3D11VA and copies each frame back as
+//! NV12 (spike 2 of Phase 0); everywhere else, or when that is unavailable, it
+//! decodes in software to I420. `KITE_HW_DECODE=0` forces software. VA-API/NVDEC
+//! and zero-copy output are later work.
 
+use std::ptr;
+
+use ffmpeg::ffi;
+use ffmpeg::format::Pixel;
 use ffmpeg_the_third as ffmpeg;
 
 use crate::rtc::media::{AccessUnit, DecodedFrame, FramePixels, PixelFormat, VideoDecoder};
@@ -9,20 +16,82 @@ use crate::rtc::{Result, RtcError};
 
 pub struct FfmpegDecoder {
     decoder: ffmpeg::decoder::Video,
+    /// A D3D11VA device is attached; frames may still come back in software.
+    hardware: bool,
+}
+
+/// Take the D3D11 surface format when the decoder offers it, else its default
+/// (software) choice.
+unsafe extern "C" fn get_format(
+    ctx: *mut ffi::AVCodecContext,
+    fmts: *const ffi::AVPixelFormat,
+) -> ffi::AVPixelFormat {
+    // SAFETY: FFmpeg passes a list ending in AV_PIX_FMT_NONE and its own context.
+    unsafe {
+        let mut p = fmts;
+        while *p != ffi::AVPixelFormat::NONE {
+            if *p == ffi::AVPixelFormat::D3D11 {
+                return *p;
+            }
+            p = p.add(1);
+        }
+        tracing::warn!("video decode: D3D11VA not offered for this stream, software");
+        ffi::avcodec_default_get_format(ctx, fmts)
+    }
 }
 
 impl FfmpegDecoder {
-    /// Build a software H.264 decoder.
+    /// Build an H.264 decoder: hardware on Windows unless `KITE_HW_DECODE=0`,
+    /// software otherwise or when the hardware one cannot be opened.
     pub fn new_h264() -> Result<Self> {
+        let want = cfg!(windows) && std::env::var("KITE_HW_DECODE").as_deref() != Ok("0");
+        Self::with_hardware(want)
+    }
+
+    fn with_hardware(want: bool) -> Result<Self> {
+        if want {
+            match Self::open(true) {
+                Ok(dec) => {
+                    tracing::info!("video decode: D3D11VA");
+                    return Ok(dec);
+                }
+                Err(e) => tracing::warn!("video decode: no D3D11VA ({e}), software"),
+            }
+        } else {
+            tracing::info!("video decode: software");
+        }
+        Self::open(false)
+    }
+
+    fn open(hardware: bool) -> Result<Self> {
         ffmpeg::init().map_err(|e| RtcError::Decode(format!("ffmpeg init: {e}")))?;
         let codec = ffmpeg::decoder::find(ffmpeg::codec::Id::H264)
             .ok_or_else(|| RtcError::Decode("no H264 decoder in this ffmpeg build".into()))?;
-        let ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
+        let mut ctx = ffmpeg::codec::context::Context::new_with_codec(codec);
+        if hardware {
+            let mut dev: *mut ffi::AVBufferRef = ptr::null_mut();
+            // SAFETY: `ctx` is freshly allocated and not yet opened; it takes the
+            // device reference and frees it with itself.
+            unsafe {
+                let r = ffi::av_hwdevice_ctx_create(
+                    &mut dev,
+                    ffi::AVHWDeviceType::D3D11VA,
+                    ptr::null(),
+                    ptr::null_mut(),
+                    0,
+                );
+                if r < 0 {
+                    return Err(RtcError::Decode(format!("D3D11VA device: error {r}")));
+                }
+                (*ctx.as_mut_ptr()).hw_device_ctx = dev;
+                (*ctx.as_mut_ptr()).get_format = Some(get_format);
+            }
+        }
         let decoder = ctx
             .decoder()
             .video()
             .map_err(|e| RtcError::Decode(format!("open H264 decoder: {e}")))?;
-        Ok(Self { decoder })
+        Ok(Self { decoder, hardware })
     }
 }
 
@@ -42,36 +111,60 @@ impl VideoDecoder for FfmpegDecoder {
 
     fn poll(&mut self) -> Option<DecodedFrame> {
         let mut frame = ffmpeg::frame::Video::empty();
-        if self.decoder.receive_frame(&mut frame).is_ok() {
-            Some(frame_to_i420(&frame))
-        } else {
-            None
+        self.decoder.receive_frame(&mut frame).ok()?;
+        if frame.format() == Pixel::D3D11 {
+            let mut cpu = ffmpeg::frame::Video::empty();
+            // SAFETY: both are valid AVFrames, and `frame` holds a D3D11 surface.
+            let r = unsafe { ffi::av_hwframe_transfer_data(cpu.as_mut_ptr(), frame.as_ptr(), 0) };
+            if r < 0 {
+                // The GPU went away (driver reset, device removed). Go on in
+                // software: it shows nothing until the next keyframe, which the
+                // media watchdog asks for when frames stop.
+                tracing::warn!("video decode: D3D11VA readback failed ({r}), software from now");
+                if let Ok(sw) = Self::open(false) {
+                    *self = sw;
+                }
+                return None;
+            }
+            cpu.set_pts(frame.pts());
+            frame = cpu;
         }
+        to_decoded(&frame)
     }
 }
 
-/// Copy an ffmpeg YUV420P frame into a tightly-packed I420 `DecodedFrame`.
-fn frame_to_i420(frame: &ffmpeg::frame::Video) -> DecodedFrame {
-    let w = frame.width();
-    let h = frame.height();
-    let (wu, hu) = (w as usize, h as usize);
-    let cw = wu.div_ceil(2);
-    let ch = hu.div_ceil(2);
-
-    let y = pack_plane(frame, 0, wu, hu);
-    let u = pack_plane(frame, 1, cw, ch);
-    let v = pack_plane(frame, 2, cw, ch);
-
-    DecodedFrame {
-        width: w,
-        height: h,
+/// Copy an NV12 or YUV420P frame into a tightly packed `DecodedFrame`; `None`
+/// for any other format.
+fn to_decoded(frame: &ffmpeg::frame::Video) -> Option<DecodedFrame> {
+    let (w, h) = (frame.width() as usize, frame.height() as usize);
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let (format, planes, strides) = match frame.format() {
+        Pixel::NV12 => (
+            PixelFormat::Nv12,
+            vec![pack_plane(frame, 0, w, h), pack_plane(frame, 1, cw * 2, ch)],
+            vec![w, cw * 2],
+        ),
+        Pixel::YUV420P | Pixel::YUVJ420P => (
+            PixelFormat::I420,
+            vec![
+                pack_plane(frame, 0, w, h),
+                pack_plane(frame, 1, cw, ch),
+                pack_plane(frame, 2, cw, ch),
+            ],
+            vec![w, cw, cw],
+        ),
+        _ => return None,
+    };
+    Some(DecodedFrame {
+        width: frame.width(),
+        height: frame.height(),
         pts_micros: frame.pts().unwrap_or(0).max(0) as u64,
         pixels: FramePixels::Cpu {
-            format: PixelFormat::I420,
-            planes: vec![y, u, v],
-            strides: vec![wu, cw, cw],
+            format,
+            planes,
+            strides,
         },
-    }
+    })
 }
 
 /// Copy one plane row-by-row, stripping ffmpeg's stride padding.
@@ -106,14 +199,11 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn decodes_fixture_to_i420_frame() {
+    /// First decoded frame of the 320x240 fixture.
+    fn first_frame(mut dec: FfmpegDecoder) -> crate::rtc::media::DecodedFrame {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/test_h264.h264");
         let raw = std::fs::read(path).expect("fixture present");
-        let mut dec = FfmpegDecoder::new_h264().expect("decoder");
-
-        let mut got: Option<crate::rtc::media::DecodedFrame> = None;
         for au in annexb_aus(&raw) {
             dec.feed(AccessUnit {
                 data: &au,
@@ -122,26 +212,47 @@ mod tests {
             })
             .unwrap();
             if let Some(f) = dec.poll() {
-                got = Some(f);
-                break;
+                return f;
             }
         }
-        let f = got.expect("decoded at least one frame");
-        assert_eq!(f.width, 320);
-        assert_eq!(f.height, 240);
-        match f.pixels {
-            FramePixels::Cpu {
-                format,
-                planes,
-                strides,
-            } => {
-                assert_eq!(format, PixelFormat::I420);
-                assert_eq!(planes.len(), 3, "Y/U/V");
-                assert_eq!(strides, vec![320, 160, 160]);
-                assert_eq!(planes[0].len(), 320 * 240);
-                assert_eq!(planes[1].len(), 160 * 120);
-                assert_eq!(planes[2].len(), 160 * 120);
-            }
-        }
+        panic!("decoded no frame");
+    }
+
+    #[test]
+    fn software_decode_gives_i420() {
+        let f = first_frame(FfmpegDecoder::with_hardware(false).expect("decoder"));
+        assert_eq!((f.width, f.height), (320, 240));
+        let FramePixels::Cpu {
+            format,
+            planes,
+            strides,
+        } = f.pixels;
+        assert_eq!(format, PixelFormat::I420);
+        assert_eq!(strides, vec![320, 160, 160]);
+        let sizes: Vec<usize> = planes.iter().map(Vec::len).collect();
+        assert_eq!(sizes, vec![320 * 240, 160 * 120, 160 * 120]);
+    }
+
+    /// Needs a GPU with H.264 decode, which every Windows machine Kite targets has.
+    #[cfg(windows)]
+    #[test]
+    fn d3d11va_decode_gives_nv12() {
+        let dec = FfmpegDecoder::with_hardware(true).expect("decoder");
+        assert!(dec.hardware, "D3D11VA device");
+        let f = first_frame(dec);
+        assert_eq!((f.width, f.height), (320, 240));
+        let FramePixels::Cpu {
+            format,
+            planes,
+            strides,
+        } = f.pixels;
+        assert_eq!(format, PixelFormat::Nv12);
+        assert_eq!(strides, vec![320, 320]);
+        let sizes: Vec<usize> = planes.iter().map(Vec::len).collect();
+        assert_eq!(
+            sizes,
+            vec![320 * 240, 320 * 120],
+            "Y, then U and V interleaved"
+        );
     }
 }
