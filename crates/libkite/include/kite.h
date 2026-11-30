@@ -20,6 +20,35 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+typedef enum KiteStatus {
+  KITE_STATUS_OK = 0,
+  /**
+   * The handle is 0, was never issued, or was already freed.
+   */
+  KITE_STATUS_INVALID_HANDLE = 1,
+  /**
+   * A pointer argument was null or not valid UTF-8.
+   */
+  KITE_STATUS_INVALID_ARGUMENT = 2,
+  /**
+   * There is no session to act on.
+   */
+  KITE_STATUS_NOT_CONNECTED = 3,
+  /**
+   * This build of libkite has no media stack.
+   */
+  KITE_STATUS_UNSUPPORTED = 4,
+  /**
+   * See `kite_last_error`.
+   */
+  KITE_STATUS_FAILED = 5,
+  /**
+   * `kite_key` was given a key that does not drive the controller. Nothing was
+   * recorded; the host should treat the key as its own.
+   */
+  KITE_STATUS_UNMAPPED = 6,
+} KiteStatus;
+
 typedef enum KiteEventKind {
   /**
    * `text` is the URL to open in the user's browser.
@@ -92,35 +121,6 @@ typedef enum KiteEndReason {
    */
   KITE_END_REASON_CONNECTION_FAILED = 5,
 } KiteEndReason;
-
-typedef enum KiteStatus {
-  KITE_STATUS_OK = 0,
-  /**
-   * The handle is 0, was never issued, or was already freed.
-   */
-  KITE_STATUS_INVALID_HANDLE = 1,
-  /**
-   * A pointer argument was null or not valid UTF-8.
-   */
-  KITE_STATUS_INVALID_ARGUMENT = 2,
-  /**
-   * There is no session to act on.
-   */
-  KITE_STATUS_NOT_CONNECTED = 3,
-  /**
-   * This build of libkite has no media stack.
-   */
-  KITE_STATUS_UNSUPPORTED = 4,
-  /**
-   * See `kite_last_error`.
-   */
-  KITE_STATUS_FAILED = 5,
-  /**
-   * `kite_key` was given a key that does not drive the controller. Nothing was
-   * recorded; the host should treat the key as its own.
-   */
-  KITE_STATUS_UNMAPPED = 6,
-} KiteStatus;
 
 /**
  * Values for `KiteConnectOptions.quality`.
@@ -237,6 +237,19 @@ extern "C" {
  * `kite_new` returning 0). Valid until the next libkite call on this thread. Never null.
  */
 const char *kite_last_error(void);
+
+/**
+ * Install the engine's file log: `kite-engine.<date>.log` in `dir`, rolled daily, the
+ * newest 7 kept. Every line is redacted. `verbose` logs kite's own crates at debug
+ * instead of info; everything else stays at warn (str0m is far too chatty below that).
+ * Callable before `kite_new`, from any thread, once per process: a second call returns
+ * `KITE_STATUS_FAILED`.
+ *
+ * # Safety
+ * `dir` must be null or point to a NUL-terminated string. It is not kept after the
+ * call.
+ */
+enum KiteStatus kite_log_to_dir(const char *dir, bool verbose);
 
 /**
  * Create an engine. Returns 0 on failure (see `kite_last_error`). `callback` may be

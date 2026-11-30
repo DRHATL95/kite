@@ -1,0 +1,7 @@
+{
+  "kite:update-channel": "nightly",
+  "kite-clip-settings": "{\"enabled\":true,\"lengthSec\":30,\"quality\":\"med\",\"audioSource\":\"xbox\"}",
+  "kite-volume": "0.37",
+  "kite:show-diagnostics-hud": "true",
+  "kite-theme": "carbon"
+}

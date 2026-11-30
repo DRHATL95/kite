@@ -1,0 +1,14 @@
+{
+  "kite:update-channel": "nightly",
+  "kite-theme": "synth",
+  "kite-volume": "0.55",
+  "kite:stream-quality": "high",
+  "kite:audio-only": "true",
+  "kite:show-diagnostics-hud": "false",
+  "kite:minimize-to-tray": "true",
+  "kite:log-verbose": "true",
+  "kite-clip-settings": "{\"enabled\":true,\"lengthSec\":60,\"quality\":\"high\",\"audioSource\":\"xbox\"}",
+  "kite-audio-output-device": "browser-device-id-ignored",
+  "kite-audio-output-label": "Speakers (Realtek)",
+  "kite:controller-mapping": "{\"version\":1,\"buttons\":{\"a\":\"B\",\"b\":\"A\"}}"
+}
