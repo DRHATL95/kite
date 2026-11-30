@@ -28,6 +28,12 @@ public sealed unsafe class KiteEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the engine's redacted file log in <paramref name="dir"/>. Once per process, before or
+    /// after <c>new KiteEngine()</c>; a second call throws.
+    /// </summary>
+    public static void LogToDir(string dir, bool verbose) => Check(Native.kite_log_to_dir(dir, verbose));
+
     public void ListAudioOutputs()
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);

@@ -326,6 +326,110 @@ pub extern "C" fn kite_last_error() -> *const c_char {
     LAST_ERROR.with(|e| e.borrow().as_ptr())
 }
 
+/// Install the engine's file log: `kite-engine.<date>.log` in `dir`, rolled daily, the
+/// newest 7 kept. Every line is redacted. `verbose` logs kite's own crates at debug
+/// instead of info; everything else stays at warn (str0m is far too chatty below that).
+/// Callable before `kite_new`, from any thread, once per process: a second call returns
+/// `KITE_STATUS_FAILED`.
+///
+/// # Safety
+/// `dir` must be null or point to a NUL-terminated string. It is not kept after the
+/// call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kite_log_to_dir(dir: *const c_char, verbose: bool) -> KiteStatus {
+    if dir.is_null() {
+        return KiteStatus::InvalidArgument;
+    }
+    // SAFETY: non-null, and the caller promises a NUL-terminated string.
+    let Ok(dir) = unsafe { CStr::from_ptr(dir) }.to_str() else {
+        return KiteStatus::InvalidArgument;
+    };
+    match install_file_log(std::path::Path::new(dir), verbose) {
+        Ok(()) => KiteStatus::Ok,
+        Err(e) => fail(e),
+    }
+}
+
+/// Keeps the appender's worker alive for the life of the process; dropping it stops
+/// flushing and loses lines. Also what makes a second install fail.
+static LOG_GUARD: std::sync::OnceLock<tracing_appender::non_blocking::WorkerGuard> =
+    std::sync::OnceLock::new();
+
+fn install_file_log(dir: &std::path::Path, verbose: bool) -> Result<(), String> {
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    if LOG_GUARD.get().is_some() {
+        return Err("the engine log is already installed".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    let appender = tracing_appender::rolling::Builder::new()
+        .rotation(tracing_appender::rolling::Rotation::DAILY)
+        .max_log_files(7)
+        .filename_prefix("kite-engine")
+        .filename_suffix("log")
+        .build(dir)
+        .map_err(|e| e.to_string())?;
+    let (writer, guard) = tracing_appender::non_blocking(appender);
+    let level = if verbose { "debug" } else { "info" };
+    let filter = tracing_subscriber::EnvFilter::new(format!(
+        "warn,kite_core={level},libkite={level},kite={level}"
+    ));
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(RedactingMakeWriter(writer)),
+        )
+        .try_init()
+        .map_err(|e| e.to_string())?;
+    // Only one thread can win the install above (the global subscriber is set once).
+    let _ = LOG_GUARD.set(guard);
+    Ok(())
+}
+
+/// Hands out a writer per event that redacts the formatted line before it reaches the file.
+#[derive(Clone)]
+struct RedactingMakeWriter(tracing_appender::non_blocking::NonBlocking);
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for RedactingMakeWriter {
+    type Writer = RedactingWriter;
+    fn make_writer(&'a self) -> RedactingWriter {
+        RedactingWriter {
+            inner: self.0.clone(),
+            line: Vec::new(),
+        }
+    }
+}
+
+/// Collects one event's bytes; redacts and writes them when dropped.
+struct RedactingWriter {
+    inner: tracing_appender::non_blocking::NonBlocking,
+    line: Vec<u8>,
+}
+
+impl std::io::Write for RedactingWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.line.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.line.is_empty() {
+            return Ok(());
+        }
+        let text = kite_core::redact::redact(&String::from_utf8_lossy(&self.line));
+        self.line.clear();
+        std::io::Write::write_all(&mut self.inner, text.as_bytes())
+    }
+}
+
+impl Drop for RedactingWriter {
+    fn drop(&mut self) {
+        let _ = std::io::Write::flush(self);
+    }
+}
+
 /// Create an engine. Returns 0 on failure (see `kite_last_error`). `callback` may be
 /// null, in which case no events are delivered.
 #[unsafe(no_mangle)]
@@ -1338,6 +1442,40 @@ mod tests {
         // SAFETY: just set on this thread, NUL-terminated by CString.
         let text = unsafe { CStr::from_ptr(kite_last_error()) };
         assert_eq!(text.to_str().unwrap(), "boom");
+    }
+
+    #[test]
+    fn log_to_dir_writes_redacted_lines() {
+        let dir = std::env::temp_dir().join(format!("kite-log-{}", std::process::id()));
+        let c = CString::new(dir.to_str().unwrap()).unwrap();
+        // SAFETY: `c` is NUL-terminated and outlives the call.
+        assert_eq!(
+            unsafe { kite_log_to_dir(c.as_ptr(), false) },
+            KiteStatus::Ok
+        );
+        tracing::info!(target: "libkite", "Authorization: Bearer abc.def");
+        // The appender writes on its own thread.
+        let mut text = String::new();
+        for _ in 0..100 {
+            text = std::fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+                .collect();
+            if text.contains("REDACTED") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(text.contains("[REDACTED]"), "{text}");
+        assert!(!text.contains("abc.def"), "{text}");
+        // SAFETY: as above.
+        assert_eq!(
+            unsafe { kite_log_to_dir(c.as_ptr(), false) },
+            KiteStatus::Failed
+        );
+        assert!(!kite_last_error().is_null());
     }
 
     static FREED_FROM_CALLBACK: AtomicU64 = AtomicU64::new(0);

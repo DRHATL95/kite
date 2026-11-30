@@ -30,6 +30,9 @@ internal static unsafe partial class Native
     [LibraryImport(Lib)]
     internal static partial nint kite_last_error();
 
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial KiteStatus kite_log_to_dir(string dir, [MarshalAs(UnmanagedType.U1)] bool verbose);
+
     [LibraryImport(Lib)]
     internal static partial KiteStatus kite_list_audio_outputs(ulong handle);
 }

@@ -2969,6 +2969,8 @@ dependencies = [
  "kite-core",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-appender",
  "tracing-subscriber",
 ]
 
