@@ -10,8 +10,6 @@ namespace Kite.App;
 
 public partial class App : Application
 {
-    TrayIcon? _tray;
-
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -38,14 +36,16 @@ public partial class App : Application
                 window.QuitRequested = true;
                 desktop.Shutdown();
             };
-            _tray = new TrayIcon
+            var tray = new TrayIcon
             {
                 Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://Kite.App/Assets/kite.ico"))),
+                IsVisible = true,
                 ToolTipText = AppPaths.DisplayName,
                 Menu = new NativeMenu { show, quit },
             };
-            _tray.Clicked += (_, _) => Show();
-            desktop.Exit += (_, _) => _tray.Dispose();
+            tray.Clicked += (_, _) => Show();
+            // Registering attaches it (creates the platform icon); Avalonia disposes registered icons on shutdown.
+            TrayIcon.SetIcons(this, new TrayIcons { tray });
         }
         base.OnFrameworkInitializationCompleted();
     }
