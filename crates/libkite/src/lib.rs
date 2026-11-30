@@ -80,6 +80,9 @@ pub enum KiteEventKind {
     Error = 11,
     /// `kite_save_clip` wrote a clip. `text` is the path of the MP4.
     ClipSaved = 12,
+    /// `text` is a JSON array of the names of the audio output devices, for
+    /// `KiteConnectOptions.audio_device` and `kite_set_audio_device`.
+    AudioOutputs = 13,
 }
 
 /// Why a stream ended. Set on `Disconnected` events; `text` has the detail for logs.
@@ -129,6 +132,10 @@ pub struct KiteConnectOptions {
     /// off: nothing is buffered and `kite_save_clip` reports an error. With null
     /// options it is 30.
     pub clip_seconds: u32,
+    /// Name of the output device to play sound on, as `AudioOutputs` lists it. Null or
+    /// "" is the system default; a name not found plays on the default. UTF-8,
+    /// NUL-terminated, and not kept after the call.
+    pub audio_device: *const c_char,
 }
 
 #[repr(C)]
@@ -492,7 +499,8 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
 ///
 /// # Safety
 /// `options` must be null or point to an aligned `KiteConnectOptions` valid for reads.
-/// Its fields may hold any bit pattern: every one is a plain number, checked here.
+/// Its number fields may hold any bit pattern: they are checked here. `audio_device`
+/// must be null or point to a NUL-terminated string valid for reads.
 unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOptions> {
     // SAFETY: null, or valid for reads, as the caller promises.
     let Some(options) = (unsafe { options.as_ref() }) else {
@@ -505,6 +513,15 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
         q if q == KiteQuality::Low as u32 => Quality::Low,
         _ => return None,
     };
+    let audio_device = if options.audio_device.is_null() {
+        String::new()
+    } else {
+        // SAFETY: non-null, and the caller promises a NUL-terminated string.
+        unsafe { CStr::from_ptr(options.audio_device) }
+            .to_str()
+            .ok()?
+            .to_owned()
+    };
     (options.audio_only <= 1
         && options.volume.is_finite()
         && options.clip_seconds <= MAX_CLIP_SECONDS)
@@ -513,12 +530,13 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
             audio_only: options.audio_only == 1,
             volume: options.volume,
             clip_seconds: options.clip_seconds,
+            audio_device,
         })
 }
 
 /// Start streaming from the console with this `server_id` (from the `Consoles` event).
 /// `options` may be null for the defaults: `KITE_QUALITY_AUTO`, video on, volume 1.0,
-/// 30 s clips.
+/// 30 s clips, the system's default audio output.
 /// Emits `Connecting`, `Connected`, `FirstFrame`, `Stats`, `Reconnecting`,
 /// `Disconnected`, or `Error`. A stream already running on this engine is closed
 /// first, without a `Disconnected` event of its own, and so is a connect still in
@@ -527,7 +545,8 @@ unsafe fn stream_options(options: *const KiteConnectOptions) -> Option<StreamOpt
 ///
 /// # Safety
 /// `server_id` must be null or point to a NUL-terminated string. `options` must be
-/// null or point to a `KiteConnectOptions`. Neither is kept after the call.
+/// null or point to a `KiteConnectOptions` whose `audio_device` is null or points to a
+/// NUL-terminated string. None of them is kept after the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kite_connect(
     handle: KiteHandle,
@@ -703,6 +722,72 @@ pub extern "C" fn kite_set_volume(handle: KiteHandle, volume: f32) -> KiteStatus
         return KiteStatus::Ok;
     }
     let _ = engine;
+    KiteStatus::NotConnected
+}
+
+/// List the audio output devices: emits `AudioOutputs`. Returns
+/// `KITE_STATUS_UNSUPPORTED` in a build without a media stack.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_list_audio_outputs(handle: KiteHandle) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    #[cfg(feature = "native-webrtc")]
+    {
+        let emitter = Arc::clone(&engine.emitter);
+        // Asking the OS for its devices can take a while: not on the caller's thread.
+        engine.tasks.spawn_blocking(move || {
+            let names = kite_core::rtc::media::audio_sink::output_devices();
+            match serde_json::to_string(&names) {
+                Ok(json) => emitter.text(KiteEventKind::AudioOutputs, &json),
+                Err(e) => emitter.text(KiteEventKind::Error, &e.to_string()),
+            }
+        });
+        KiteStatus::Ok
+    }
+    #[cfg(not(feature = "native-webrtc"))]
+    {
+        let _ = engine;
+        KiteStatus::Unsupported
+    }
+}
+
+/// Play the running stream's sound on the output device `name`, as `AudioOutputs`
+/// lists it. Null or "" is the system default; a name not found plays on the default.
+/// It is kept across reconnects. Returns `KITE_STATUS_NOT_CONNECTED` when no stream is
+/// running yet: set the starting device in `KiteConnectOptions`.
+///
+/// # Safety
+/// `name` must be null or point to a NUL-terminated string. It is not kept after the
+/// call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kite_set_audio_device(
+    handle: KiteHandle,
+    name: *const c_char,
+) -> KiteStatus {
+    let engine = match engine(handle) {
+        Ok(e) => e,
+        Err(status) => return status,
+    };
+    let name = if name.is_null() {
+        ""
+    } else {
+        // SAFETY: non-null, and the caller promises a NUL-terminated string.
+        let Ok(name) = unsafe { CStr::from_ptr(name) }.to_str() else {
+            return KiteStatus::InvalidArgument;
+        };
+        name
+    };
+    #[cfg(feature = "native-webrtc")]
+    if engine
+        .sessions
+        .with_stream(|s| s.handle.set_audio_device(name))
+        .is_some()
+    {
+        return KiteStatus::Ok;
+    }
+    let _ = (engine, name);
     KiteStatus::NotConnected
 }
 
@@ -1042,6 +1127,7 @@ mod tests {
             audio_only,
             volume,
             clip_seconds,
+            audio_device: std::ptr::null(),
         };
         // SAFETY: points to a live struct.
         unsafe { stream_options(&options) }
@@ -1059,6 +1145,7 @@ mod tests {
                 audio_only: true,
                 volume: 0.5,
                 clip_seconds: 30,
+                audio_device: String::new(),
             })
         );
         assert_eq!(clip_options(0, 0, 1.0, 0).map(|o| o.clip_seconds), Some(0));
@@ -1089,6 +1176,7 @@ mod tests {
             audio_only: 0,
             volume: 1.0,
             clip_seconds: 30,
+            audio_device: std::ptr::null(),
         };
         // SAFETY: both pointers are valid for the call.
         let status = unsafe { kite_connect(h, c"id".as_ptr(), &bad) };
@@ -1178,6 +1266,69 @@ mod tests {
         unsafe {
             assert_eq!(kite_save_clip(h, dir.as_ptr()), KiteStatus::InvalidHandle);
         }
+    }
+
+    fn device_options(audio_device: *const c_char) -> Option<StreamOptions> {
+        let options = KiteConnectOptions {
+            quality: 0,
+            audio_only: 0,
+            volume: 1.0,
+            clip_seconds: 30,
+            audio_device,
+        };
+        // SAFETY: points to a live struct; `audio_device` is null or NUL-terminated.
+        unsafe { stream_options(&options) }
+    }
+
+    #[test]
+    fn connect_options_carry_the_audio_device() {
+        let device = |o: Option<StreamOptions>| o.map(|o| o.audio_device);
+        assert_eq!(
+            device(device_options(std::ptr::null())),
+            Some(String::new())
+        );
+        assert_eq!(
+            device(device_options(c"Speakers".as_ptr())),
+            Some("Speakers".to_string())
+        );
+        assert_eq!(device(device_options(c"\xff".as_ptr())), None);
+    }
+
+    #[test]
+    fn set_audio_device_needs_a_running_stream_and_utf8() {
+        let h = kite_new(None, std::ptr::null_mut());
+        // SAFETY: every pointer is null or a NUL-terminated literal.
+        unsafe {
+            assert_eq!(
+                kite_set_audio_device(h, c"Speakers".as_ptr()),
+                KiteStatus::NotConnected
+            );
+            assert_eq!(
+                kite_set_audio_device(h, std::ptr::null()),
+                KiteStatus::NotConnected
+            );
+            assert_eq!(
+                kite_set_audio_device(h, c"\xff".as_ptr()),
+                KiteStatus::InvalidArgument
+            );
+        }
+        assert_eq!(kite_free(h), KiteStatus::Ok);
+        // SAFETY: NUL-terminated literal.
+        let status = unsafe { kite_set_audio_device(h, c"Speakers".as_ptr()) };
+        assert_eq!(status, KiteStatus::InvalidHandle);
+    }
+
+    #[test]
+    fn list_audio_outputs_needs_a_live_handle() {
+        let h = kite_new(None, std::ptr::null_mut());
+        let expected = if cfg!(feature = "native-webrtc") {
+            KiteStatus::Ok
+        } else {
+            KiteStatus::Unsupported
+        };
+        assert_eq!(kite_list_audio_outputs(h), expected);
+        assert_eq!(kite_free(h), KiteStatus::Ok);
+        assert_eq!(kite_list_audio_outputs(h), KiteStatus::InvalidHandle);
     }
 
     #[test]

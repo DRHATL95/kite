@@ -45,6 +45,11 @@ impl AudioRing {
             .store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
 
+    /// The output gain set last (1.0 until set).
+    pub fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
+    }
+
     pub fn push(&self, samples: &[i16]) {
         let mut buf = self.buf.lock().unwrap();
         buf.extend(samples.iter().copied());
@@ -55,7 +60,7 @@ impl AudioRing {
 
     /// Fill `out` from the ring (gain-scaled); any shortfall becomes silence (0).
     pub fn fill(&self, out: &mut [i16]) {
-        let gain = f32::from_bits(self.gain.load(Ordering::Relaxed));
+        let gain = self.gain();
         let mut buf = self.buf.lock().unwrap();
         if !self.primed.load(Ordering::Relaxed) {
             if buf.len() < self.prebuffer {
@@ -78,20 +83,58 @@ impl AudioRing {
     }
 }
 
+/// Which of `names` (the output devices, in cpal's order) to open for `requested`.
+/// `None` means the system default: asked for with an empty name, or the name is
+/// gone. Exact friendly-name match, as 1.x's `audio_out::Player::open`, so a
+/// device saved by 1.x picks the same device here.
+pub fn pick_device(names: &[String], requested: &str) -> Option<usize> {
+    if requested.is_empty() {
+        return None;
+    }
+    names.iter().position(|n| n == requested)
+}
+
 #[cfg(feature = "native-webrtc")]
 mod cpal_sink {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
-    use super::AudioRing;
+    use super::{AudioRing, pick_device};
     use crate::rtc::media::AudioPcm;
     use crate::rtc::{Result, RtcError};
 
-    /// Plays 48 kHz stereo PCM through the default output device. Holds the cpal
-    /// stream alive; `submit` pushes decoded PCM into the shared ring.
+    /// Output devices with their friendly names (empty when cpal can't name one).
+    fn named_devices(host: &cpal::Host) -> Vec<(cpal::Device, String)> {
+        host.output_devices()
+            .map(|devs| {
+                devs.map(|d| {
+                    let name = d
+                        .description()
+                        .map(|desc| desc.name().to_owned())
+                        .unwrap_or_default();
+                    (d, name)
+                })
+                .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Names of the output devices, for a picker. Empty if they can't be listed.
+    pub fn output_devices() -> Vec<String> {
+        named_devices(&cpal::default_host())
+            .into_iter()
+            .map(|(_, name)| name)
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
+    /// Plays 48 kHz stereo PCM through one output device. Holds the cpal stream
+    /// alive; `submit` pushes decoded PCM into the shared ring.
     pub struct AudioSink {
         ring: Arc<AudioRing>,
+        failed: Arc<AtomicBool>,
         _stream: cpal::Stream,
     }
 
@@ -99,10 +142,18 @@ mod cpal_sink {
         /// ~200 ms of 48 kHz stereo buffered (favor low latency).
         const RING_CAP: usize = 48_000 * 2 / 5;
 
-        pub fn new() -> Result<Self> {
+        /// Open the output device named `device`, or the system default when it
+        /// is empty or no longer present.
+        pub fn new(device: &str) -> Result<Self> {
             let host = cpal::default_host();
-            let device = host
-                .default_output_device()
+            let mut devices = named_devices(&host);
+            let names: Vec<String> = devices.iter().map(|(_, n)| n.clone()).collect();
+            let named = pick_device(&names, device).map(|i| devices.swap_remove(i).0);
+            if named.is_none() && !device.is_empty() {
+                tracing::warn!("audio device {device:?} not found, using default");
+            }
+            let device = named
+                .or_else(|| host.default_output_device())
                 .ok_or_else(|| RtcError::Decode("no audio output device".into()))?;
             // cpal 0.18 turned SampleRate from a newtype into a plain alias, so
             // the rate is written bare rather than wrapped.
@@ -112,13 +163,17 @@ mod cpal_sink {
                 buffer_size: cpal::BufferSize::Default,
             };
             let ring = Arc::new(AudioRing::new(Self::RING_CAP));
-            let cb_ring = ring.clone();
+            let failed = Arc::new(AtomicBool::new(false));
+            let (cb_ring, cb_failed) = (ring.clone(), failed.clone());
             let stream = device
                 // 0.18 takes the config by value; nothing reads it afterwards.
                 .build_output_stream(
                     config,
                     move |out: &mut [i16], _| cb_ring.fill(out),
-                    |e| tracing::warn!("cpal stream error: {e}"),
+                    move |e| {
+                        tracing::warn!("cpal stream error: {e}");
+                        cb_failed.store(true, Ordering::Relaxed);
+                    },
                     None,
                 )
                 .map_err(|e| RtcError::Decode(format!("build audio stream: {e}")))?;
@@ -127,6 +182,7 @@ mod cpal_sink {
                 .map_err(|e| RtcError::Decode(format!("play audio stream: {e}")))?;
             Ok(Self {
                 ring,
+                failed,
                 _stream: stream,
             })
         }
@@ -139,15 +195,39 @@ mod cpal_sink {
         pub fn set_volume(&self, gain: f32) {
             self.ring.set_gain(gain);
         }
+
+        /// The playback volume set last.
+        pub fn volume(&self) -> f32 {
+            self.ring.gain()
+        }
+
+        /// The stream reported an error (e.g. its device was unplugged); it will
+        /// play nothing more and should be replaced.
+        pub fn failed(&self) -> bool {
+            self.failed.load(Ordering::Relaxed)
+        }
     }
 }
 
 #[cfg(feature = "native-webrtc")]
-pub use cpal_sink::AudioSink;
+pub use cpal_sink::{AudioSink, output_devices};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pick_device_matches_by_exact_name_else_default() {
+        let names = ["Speakers".to_owned(), "Headphones".to_owned()];
+        assert_eq!(pick_device(&names, "Headphones"), Some(1));
+        assert_eq!(pick_device(&names, ""), None, "empty = system default");
+        assert_eq!(pick_device(&names, "Gone"), None, "missing = default");
+        assert_eq!(
+            pick_device(&names, "headphones"),
+            None,
+            "case-sensitive, as 1.x"
+        );
+    }
 
     #[test]
     fn ring_pushes_and_drains_in_order() {

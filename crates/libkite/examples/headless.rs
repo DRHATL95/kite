@@ -9,6 +9,9 @@
 //! `KITE_VIDEO_OFF_FOR` seconds later (default 5).
 //! `KITE_CLIP_AT=<seconds>` to save a clip then, into `KITE_CLIP_DIR` (default
 //! `kite-clips` in the temp folder), holding `KITE_CLIP_SECONDS` (default 30).
+//! `KITE_AUDIO_DEVICE=<name>` to play sound on that output device (the names are
+//! printed at startup as `AudioOutputs`), and `KITE_AUDIO_SWITCH_AT=<seconds>` to
+//! switch to `KITE_AUDIO_SWITCH_TO` (default: the system default) then.
 //!
 //! Talks to the real console, so it only runs with `XBOX_E2E=1`:
 //! `XBOX_E2E=1 cargo run -p libkite --features native-webrtc --example headless`
@@ -21,8 +24,8 @@ use std::time::{Duration, Instant};
 
 use libkite::{
     KiteConnectOptions, KiteEvent, KiteEventKind, KiteQuality, KiteStatus, kite_connect,
-    kite_disconnect, kite_free, kite_list_consoles, kite_new, kite_save_clip,
-    kite_set_video_enabled,
+    kite_disconnect, kite_free, kite_list_audio_outputs, kite_list_consoles, kite_new,
+    kite_save_clip, kite_set_audio_device, kite_set_video_enabled,
 };
 
 static FRAMES: AtomicU64 = AtomicU64::new(0);
@@ -111,6 +114,8 @@ fn main() {
 
     let engine = kite_new(Some(on_event), std::ptr::null_mut());
     assert_ne!(engine, 0, "kite_new failed");
+    // Printed as `AudioOutputs [...]` when it arrives.
+    assert_eq!(kite_list_audio_outputs(engine), KiteStatus::Ok);
 
     let server_id = std::env::var("XBOX_SERVER_ID").ok().or_else(|| {
         assert_eq!(kite_list_consoles(engine), KiteStatus::Ok);
@@ -131,6 +136,9 @@ fn main() {
     let mut ok = false;
     if let Some(server_id) = server_id {
         let server_id = CString::new(server_id).expect("server id has no NUL");
+        let audio_device = std::env::var("KITE_AUDIO_DEVICE")
+            .ok()
+            .map(|name| CString::new(name).expect("device name has no NUL"));
         // SAFETY: `server_id` is a valid NUL-terminated string for the call.
         let options = KiteConnectOptions {
             quality: match std::env::var("KITE_QUALITY").as_deref() {
@@ -145,6 +153,9 @@ fn main() {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(30),
+            audio_device: audio_device
+                .as_ref()
+                .map_or(std::ptr::null(), |name| name.as_ptr()),
         };
         println!("options: {options:?}");
         // SAFETY: both pointers are valid for the call.
@@ -167,11 +178,23 @@ fn main() {
                 .into_owned()
         });
         let clip_dir = CString::new(clip_dir).expect("clip folder has no NUL");
+        let audio_switch_at: Option<u64> = std::env::var("KITE_AUDIO_SWITCH_AT")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        let audio_switch_to =
+            CString::new(std::env::var("KITE_AUDIO_SWITCH_TO").unwrap_or_default())
+                .expect("device name has no NUL");
         for second in 0..seconds {
             if Some(second) == clip_at {
                 // SAFETY: `clip_dir` is a valid NUL-terminated string for the call.
                 println!("clip: {:?}", unsafe {
                     kite_save_clip(engine, clip_dir.as_ptr())
+                });
+            }
+            if Some(second) == audio_switch_at {
+                // SAFETY: `audio_switch_to` is a valid NUL-terminated string for the call.
+                println!("audio device: {:?}", unsafe {
+                    kite_set_audio_device(engine, audio_switch_to.as_ptr())
                 });
             }
             if Some(second) == video_off_at {
