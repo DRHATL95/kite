@@ -5,7 +5,7 @@ using Kite.Engine.Interop;
 
 namespace Kite.Engine;
 
-public sealed unsafe class KiteEngine : IDisposable
+public sealed unsafe class KiteEngine : IStreamEngine, IDisposable
 {
     private ulong _handle;
     private GCHandle _self;

@@ -5,6 +5,7 @@
     <Project Path="src/Kite.Engine/Kite.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Kite.App.Tests/Kite.App.Tests.csproj" />
     <Project Path="tests/Kite.Core.Tests/Kite.Core.Tests.csproj" />
     <Project Path="tests/Kite.Engine.Tests/Kite.Engine.Tests.csproj" />
   </Folder>
