@@ -17,16 +17,13 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("unhandled exception", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("unobserved task exception", e.Exception);
 
-        // Load() has no "imported" signal; infer it from the own file's absence beforehand.
-        var hadOwn = File.Exists(AppPaths.SettingsFile);
-        Settings = new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Load();
-        if (!hadOwn && File.Exists(AppPaths.SettingsFile) && File.Exists(AppPaths.LegacyFile))
-            Log.Info("imported 1.x settings");
+        SettingsSource source;
+        (Settings, source) = new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Load();
 
         try { KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose); }
         catch (Exception e) { Log.Error("engine logging unavailable", e); }
 
-        Log.Info("startup");
+        Log.Info($"startup, settings: {source}");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

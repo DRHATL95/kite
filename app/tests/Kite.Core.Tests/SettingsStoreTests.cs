@@ -21,7 +21,7 @@ public sealed class SettingsStoreTests : IDisposable
     public void Load_imports_when_no_own_file()
     {
         WriteLegacy("""{"kite-theme":"carbon","kite-volume":"0.5"}""");
-        var s = new SettingsStore(Own, Legacy).Load();
+        var s = new SettingsStore(Own, Legacy).Load().Settings;
         Assert.Equal("carbon", s.Theme);
         Assert.Equal(0.5, s.Volume);
         Assert.True(File.Exists(Own));
@@ -33,12 +33,12 @@ public sealed class SettingsStoreTests : IDisposable
         WriteLegacy("""{"kite-theme":"carbon"}""");
         var store = new SettingsStore(Own, Legacy);
         store.Save(new KiteSettings { Theme = "ember" });
-        Assert.Equal("ember", store.Load().Theme);
+        Assert.Equal("ember", store.Load().Settings.Theme);
     }
 
     [Fact]
     public void Load_defaults_when_neither_exists() =>
-        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load().Settings);
 
     [Fact]
     public void Load_returns_defaults_for_corrupt_own_file_without_overwriting()
@@ -46,8 +46,35 @@ public sealed class SettingsStoreTests : IDisposable
         WriteLegacy("""{"kite-theme":"carbon"}""");
         Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
         File.WriteAllText(Own, "{not json");
-        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load().Settings);
         Assert.Equal("{not json", File.ReadAllText(Own));
+    }
+
+    [Fact]
+    public void Load_reports_source()
+    {
+        var store = new SettingsStore(Own, Legacy);
+        Assert.Equal(SettingsSource.Defaults, store.Load().Source);
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        Assert.Equal(SettingsSource.Imported, store.Load().Source);
+        Assert.Equal(SettingsSource.Own, store.Load().Source);
+    }
+
+    [Fact]
+    public void Corrupt_legacy_file_is_not_persisted_and_import_retries()
+    {
+        var store = new SettingsStore(Own, Legacy);
+        WriteLegacy("""{"kite-theme":"car""");
+        var (s, source) = store.Load();
+        Assert.Equal(new KiteSettings(), s);
+        Assert.Equal(SettingsSource.LegacyUnreadable, source);
+        Assert.False(File.Exists(Own));
+
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        var (s2, source2) = store.Load();
+        Assert.Equal("carbon", s2.Theme);
+        Assert.Equal(SettingsSource.Imported, source2);
+        Assert.True(File.Exists(Own));
     }
 
     [Fact]
@@ -58,7 +85,7 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(Own, new string('x', 5000));
         var s = new KiteSettings { Theme = "paper", Volume = 0.1, ControllerMappingJson = "{\"a\":1}" };
         store.Save(s);
-        Assert.Equal(s, store.Load());
+        Assert.Equal(s, store.Load().Settings);
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Own)!, "*.tmp"));
         Assert.DoesNotContain("xxxx", File.ReadAllText(Own));
     }
@@ -71,8 +98,8 @@ public sealed class SettingsStoreTests : IDisposable
         var bytes = File.ReadAllBytes(Legacy);
         var mtime = File.GetLastWriteTimeUtc(Legacy);
         var store = new SettingsStore(Own, Legacy);
-        store.Save(store.Load() with { Theme = "paper" });
-        store.Load();
+        store.Save(store.Load().Settings with { Theme = "paper" });
+        _ = store.Load();
         Assert.Equal(bytes, File.ReadAllBytes(Legacy));
         Assert.Equal(mtime, File.GetLastWriteTimeUtc(Legacy));
     }
@@ -83,7 +110,7 @@ public sealed class SettingsStoreTests : IDisposable
         WriteLegacy("""{"kite-theme":"carbon"}""");
         var blocker = Path.Combine(_dir, "blocker");
         File.WriteAllText(blocker, "x");
-        var s = new SettingsStore(Path.Combine(blocker, "settings.json"), Legacy).Load();
+        var s = new SettingsStore(Path.Combine(blocker, "settings.json"), Legacy).Load().Settings;
         Assert.Equal("carbon", s.Theme);
     }
 
@@ -93,7 +120,7 @@ public sealed class SettingsStoreTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
         File.WriteAllText(Own, "{}");
         using var held = new FileStream(Own, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load().Settings);
     }
 
     [Fact]
@@ -101,7 +128,7 @@ public sealed class SettingsStoreTests : IDisposable
     {
         WriteLegacy("""{"kite-theme":"carbon"}""");
         using var held = new FileStream(Legacy, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load().Settings);
         Assert.False(File.Exists(Own));
     }
 }

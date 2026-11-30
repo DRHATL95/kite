@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 
@@ -11,18 +12,20 @@ public static class LegacyImport
     static readonly string[] ClipQualities = ["low", "med", "high"];
     static readonly int[] ClipLengths = [15, 30, 60];
 
-    public static KiteSettings FromTauriStore(string json)
+    /// <summary>False when the text is not a JSON object (corrupt or half-written); bad values inside a valid object fall back per key.</summary>
+    public static bool TryFromTauriStore(string json, [NotNullWhen(true)] out KiteSettings? settings)
     {
+        settings = null;
         var map = new Dictionary<string, string>();
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                foreach (var p in doc.RootElement.EnumerateObject())
-                    if (p.Value.ValueKind == JsonValueKind.String)
-                        map[p.Name] = p.Value.GetString()!;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            foreach (var p in doc.RootElement.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.String)
+                    map[p.Name] = p.Value.GetString()!;
         }
-        catch (JsonException) { return new KiteSettings(); }
+        catch (JsonException) { return false; }
 
         string? Get(string k) => map.GetValueOrDefault(k);
         var d = new KiteSettings();
@@ -60,7 +63,7 @@ public static class LegacyImport
             catch (JsonException) { }
         }
 
-        return new KiteSettings
+        settings = new KiteSettings
         {
             UpdateChannel = channel,
             Theme = Get("kite-theme") is { } t && Themes.Contains(t) ? t : d.Theme,
@@ -76,5 +79,6 @@ public static class LegacyImport
             AudioDevice = Get("kite-audio-output-label") ?? d.AudioDevice,
             ControllerMappingJson = Get("kite:controller-mapping"),
         };
+        return true;
     }
 }
