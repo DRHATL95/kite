@@ -13,6 +13,8 @@ public partial class MainWindow : Window
 {
     private WindowState _beforeFullscreen = WindowState.Normal;
     private MainViewModel? _vm;
+    // KeyEventArgs has no repeat flag in 12.2.0: a held app key would re-fire, so track which are down.
+    private readonly HashSet<PhysicalKey> _appKeysDown = [];
 
     public bool QuitRequested { get; set; }
 
@@ -22,7 +24,11 @@ public partial class MainWindow : Window
         // Tunnel, so a key the console takes never also clicks a focused button or moves a slider.
         AddHandler(KeyDownEvent, (_, e) => OnKey(e, true), RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => OnKey(e, false), RoutingStrategies.Tunnel);
-        Deactivated += (_, _) => StreamShown()?.ReleaseKeys();
+        Deactivated += (_, _) =>
+        {
+            _appKeysDown.Clear();
+            StreamShown()?.ReleaseKeys();
+        };
     }
 
     /// <summary>Fullscreen, or back to the state it was entered from.</summary>
@@ -73,11 +79,13 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (!down) _appKeysDown.Remove(e.PhysicalKey);
             if (StreamShown() is not { } stream) return;
             var key = e.PhysicalKey.ToString();
             if (KeyMap.IsAppKey(key)) // never forwarded
             {
                 if (!down) return;
+                if (!_appKeysDown.Add(e.PhysicalKey)) return; // auto-repeat
                 if (key == "Escape")
                 {
                     if (stream.IsImmersive) stream.IsImmersive = false;
