@@ -76,4 +76,28 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(bytes, File.ReadAllBytes(Legacy));
         Assert.Equal(mtime, File.GetLastWriteTimeUtc(Legacy));
     }
+
+    [Fact]
+    public void Load_returns_imported_values_when_own_file_cannot_be_written()
+    {
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        var blocker = Path.Combine(_dir, "blocker");
+        File.WriteAllText(blocker, "x");
+        var s = new SettingsStore(Path.Combine(blocker, "settings.json"), Legacy).Load();
+        Assert.Equal("carbon", s.Theme);
+    }
+
+    [Fact]
+    public void Load_defaults_when_own_file_is_unreadable()
+    {
+        Directory.CreateDirectory(Own); // a directory where the file should be
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+    }
+
+    [Fact]
+    public void Load_defaults_when_legacy_path_is_a_directory()
+    {
+        Directory.CreateDirectory(Legacy);
+        Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+    }
 }

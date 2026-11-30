@@ -17,12 +17,19 @@ public sealed class SettingsStore(string ownFile, string legacyFile)
                 return JsonSerializer.Deserialize(File.ReadAllText(ownFile), SettingsJsonContext.Default.KiteSettings)
                     ?? new KiteSettings();
             }
-            catch (JsonException) { return new KiteSettings(); }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return new KiteSettings();
+            }
         }
 
         if (!File.Exists(legacyFile)) return new KiteSettings();
-        var imported = LegacyImport.FromTauriStore(File.ReadAllText(legacyFile));
-        Save(imported);
+        KiteSettings imported;
+        try { imported = LegacyImport.FromTauriStore(File.ReadAllText(legacyFile)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new KiteSettings(); }
+        // A failed write only means the import is retried next launch.
+        try { Save(imported); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return imported;
     }
 
