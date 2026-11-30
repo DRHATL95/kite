@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kite.App/Kite.App.csproj" />
+    <Project Path="src/Kite.Core/Kite.Core.csproj" />
+    <Project Path="src/Kite.Engine/Kite.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kite.Core.Tests/Kite.Core.Tests.csproj" />
+    <Project Path="tests/Kite.Engine.Tests/Kite.Engine.Tests.csproj" />
+  </Folder>
+</Solution>

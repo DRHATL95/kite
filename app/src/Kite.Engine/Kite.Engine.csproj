@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <KiteRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\..'))</KiteRepoRoot>
+    <KiteArtifacts>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\artifacts'))</KiteArtifacts>
+  </PropertyGroup>
+
+  <!-- Build the Rust cdylib and stage libkite.dll (+ FFmpeg DLLs on Windows) into app/artifacts/. -->
+  <Target Name="BuildNativeKite" BeforeTargets="Build" Condition="'$(SkipBuildNativeKite)' != 'true'">
+    <Error Condition="'$(OS)' == 'Windows_NT' and '$(FFMPEG_DIR)' == ''"
+           Text="FFMPEG_DIR is not set. Point it at the FFmpeg MSVC dev tree (e.g. C:\Dev\Tools\kite-ffmpeg-7.1.5-msvc), or pass -p:SkipBuildNativeKite=true." />
+    <Error Condition="'$(OS)' == 'Windows_NT' and '$(LIBCLANG_PATH)' == ''"
+           Text="LIBCLANG_PATH is not set. Point it at the LLVM bin dir (e.g. C:\Dev\Tools\llvm-23.1.6\LLVM\bin), or pass -p:SkipBuildNativeKite=true." />
+    <Exec Command="cargo build -p libkite --release --features native-webrtc" WorkingDirectory="$(KiteRepoRoot)" />
+    <MakeDir Directories="$(KiteArtifacts)" />
+    <ItemGroup>
+      <_KiteNative Include="$(KiteRepoRoot)target\release\libkite.dll;$(KiteRepoRoot)target\release\libkite.so;$(KiteRepoRoot)target\release\libkite.dylib" />
+      <_KiteNative Include="$(FFMPEG_DIR)\bin\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_KiteNative)" DestinationFolder="$(KiteArtifacts)" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
+  </Target>
+
+  <Import Project="$(MSBuildThisFileDirectory)..\..\NativeKite.targets" />
+
+</Project>
