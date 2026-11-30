@@ -35,6 +35,22 @@ public class KiteEngineTests
     }
 
     [Fact]
+    public async Task CheckSignIn_reports_a_result_and_ListConsoles_returns()
+    {
+        // Keychain availability is environment: SignedIn, SignedOut or Error are all valid answers.
+        // SignOut is deliberately not called here: it would clear the developer's real saved sign-in.
+        using var engine = new KiteEngine();
+        var got = new TaskCompletionSource<KiteEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Event += e =>
+        {
+            if (e.Kind is KiteEventKind.SignedIn or KiteEventKind.SignedOut or KiteEventKind.Error) got.TrySetResult(e);
+        };
+        engine.CheckSignIn();
+        await got.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        engine.ListConsoles();
+    }
+
+    [Fact]
     public async Task Callback_exception_is_caught_and_logged()
     {
         using var engine = new KiteEngine();

@@ -38,4 +38,16 @@ internal static unsafe partial class Native
 
     [LibraryImport(Lib)]
     internal static partial KiteStatus kite_list_audio_outputs(ulong handle);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_check_sign_in(ulong handle);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_sign_in(ulong handle);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_sign_out(ulong handle);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_list_consoles(ulong handle);
 }

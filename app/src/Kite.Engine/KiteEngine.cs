@@ -44,6 +44,18 @@ public sealed unsafe class KiteEngine : IDisposable
         Check(Native.kite_list_audio_outputs(_handle));
     }
 
+    /// <summary>Emits SignedIn or SignedOut.</summary>
+    public void CheckSignIn() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_check_sign_in(_handle)); }
+
+    /// <summary>Starts a browser sign-in: emits SignInUrl, then SignedIn or Error.</summary>
+    public void SignIn() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_sign_in(_handle)); }
+
+    /// <summary>Forgets the saved sign-in (shared with 1.x): emits SignedOut or Error.</summary>
+    public void SignOut() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_sign_out(_handle)); }
+
+    /// <summary>Emits Consoles or Error.</summary>
+    public void ListConsoles() { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_list_consoles(_handle)); }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
