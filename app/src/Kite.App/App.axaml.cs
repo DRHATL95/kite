@@ -3,9 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
+using System.Diagnostics;
 using Kite.App.ViewModels;
+using Kite.App.Views;
 using Kite.Core;
 using Kite.Engine;
 
@@ -24,6 +27,7 @@ public partial class App : Application
             KiteEngine? engine = null;
             try { engine = new KiteEngine { Log = msg => Program.Log.Error(msg) }; }
             catch (Exception e) { Program.Log.Error("engine unavailable", e); }
+            VideoControl.Engine = engine;
             var vm = new MainViewModel(engine);
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
@@ -31,6 +35,8 @@ public partial class App : Application
             vm.CopyText = text => window.Clipboard is { } clipboard
                 ? clipboard.SetTextAsync(text)
                 : Task.FromException(new InvalidOperationException("no clipboard available"));
+            vm.ToggleFullscreen = window.ToggleFullscreen;
+            vm.RevealFile = path => _ = RevealAsync(window, path);
             desktop.Exit += (_, _) => vm.Dispose();
 
             void Show()
@@ -62,5 +68,19 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow.DataContext: MainViewModel started })
             started.Start();
+    }
+
+    /// <summary>Windows: Explorer with the clip selected. Elsewhere the Launcher can only open its folder.</summary>
+    private static async Task RevealAsync(TopLevel top, string path)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+            else if (Path.GetDirectoryName(path) is { } dir) await top.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(dir));
+        }
+        catch (Exception e)
+        {
+            Program.Log.Error("revealing the clip failed", e);
+        }
     }
 }

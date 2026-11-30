@@ -9,7 +9,7 @@ namespace Kite.App;
 internal static class Program
 {
     public static FileLog Log { get; } = new(AppPaths.LogDir);
-    public static KiteSettings Settings { get; private set; } = new();
+    public static KiteSettings Settings { get; set; } = new();
 
     [STAThread]
     public static void Main(string[] args)

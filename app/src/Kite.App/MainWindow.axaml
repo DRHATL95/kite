@@ -11,5 +11,8 @@
     <views:WaitingView IsVisible="{Binding IsWaiting}" />
     <views:SignInFailedView IsVisible="{Binding IsFailed}" />
     <views:ConsoleListView IsVisible="{Binding IsConsoles}" />
+    <Panel IsVisible="{Binding IsStream}">
+      <views:StreamView DataContext="{Binding Stream}" />
+    </Panel>
   </Panel>
 </Window>

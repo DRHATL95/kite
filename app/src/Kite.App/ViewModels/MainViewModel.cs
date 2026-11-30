@@ -2,6 +2,8 @@ using System.Windows.Input;
 using Avalonia.Threading;
 using Kite.App.Mvvm;
 using Kite.Core;
+using Kite.Core.Consoles;
+using Kite.Core.Settings;
 using Kite.Core.SignIn;
 using Kite.Engine;
 
@@ -12,7 +14,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 {
     private readonly KiteEngine? _engine;
     private readonly SignInFlow _flow = new();
-    private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _signOut, _openPage, _copy;
+    private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _signOut, _openPage, _copy, _dismissBanner;
     private string _copyLabel = "Copy link";
     private int _copyGen;
 
@@ -21,6 +23,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Set by the window: puts text on the clipboard.</summary>
     public Func<string, Task>? CopyText { get; set; }
+
+    /// <summary>Set by the window: toggles fullscreen.</summary>
+    public Action? ToggleFullscreen { get; set; }
+
+    /// <summary>Set by the app: shows a saved clip in the file manager.</summary>
+    public Action<string>? RevealFile { get; set; }
+
+    /// <summary>The current stream; null off the stream screen.</summary>
+    public StreamViewModel? Stream { get; private set; }
 
     /// <param name="engine">Null when libkite failed to load; every engine command then reports that.</param>
     public MainViewModel(KiteEngine? engine)
@@ -33,6 +44,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _signOut = new(() => Run(_flow.SignOutClicked()));
         _openPage = new(() => _ = OpenAsync(), () => _flow.SignInUrl is not null);
         _copy = new(() => _ = CopyAsync(), () => _flow.SignInUrl is not null);
+        _dismissBanner = new(() =>
+        {
+            _flow.DismissBanner();
+            Refresh();
+        });
         if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
     }
 
@@ -42,6 +58,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsWaiting => Screen == Screen.Waiting;
     public bool IsFailed => Screen == Screen.SignInFailed;
     public bool IsConsoles => Screen == Screen.Consoles;
+    public bool IsStream => Screen == Screen.Stream;
+    public string? Banner => _flow.Banner;
+    public bool HasBanner => _flow.Banner is not null;
     public bool CanSignIn => Screen == Screen.Login;
     public string? SignInUrl => _flow.SignInUrl;
     public string? Error => _flow.Error;
@@ -63,6 +82,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand SignOutCommand => _signOut;
     public ICommand OpenPageCommand => _openPage;
     public ICommand CopyCommand => _copy;
+    public ICommand DismissBannerCommand => _dismissBanner;
 
     public void Start() => Run(_flow.Start());
 
@@ -70,6 +90,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            if (cmd == EngineCommand.Connect)
+            {
+                StartStream(); // reports its own failures to the stream screen
+                Refresh();
+                return;
+            }
             if (_engine is null)
             {
                 if (cmd != EngineCommand.None) _flow.OnError("Kite couldn't start its engine. Reinstall Kite, or check the log.");
@@ -96,6 +122,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            if (Stream is { } stream && e.Kind is KiteEventKind.Connecting or KiteEventKind.Connected or KiteEventKind.FirstFrame
+                    or KiteEventKind.Reconnecting or KiteEventKind.Stats or KiteEventKind.Disconnected or KiteEventKind.ClipSaved or KiteEventKind.Error)
+            {
+                if (e.Kind == KiteEventKind.Error) Program.Log.Error($"engine error: {e.Text}");
+                stream.OnEvent(e);
+                return;
+            }
             var cmd = EngineCommand.None;
             switch (e.Kind)
             {
@@ -154,7 +187,53 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void Play(string serverId) => Program.Log.Info($"play requested {serverId}");
+    private void Play(XboxConsole console) => Run(_flow.PlayClicked(console));
+
+    private void StartStream()
+    {
+        if (_flow.StreamTarget is not { } target) return;
+        Program.Log.Info($"stream start {target.ServerId}");
+        StreamViewModel? stream = null;
+        stream = new StreamViewModel(_engine, target, Program.Settings, SaveVolume)
+        {
+            Finished = (message, failed) => OnStreamFinished(stream!, message, failed),
+            ToggleFullscreen = () => ToggleFullscreen?.Invoke(),
+            Reveal = path => RevealFile?.Invoke(path),
+        };
+        Stream = stream;
+        stream.Start();
+    }
+
+    /// <summary>Failed keeps the stream screen (its "Failed" label) for 3 s first, as 1.x does.</summary>
+    private void OnStreamFinished(StreamViewModel stream, string? message, bool failed)
+    {
+        Program.Log.Info($"stream {(failed ? "failed" : "ended")}: {message}");
+        if (!failed)
+        {
+            LeaveStream(stream, message);
+            return;
+        }
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            LeaveStream(stream, message);
+        };
+        timer.Start();
+    }
+
+    private void LeaveStream(StreamViewModel stream, string? message)
+    {
+        if (Stream != stream) return;
+        Stream = null;
+        Run(_flow.StreamEnded(message));
+    }
+
+    private static void SaveVolume(double volume)
+    {
+        Program.Settings = Program.Settings with { Volume = volume };
+        new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Save(Program.Settings);
+    }
 
     private void Refresh()
     {
@@ -169,5 +248,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _copy.RaiseCanExecuteChanged();
     }
 
-    public void Dispose() => _engine?.Dispose();
+    public void Dispose()
+    {
+        Stream?.SaveVolume();
+        _engine?.Dispose();
+    }
 }

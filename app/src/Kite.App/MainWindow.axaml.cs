@@ -1,13 +1,55 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Kite.App.ViewModels;
 using Kite.Core;
+using Kite.Core.Stream;
 
 namespace Kite.App;
 
 public partial class MainWindow : Window
 {
+    private WindowState _beforeFullscreen = WindowState.Normal;
+    private MainViewModel? _vm;
+
     public bool QuitRequested { get; set; }
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        // Tunnel, so a key the console takes never also clicks a focused button or moves a slider.
+        AddHandler(KeyDownEvent, (_, e) => OnKey(e, true), RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => OnKey(e, false), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => StreamShown()?.ReleaseKeys();
+    }
+
+    /// <summary>Fullscreen, or back to the state it was entered from.</summary>
+    public void ToggleFullscreen()
+    {
+        if (WindowState == WindowState.FullScreen) WindowState = _beforeFullscreen;
+        else
+        {
+            _beforeFullscreen = WindowState;
+            WindowState = WindowState.FullScreen;
+        }
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_vm is not null) _vm.PropertyChanged -= OnVmChanged;
+        _vm = DataContext as MainViewModel;
+        if (_vm is not null) _vm.PropertyChanged += OnVmChanged;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && _vm?.Stream is { } stream)
+            stream.IsFullscreen = WindowState == WindowState.FullScreen;
+    }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
@@ -17,5 +59,38 @@ public partial class MainWindow : Window
             Hide();
         }
         base.OnClosing(e);
+    }
+
+    // The stream screen closed: never leave the window fullscreen behind it.
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_vm is { IsStream: false } && WindowState == WindowState.FullScreen) WindowState = _beforeFullscreen;
+    }
+
+    private StreamViewModel? StreamShown() => _vm is { IsStream: true, Stream: { } stream } ? stream : null;
+
+    private void OnKey(KeyEventArgs e, bool down)
+    {
+        try
+        {
+            if (StreamShown() is not { } stream) return;
+            var key = e.PhysicalKey.ToString();
+            if (KeyMap.IsAppKey(key)) // never forwarded
+            {
+                if (!down) return;
+                if (key == "Escape")
+                {
+                    if (stream.IsImmersive) stream.IsImmersive = false;
+                    else if (WindowState == WindowState.FullScreen) ToggleFullscreen();
+                }
+                else stream.ToggleHud();
+                return;
+            }
+            if (stream.Key(key, down)) e.Handled = true;
+        }
+        catch (Exception ex)
+        {
+            Program.Log.Error("key handling failed", ex);
+        }
     }
 }
