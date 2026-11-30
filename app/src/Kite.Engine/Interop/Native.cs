@@ -2,8 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Kite.Engine.Interop;
 
-// Leading fields of KiteEvent in kite.h. libkite owns the struct and we only read it, so the
-// trailing stats fields (loss_pct .. height) can be left out until a screen needs them.
+// Mirrors struct KiteEvent in kite.h field for field (layout checked by a test).
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeEvent
 {
@@ -15,6 +14,24 @@ internal struct NativeEvent
     public uint FreezeCount;
     public ulong FramesDecoded;
     public KiteEndReason EndReason;
+    public float LossPct;
+    public float JitterMs;
+    public uint RttMs;
+    public ulong Nacks;
+    public ulong Plis;
+    public uint Width;
+    public uint Height;
+}
+
+// struct KiteConnectOptions in kite.h.
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct NativeConnectOptions
+{
+    public uint Quality;
+    public byte AudioOnly;
+    public float Volume;
+    public uint ClipSeconds;
+    public byte* AudioDevice;
 }
 
 internal static unsafe partial class Native
@@ -50,4 +67,37 @@ internal static unsafe partial class Native
 
     [LibraryImport(Lib)]
     internal static partial KiteStatus kite_list_consoles(ulong handle);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial KiteStatus kite_connect(ulong handle, string? serverId, NativeConnectOptions* options);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_disconnect(ulong handle);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial KiteStatus kite_save_clip(ulong handle, string? dir);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_set_volume(ulong handle, float volume);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_set_video_enabled(ulong handle, [MarshalAs(UnmanagedType.U1)] bool enabled);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_gl_init(ulong handle, delegate* unmanaged[Cdecl]<byte*, nint> loader);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_gl_render(ulong handle, uint fbo, int width, int height);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_gl_deinit();
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial KiteStatus kite_set_controller_mapping(ulong handle, string? json);
+
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial KiteStatus kite_key(ulong handle, string? code, [MarshalAs(UnmanagedType.U1)] bool down);
+
+    [LibraryImport(Lib)]
+    internal static partial KiteStatus kite_release_keys(ulong handle);
 }
