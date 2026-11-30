@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Kite.Core;
 
 namespace Kite.App;
 
@@ -29,7 +30,7 @@ public partial class App : Application
                 window.Activate();
             }
 
-            var show = new NativeMenuItem("Show Kite");
+            var show = new NativeMenuItem($"Show {AppPaths.DisplayName}");
             show.Click += (_, _) => Show();
             var quit = new NativeMenuItem("Quit");
             quit.Click += (_, _) =>
@@ -40,7 +41,7 @@ public partial class App : Application
             _tray = new TrayIcon
             {
                 Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://Kite.App/Assets/kite.ico"))),
-                ToolTipText = "Kite",
+                ToolTipText = AppPaths.DisplayName,
                 Menu = new NativeMenu { show, quit },
             };
             _tray.Clicked += (_, _) => Show();
