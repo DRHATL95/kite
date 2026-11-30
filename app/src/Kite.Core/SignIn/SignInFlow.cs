@@ -1,0 +1,146 @@
+using Kite.Core.Consoles;
+
+namespace Kite.Core.SignIn;
+
+public enum Screen { Checking, Login, Waiting, SignInFailed, Consoles }
+
+public enum EngineCommand { None, CheckSignIn, SignIn, SignOut, ListConsoles }
+
+/// <summary>
+/// Screen routing for sign-in and the console list. Pure state: no UI, async or events.
+/// Callers send the returned <see cref="EngineCommand"/> to the engine.
+/// Rule: every method is safe in every state; a call or event that does not fit the current
+/// state is ignored and returns <see cref="EngineCommand.None"/>.
+/// </summary>
+public sealed class SignInFlow
+{
+    private enum Pending { None, SignIn, Consoles, SignOut }
+
+    private Pending _pending;
+    private bool _started;
+
+    public Screen Screen { get; private set; } = Screen.Checking;
+    public string? SignInUrl { get; private set; }
+    public string? Error { get; private set; }
+    public bool IsBusy => _pending != Pending.None;
+    public IReadOnlyList<XboxConsole> Consoles { get; private set; } = [];
+    public bool ConsolesLoaded { get; private set; }
+
+    public EngineCommand Start()
+    {
+        if (_started) return EngineCommand.None;
+        _started = true;
+        Screen = Screen.Checking;
+        return EngineCommand.CheckSignIn;
+    }
+
+    public EngineCommand SignInClicked()
+    {
+        if (Screen != Screen.Login || IsBusy) return EngineCommand.None;
+        Error = null;
+        _pending = Pending.SignIn;
+        return EngineCommand.SignIn;
+    }
+
+    /// <summary>Keeps the failed screen (and its error) until the new URL arrives, as 1.x does.</summary>
+    public EngineCommand TryAgainClicked()
+    {
+        if (Screen != Screen.SignInFailed || IsBusy) return EngineCommand.None;
+        _pending = Pending.SignIn;
+        return EngineCommand.SignIn;
+    }
+
+    /// <summary>Abandons any sign-in still pending, so its late events are ignored.</summary>
+    public EngineCommand BackToStartClicked()
+    {
+        if (Screen != Screen.SignInFailed) return EngineCommand.None;
+        _pending = Pending.None;
+        Screen = Screen.Login;
+        SignInUrl = null;
+        Error = null;
+        return EngineCommand.None;
+    }
+
+    public EngineCommand RefreshClicked()
+    {
+        if (Screen != Screen.Consoles || IsBusy) return EngineCommand.None;
+        Error = null;
+        _pending = Pending.Consoles;
+        return EngineCommand.ListConsoles;
+    }
+
+    /// <summary>Allowed while a console list is loading; that list's late result is then ignored.</summary>
+    public EngineCommand SignOutClicked()
+    {
+        if (Screen != Screen.Consoles || _pending is Pending.SignOut or Pending.SignIn) return EngineCommand.None;
+        Error = null;
+        _pending = Pending.SignOut;
+        return EngineCommand.SignOut;
+    }
+
+    public EngineCommand OnSignInUrl(string url)
+    {
+        if (_pending != Pending.SignIn) return EngineCommand.None;
+        Screen = Screen.Waiting;
+        SignInUrl = url;
+        Error = null;
+        return EngineCommand.None;
+    }
+
+    public EngineCommand OnSignedIn()
+    {
+        if (Screen != Screen.Checking && _pending != Pending.SignIn) return EngineCommand.None;
+        Screen = Screen.Consoles;
+        SignInUrl = null;
+        Error = null;
+        _pending = Pending.Consoles;
+        return EngineCommand.ListConsoles;
+    }
+
+    public EngineCommand OnSignedOut()
+    {
+        if (Screen == Screen.Checking) Screen = Screen.Login;
+        else if (_pending == Pending.SignOut) ResetToLogin();
+        return EngineCommand.None;
+    }
+
+    public EngineCommand OnConsoles(string json)
+    {
+        if (Screen != Screen.Consoles || _pending != Pending.Consoles) return EngineCommand.None;
+        _pending = Pending.None;
+        if (ConsoleJson.TryParse(json, out var parsed))
+        {
+            Consoles = parsed;
+            ConsolesLoaded = true;
+        }
+        else
+        {
+            Error = "Couldn't read the console list.";
+        }
+        return EngineCommand.None;
+    }
+
+    /// <summary>The engine's Error event carries no origin, so route it by what is pending.</summary>
+    public EngineCommand OnError(string message)
+    {
+        var pending = _pending;
+        if (pending == Pending.None && Screen == Screen.Login) return EngineCommand.None; // abandoned sign-in
+        _pending = Pending.None;
+        Error = message;
+        if (pending == Pending.SignIn) Screen = Screen.SignInFailed;
+        else if (pending == Pending.SignOut) ResetToLogin(); // 1.x resets locally even when the backend fails
+        return EngineCommand.None;
+    }
+
+    public void BrowserOpenFailed() =>
+        Error = "Couldn't open the browser automatically — use \"Copy link\" and open it manually.";
+
+    private void ResetToLogin()
+    {
+        _pending = Pending.None;
+        Screen = Screen.Login;
+        Consoles = [];
+        ConsolesLoaded = false;
+        SignInUrl = null;
+    }
+}
