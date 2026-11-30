@@ -3,6 +3,7 @@
 //! Refactor of the Phase-0 spike onto the hexagonal seams: generic over
 //! `S: Signaling` + `T: Transport`, emitting `RtcEvent`s instead of decoding.
 
+use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr, UdpSocket as StdUdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,7 +22,7 @@ use crate::rtc::clip_tap::{AssembledClip, ClipRing, VideoTrackConfig};
 use super::channels::{ChannelEvent, ChannelLabel, ChannelWrite, HandshakeSequencer};
 use super::keepalive::{API_KEEPALIVE_SECS, keepalive_should_stop};
 use super::options::{StreamOptions, cap_video_bitrate};
-use super::signaling::{SessionInfo, Signaling};
+use super::signaling::{IceCandidate, SessionInfo, Signaling};
 use super::state::{ConnectionState, Transition};
 use super::stats::{STATS_SAMPLE_MS, StatsAccumulator};
 use super::stun;
@@ -458,6 +459,7 @@ async fn stream<S: Signaling, T: Transport>(
     let mut input_seq: u32 = 0;
     let mut client_metadata_sent = false;
     let mut ice_tick = tokio::time::interval(Duration::from_millis(500));
+    let mut seen_remote = HashSet::new();
     let mut keepalive_tick = tokio::time::interval(Duration::from_secs(API_KEEPALIVE_SECS));
     keepalive_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // Consume the immediate first tick so the first real pulse lands at +30 s,
@@ -568,8 +570,8 @@ async fn stream<S: Signaling, T: Transport>(
                 if !connected
                     && let Ok(cands) = signaling.poll_ice(session).await
                 {
-                    for c in cands {
-                        if let Ok(cand) = Candidate::from_sdp_string(&c.candidate) {
+                    for c in unseen_candidates(&mut seen_remote, cands) {
+                        if let Ok(cand) = Candidate::from_sdp_string(&c) {
                             rtc.add_remote_candidate(cand);
                         }
                     }
@@ -1169,6 +1171,17 @@ fn extract_candidates(sdp: &str) -> Vec<String> {
     out
 }
 
+/// The candidates in `cands` not passed on before. xHome's poll returns every
+/// candidate it holds each time, so without this str0m is handed the same ones
+/// again on every tick.
+fn unseen_candidates(seen: &mut HashSet<String>, cands: Vec<IceCandidate>) -> Vec<String> {
+    cands
+        .into_iter()
+        .map(|c| c.candidate)
+        .filter(|c| seen.insert(c.clone()))
+        .collect()
+}
+
 fn discover_local_ip() -> Result<IpAddr> {
     let s = StdUdpSocket::bind("0.0.0.0:0").map_err(|e| RtcError::Transport(e.to_string()))?;
     s.connect("8.8.8.8:80")
@@ -1319,6 +1332,21 @@ mod tests {
         ];
         let got = gather_srflx(&transport().await, &urls, T).await;
         assert_eq!(got, Some(MAPPED.parse().unwrap()));
+    }
+
+    #[test]
+    fn only_unseen_candidates_are_passed_on() {
+        let cand = |s: &str| IceCandidate {
+            candidate: s.to_string(),
+            sdp_mid: "0".to_string(),
+            sdp_m_line_index: 0,
+        };
+        let mut seen = HashSet::new();
+        let first = unseen_candidates(&mut seen, vec![cand("a"), cand("b"), cand("a")]);
+        assert_eq!(first, ["a", "b"]);
+        // xHome returns the whole list again on the next poll.
+        let second = unseen_candidates(&mut seen, vec![cand("a"), cand("b"), cand("c")]);
+        assert_eq!(second, ["c"]);
     }
 
     #[tokio::test]
