@@ -87,6 +87,13 @@ fn main() {
         println!("skipped: set XBOX_E2E=1 to stream from the real console");
         return;
     }
+    // The engine's own log (STUN, ICE, decode); RUST_LOG overrides the level.
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+        )
+        .init();
     let seconds = std::env::var("KITE_HEADLESS_SECONDS")
         .ok()
         .and_then(|v| v.parse().ok())

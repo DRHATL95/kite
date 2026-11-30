@@ -53,6 +53,12 @@ pub trait Signaling: Send {
     /// API-side keepalive (valid only while the session is provisioning).
     async fn keepalive(&self, session: &SessionInfo) -> Result<()>;
 
+    /// The STUN server URLs (`stun:host[:port]`) to learn our public address from.
+    /// Default: none, so test doubles gather host candidates only.
+    async fn ice_servers(&self, _session: &SessionInfo) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// Tell the service the session is over. Default: nothing to do (test doubles).
     async fn end_session(&self, _session: &SessionInfo) -> Result<()> {
         Ok(())
@@ -162,6 +168,17 @@ impl Signaling for XHomeSignaling {
             .await
             .map_err(|e| RtcError::Signaling(format!("keepalive: {e}")))?;
         Ok(())
+    }
+
+    async fn ice_servers(&self, session: &SessionInfo) -> Result<Vec<String>> {
+        let servers = self
+            .client
+            .lock()
+            .await
+            .get_ice_servers(&session.session_path)
+            .await
+            .map_err(|e| RtcError::Signaling(format!("ice_servers: {e}")))?;
+        Ok(servers.into_iter().flat_map(|s| s.urls).collect())
     }
 
     /// The XSTS token and the gsToken minted from it at login both last about an

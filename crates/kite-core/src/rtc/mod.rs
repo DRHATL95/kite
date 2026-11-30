@@ -34,6 +34,7 @@ pub mod options;
 pub mod pad;
 pub mod protocol;
 pub mod stats;
+pub mod stun;
 pub mod watchdog;
 // Phase 2+ (IO orchestration):
 pub mod channels;

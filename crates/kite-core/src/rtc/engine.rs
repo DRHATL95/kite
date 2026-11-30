@@ -24,6 +24,7 @@ use super::options::{StreamOptions, cap_video_bitrate};
 use super::signaling::{SessionInfo, Signaling};
 use super::state::{ConnectionState, Transition};
 use super::stats::{STATS_SAMPLE_MS, StatsAccumulator};
+use super::stun;
 use super::transport::Transport;
 use super::watchdog::{
     KeyframeRecovery, MONITOR_TICK_MS, MediaWatchdog, WatchdogAction, WatchdogReason,
@@ -320,6 +321,9 @@ async fn connect_and_stream<S: Signaling, T: Transport>(
     }
 }
 
+/// How long one STUN server gets to answer before the next is tried.
+const STUN_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// str0m offerer setup: session, channels+media, SDP exchange, candidate trickle.
 async fn connect<S: Signaling, T: Transport>(
     signaling: &S,
@@ -341,6 +345,21 @@ async fn connect<S: Signaling, T: Transport>(
     rtc.add_local_candidate(
         Candidate::host(local_addr, "udp").map_err(|e| RtcError::Transport(e.to_string()))?,
     );
+    // Server-reflexive candidate, so streaming works off the console's LAN.
+    // str0m writes it into the offer, so the trickle below POSTs it too.
+    // Best effort: without one we offer host only, as before.
+    let ice_servers = signaling.ice_servers(&session).await.unwrap_or_else(|e| {
+        tracing::warn!("ice_servers failed (host candidate only): {e}");
+        Vec::new()
+    });
+    if let Some(mapped) = gather_srflx(transport, &ice_servers, STUN_TIMEOUT).await
+        && mapped != local_addr
+    {
+        rtc.add_local_candidate(
+            Candidate::server_reflexive(mapped, local_addr, "udp")
+                .map_err(|e| RtcError::Transport(e.to_string()))?,
+        );
+    }
 
     let mut ids = ChannelMap::default();
     let (video_mid, audio_mid, offer_sdp, pending) = {
@@ -1109,4 +1128,177 @@ fn uuid_v4() -> String {
             format!("{}{:02x}", if sep { "-" } else { "" }, x)
         })
         .collect()
+}
+
+/// Ask each `stun:` server in turn for our public address on `transport`'s socket.
+/// Stops at the first answer; `per_server` bounds resolve + request + reply.
+/// Runs before str0m starts, so nothing else is reading the socket yet and any
+/// packet that isn't our Binding response can safely be dropped.
+async fn gather_srflx<T: Transport>(
+    transport: &T,
+    urls: &[String],
+    per_server: Duration,
+) -> Option<SocketAddr> {
+    let local = transport.local_addr().ok()?;
+    for url in urls {
+        let Some((host, port)) = stun::parse_stun_url(url) else {
+            continue;
+        };
+        let mut txid = [0u8; 12];
+        getrandom::fill(&mut txid).ok()?;
+        let ask = async {
+            let server = tokio::net::lookup_host((host.as_str(), port))
+                .await
+                .ok()?
+                .find(|a| a.is_ipv4() == local.is_ipv4())?;
+            transport
+                .send_to(&stun::binding_request(txid), server)
+                .await
+                .ok()?;
+            let mut buf = [0u8; 1500];
+            loop {
+                let (n, _) = transport.recv(&mut buf).await.ok()?;
+                if let Some(mapped) = stun::parse_binding_response(&buf[..n], &txid) {
+                    return Some(mapped);
+                }
+            }
+        };
+        if let Ok(Some(mapped)) = tokio::time::timeout(per_server, ask).await {
+            tracing::info!(%mapped, server = %url, "STUN: server-reflexive address");
+            return Some(mapped);
+        }
+        tracing::debug!(server = %url, "STUN: no answer");
+    }
+    tracing::info!("STUN: no server answered — host candidate only");
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rtc::transport::UdpTransport;
+    use tokio::net::UdpSocket;
+
+    const MAPPED: &str = "203.0.113.7:40000";
+
+    /// A Binding Success Response carrying XOR-MAPPED-ADDRESS `addr` (IPv4).
+    fn success(txid: &[u8], addr: SocketAddr) -> Vec<u8> {
+        let SocketAddr::V4(a) = addr else {
+            panic!("v4 only")
+        };
+        let mut m = vec![0x01, 0x01, 0x00, 0x0c, 0x21, 0x12, 0xa4, 0x42];
+        m.extend_from_slice(txid);
+        m.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01]);
+        m.extend_from_slice(&(a.port() ^ 0x2112).to_be_bytes());
+        let ip = u32::from(*a.ip()) ^ 0x2112_a442;
+        m.extend_from_slice(&ip.to_be_bytes());
+        m
+    }
+
+    /// A fake STUN server answering one request; `junk_first` sends a response
+    /// for another txid before the real one.
+    async fn fake_stun(junk_first: bool) -> String {
+        let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("stun:{}", s.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut buf = [0u8; 64];
+            let (n, from) = s.recv_from(&mut buf).await.unwrap();
+            assert_eq!(n, 20);
+            let txid = buf[8..20].to_vec();
+            if junk_first {
+                let mut other = txid.clone();
+                other[0] ^= 0xff;
+                s.send_to(&success(&other, "198.51.100.1:1".parse().unwrap()), from)
+                    .await
+                    .unwrap();
+                s.send_to(b"not stun", from).await.unwrap();
+            }
+            s.send_to(&success(&txid, MAPPED.parse().unwrap()), from)
+                .await
+                .unwrap();
+        });
+        url
+    }
+
+    /// Bound but never answers.
+    async fn silent() -> (UdpSocket, String) {
+        let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("stun:{}", s.local_addr().unwrap());
+        (s, url)
+    }
+
+    async fn transport() -> UdpTransport {
+        UdpTransport::bind("127.0.0.1:0".parse().unwrap())
+            .await
+            .unwrap()
+    }
+
+    const T: Duration = Duration::from_millis(300);
+
+    #[tokio::test]
+    async fn gather_answering_server() {
+        let urls = vec![fake_stun(false).await];
+        let got = gather_srflx(&transport().await, &urls, T).await;
+        assert_eq!(got, Some(MAPPED.parse().unwrap()));
+    }
+
+    #[tokio::test]
+    async fn gather_falls_through_silent_and_unresolvable() {
+        let (_s, quiet) = silent().await;
+        let urls = vec![
+            "stun:no-such-host.invalid:3478".to_string(),
+            quiet,
+            fake_stun(false).await,
+        ];
+        let got = gather_srflx(&transport().await, &urls, T).await;
+        assert_eq!(got, Some(MAPPED.parse().unwrap()));
+    }
+
+    #[tokio::test]
+    async fn gather_none_answer_within_bound() {
+        let (_a, a) = silent().await;
+        let (_b, b) = silent().await;
+        let start = Instant::now();
+        let got = gather_srflx(&transport().await, &[a, b], T).await;
+        assert_eq!(got, None);
+        assert!(start.elapsed() < T * 2 + Duration::from_millis(500));
+    }
+
+    #[tokio::test]
+    async fn gather_skips_turn_urls() {
+        let stun = fake_stun(false).await;
+        let turn = stun.replacen("stun:", "turn:", 1);
+        let got = gather_srflx(&transport().await, &[turn], T).await;
+        assert_eq!(got, None);
+    }
+
+    #[tokio::test]
+    async fn gather_ignores_non_matching_packets() {
+        let urls = vec![fake_stun(true).await];
+        let got = gather_srflx(&transport().await, &urls, T).await;
+        assert_eq!(got, Some(MAPPED.parse().unwrap()));
+    }
+
+    /// str0m writes every local candidate, srflx included, into the offer, so
+    /// `extract_candidates` POSTs it to xHome with the host one.
+    #[test]
+    fn srflx_candidate_lands_in_offer() {
+        let mut rtc = Rtc::builder().build(Instant::now());
+        let base: SocketAddr = "192.168.1.10:50000".parse().unwrap();
+        rtc.add_local_candidate(Candidate::host(base, "udp").unwrap());
+        rtc.add_local_candidate(
+            Candidate::server_reflexive(MAPPED.parse().unwrap(), base, "udp").unwrap(),
+        );
+        let mut change = rtc.sdp_api();
+        change.add_channel("chat".into());
+        let (offer, _) = change.apply().unwrap();
+        let cands = extract_candidates(&offer.to_sdp_string());
+        assert!(cands.iter().any(|c| c.contains("typ host")), "{cands:?}");
+        assert!(
+            cands
+                .iter()
+                .any(|c| c.contains("203.0.113.7 40000 typ srflx")),
+            "{cands:?}"
+        );
+    }
 }
