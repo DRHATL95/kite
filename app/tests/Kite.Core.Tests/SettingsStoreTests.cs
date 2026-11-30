@@ -88,16 +88,20 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Load_defaults_when_own_file_is_unreadable()
+    public void Load_defaults_when_own_file_is_locked()
     {
-        Directory.CreateDirectory(Own); // a directory where the file should be
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, "{}");
+        using var held = new FileStream(Own, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
     }
 
     [Fact]
-    public void Load_defaults_when_legacy_path_is_a_directory()
+    public void Load_defaults_when_legacy_file_is_locked()
     {
-        Directory.CreateDirectory(Legacy);
+        WriteLegacy("""{"kite-theme":"carbon"}""");
+        using var held = new FileStream(Legacy, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load());
+        Assert.False(File.Exists(Own));
     }
 }
