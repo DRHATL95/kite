@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kite is a desktop application for streaming Xbox consoles via Microsoft's cloud Remote Play service, built with Rust and Tauri. It implements the same protocol as [Greenlight](https://github.com/unknownskl/greenlight): OAuth device-code auth, the xHome REST API for session setup, and browser-side WebRTC for media. Developed on Windows, targeting cross-platform (Linux/macOS/Windows).
+Kite is a desktop application for streaming Xbox consoles via Microsoft's cloud Remote Play service, built with Rust and Tauri. It implements the same protocol as [Greenlight](https://github.com/unknownskl/greenlight): OAuth authorization-code auth with PKCE, the xHome REST API for session setup, and browser-side WebRTC for media. Developed on Windows, targeting cross-platform (Linux/macOS/Windows).
 
 ## Build & Run
 
@@ -210,7 +210,7 @@ variable directly. (NVIDIA users who want to keep native Wayland can instead try
 
 ### How It Works
 
-1. **OAuth device-code auth** (`crates/kite-core/src/auth.rs`): User clicks "Sign in". App requests a device code from Microsoft, displays it with a verification URL. Polls until the user completes sign-in in their browser. Chains tokens: Microsoft Access Token → Xbox Live Token → XSTS token (audience: `gssv`).
+1. **OAuth authorization-code auth with PKCE** (`crates/kite-core/src/auth.rs`, `start_auth_code_flow`): User clicks "Sign in". App starts a loopback redirect listener and opens the Microsoft authorize URL in the browser; the redirect delivers the code and the app exchanges it. Nothing is typed by the user. Chains tokens: Microsoft Access Token → Xbox Live Token → XSTS token (audience: `gssv`).
 
 2. **Token storage** (`crates/kite-core/src/token_store.rs`): XSTS and refresh tokens are persisted in the OS keychain (Windows Credential Manager / macOS Keychain / Linux Secret Service) so users stay logged in across sessions.
 
@@ -245,7 +245,7 @@ headless` streams without a window when `XBOX_E2E=1`.
 | File | Purpose |
 |------|---------|
 | `src/main.rs` | Tauri entry point; registers all Tauri commands |
-| `crates/kite-core/src/auth.rs` | OAuth device-code flow, token chain, `check_auth_status` |
+| `crates/kite-core/src/auth.rs` | OAuth authorization-code (PKCE) flow, token chain, `check_auth_status` |
 | `crates/kite-core/src/xhome.rs` | xHome REST API client: login, list consoles, create session, SDP/ICE exchange, keepalive |
 | `crates/kite-core/src/token_store.rs` | OS keychain read/write for XSTS and refresh tokens |
 | `crates/kite-core/src/clip.rs` | Clip payload parser + H.264/AAC remux to a native MP4 via `muxide` |
@@ -272,8 +272,8 @@ The frontend is a Svelte 5 app built with Vite. Production output goes to `ui/di
 
 ### Tauri Commands (src/main.rs)
 
-- `start_xbox_auth()` — initiates device code flow, returns `{ user_code, verification_uri }`
-- `complete_xbox_auth(device_code)` — polls until auth completes, stores tokens
+- `start_xbox_auth()` — starts the authorization-code flow, returns the authorize URL to open in the browser
+- `take_auth_flow_error()` — the app polls this alongside `check_auth_status` while awaiting sign-in; returns and clears a failed flow's error
 - `check_auth_status()` — returns `bool`; true if valid tokens exist
 - `discover_xhome_consoles()` — returns JSON array of consoles from xHome API
 - `create_xhome_session(console_id)` — creates session, returns SDP offer + session path + `keepAlivePulseInSeconds`
