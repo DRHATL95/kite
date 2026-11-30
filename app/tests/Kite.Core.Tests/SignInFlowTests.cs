@@ -165,7 +165,6 @@ public sealed class SignInFlowTests
     public void Late_signed_in_after_back_to_start_is_ignored()
     {
         var f = Failed();
-        f.TryAgainClicked();
         f.BackToStartClicked();
         Assert.Equal(EngineCommand.None, f.OnSignedIn());
         f.OnError("late");
@@ -242,6 +241,37 @@ public sealed class SignInFlowTests
         var f = Waiting();
         f.BrowserOpenFailed();
         Assert.Equal("Couldn't open the browser automatically — use \"Copy link\" and open it manually.", f.Error);
+    }
+
+    [Fact]
+    public void Startup_error_leaves_checking_for_login()
+    {
+        var f = new SignInFlow();
+        f.Start();
+        f.OnError("keychain");
+        Assert.Equal(Screen.Login, f.Screen);
+        Assert.Equal("keychain", f.Error);
+    }
+
+    [Fact]
+    public void Back_to_start_is_refused_while_try_again_is_busy()
+    {
+        var f = Failed();
+        f.TryAgainClicked();
+        Assert.Equal(EngineCommand.None, f.BackToStartClicked());
+        Assert.Equal(Screen.SignInFailed, f.Screen);
+        Assert.True(f.IsBusy);
+    }
+
+    [Fact]
+    public void Open_failure_outside_waiting_is_ignored()
+    {
+        var f = Login();
+        f.BrowserOpenFailed();
+        Assert.Null(f.Error);
+        var c = OnConsoleList();
+        c.BrowserOpenFailed();
+        Assert.Null(c.Error);
     }
 
     [Fact]

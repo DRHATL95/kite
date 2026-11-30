@@ -50,10 +50,10 @@ public sealed class SignInFlow
         return EngineCommand.SignIn;
     }
 
-    /// <summary>Abandons any sign-in still pending, so its late events are ignored.</summary>
+    /// <summary>Refused while a try-again awaits its URL, so its events can't be misattributed later.</summary>
     public EngineCommand BackToStartClicked()
     {
-        if (Screen != Screen.SignInFailed) return EngineCommand.None;
+        if (Screen != Screen.SignInFailed || IsBusy) return EngineCommand.None;
         _pending = Pending.None;
         Screen = Screen.Login;
         SignInUrl = null;
@@ -125,6 +125,7 @@ public sealed class SignInFlow
     {
         var pending = _pending;
         if (pending == Pending.None && Screen == Screen.Login) return EngineCommand.None; // abandoned sign-in
+        if (pending == Pending.None && Screen == Screen.Checking) Screen = Screen.Login; // the startup check failed
         _pending = Pending.None;
         Error = message;
         if (pending == Pending.SignIn) Screen = Screen.SignInFailed;
@@ -132,8 +133,10 @@ public sealed class SignInFlow
         return EngineCommand.None;
     }
 
-    public void BrowserOpenFailed() =>
-        Error = "Couldn't open the browser automatically — use \"Copy link\" and open it manually.";
+    public void BrowserOpenFailed()
+    {
+        if (Screen == Screen.Waiting) Error = "Couldn't open the browser automatically — use \"Copy link\" and open it manually.";
+    }
 
     private void ResetToLogin()
     {
