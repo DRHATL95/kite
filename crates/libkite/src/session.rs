@@ -361,7 +361,8 @@ mod tests {
         let (start, go, _send) = gated(&probe);
         s.connect(start).unwrap();
         assert!(s.disconnect(), "a connect in flight counts as active");
-        go.send(()).unwrap();
+        // Fails if the worker saw the cancel before starting, and dropped the gate.
+        let _ = go.send(());
         s.shutdown();
         assert_eq!(probe.pumps.load(Ordering::SeqCst), 0, "never live");
         assert_eq!(events(log), closed_by_host());
@@ -371,11 +372,15 @@ mod tests {
     fn a_cancelled_connect_that_then_fails_still_reports_disconnected() {
         let (s, log) = sessions();
         let (go, started) = mpsc::channel::<()>();
+        let (entered, in_start) = mpsc::channel::<()>();
         s.connect(move || {
+            let _ = entered.send(());
             let _ = started.recv();
             Err::<(Fake, Events), _>("no".to_string())
         })
         .unwrap();
+        // Cancel only once the connect is under way, so it does go on to fail.
+        in_start.recv().unwrap();
         assert!(s.disconnect());
         go.send(()).unwrap();
         s.shutdown();
@@ -390,7 +395,8 @@ mod tests {
         let (start2, go2, _send2) = gated(&second);
         s.connect(start1).unwrap();
         s.connect(start2).unwrap();
-        go1.send(()).unwrap();
+        // The first worker may see it was replaced before starting, and drop its gate.
+        let _ = go1.send(());
         go2.send(()).unwrap();
         live(&second);
         assert!(!second.stopped.load(Ordering::SeqCst));
