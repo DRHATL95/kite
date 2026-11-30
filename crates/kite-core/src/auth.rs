@@ -42,7 +42,7 @@ pub struct XboxTokens {
     pub expires_at: DateTime<Utc>,
 }
 
-/// Xbox Live authentication client using OAuth2 device code flow
+/// Xbox Live authentication client using the OAuth2 authorization-code flow (PKCE, loopback redirect)
 #[derive(Clone)]
 pub struct XboxAuth {
     client: Client,

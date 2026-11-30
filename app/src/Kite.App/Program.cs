@@ -14,8 +14,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // First, so no app line is written unredacted while libkite is loadable. The probe fails
-        // only when the library itself won't load (DllNotFound / BadImage / EntryPointNotFound).
+        // First, so no app line is written unredacted while libkite is loadable. Any probe
+        // failure (library missing, bad image, missing entry point, ...) means "redaction unavailable".
         try
         {
             KiteEngine.Redact("");
