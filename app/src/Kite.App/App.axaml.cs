@@ -21,12 +21,16 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var engine = new KiteEngine { Log = msg => Program.Log.Error(msg) };
+            KiteEngine? engine = null;
+            try { engine = new KiteEngine { Log = msg => Program.Log.Error(msg) }; }
+            catch (Exception e) { Program.Log.Error("engine unavailable", e); }
             var vm = new MainViewModel(engine);
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
             vm.OpenUrl = url => window.Launcher.LaunchUriAsync(new Uri(url));
-            vm.CopyText = text => window.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask;
+            vm.CopyText = text => window.Clipboard is { } clipboard
+                ? clipboard.SetTextAsync(text)
+                : Task.FromException(new InvalidOperationException("no clipboard available"));
             desktop.Exit += (_, _) => vm.Dispose();
 
             void Show()

@@ -10,7 +10,7 @@ namespace Kite.App.ViewModels;
 /// <summary>Owns the engine and the sign-in flow; every flow call is followed by Refresh().</summary>
 public sealed class MainViewModel : ObservableObject, IDisposable
 {
-    private readonly KiteEngine _engine;
+    private readonly KiteEngine? _engine;
     private readonly SignInFlow _flow = new();
     private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _signOut, _openPage, _copy;
     private string _copyLabel = "Copy link";
@@ -22,7 +22,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Set by the window: puts text on the clipboard.</summary>
     public Func<string, Task>? CopyText { get; set; }
 
-    public MainViewModel(KiteEngine engine)
+    /// <param name="engine">Null when libkite failed to load; every engine command then reports that.</param>
+    public MainViewModel(KiteEngine? engine)
     {
         _engine = engine;
         _signIn = new(() => Run(_flow.SignInClicked()), () => !_flow.IsBusy);
@@ -32,7 +33,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _signOut = new(() => Run(_flow.SignOutClicked()));
         _openPage = new(() => _ = OpenAsync(), () => _flow.SignInUrl is not null);
         _copy = new(() => _ = CopyAsync(), () => _flow.SignInUrl is not null);
-        _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
+        if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
     }
 
     public Screen Screen => _flow.Screen;
@@ -66,6 +67,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            if (_engine is null)
+            {
+                if (cmd != EngineCommand.None) _flow.OnError("Kite couldn't start its engine. Reinstall Kite, or check the log.");
+                Refresh();
+                return;
+            }
             switch (cmd)
             {
                 case EngineCommand.CheckSignIn: _engine.CheckSignIn(); break;
@@ -158,5 +165,5 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _copy.RaiseCanExecuteChanged();
     }
 
-    public void Dispose() => _engine.Dispose();
+    public void Dispose() => _engine?.Dispose();
 }
