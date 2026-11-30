@@ -375,16 +375,16 @@ pub unsafe extern "C" fn kite_log_to_dir(dir: *const c_char, verbose: bool) -> K
     }
 }
 
-/// Keeps the appender's worker alive for the life of the process; dropping it stops
-/// flushing and loses lines. Also what makes a second install fail.
-static LOG_GUARD: std::sync::OnceLock<tracing_appender::non_blocking::WorkerGuard> =
+/// The log file, written synchronously so a line is on disk when its write returns and
+/// nothing queued is lost at exit or on a crash. Being set also makes a second install fail.
+static LOG_FILE: std::sync::OnceLock<Mutex<tracing_appender::rolling::RollingFileAppender>> =
     std::sync::OnceLock::new();
 
 fn install_file_log(dir: &std::path::Path, verbose: bool) -> Result<(), String> {
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
 
-    if LOG_GUARD.get().is_some() {
+    if LOG_FILE.get().is_some() {
         return Err("the engine log is already installed".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
@@ -395,42 +395,38 @@ fn install_file_log(dir: &std::path::Path, verbose: bool) -> Result<(), String> 
         .filename_suffix("log")
         .build(dir)
         .map_err(|e| e.to_string())?;
-    let (writer, guard) = tracing_appender::non_blocking(appender);
     let level = if verbose { "debug" } else { "info" };
     let filter = tracing_subscriber::EnvFilter::new(format!(
         "warn,kite_core={level},libkite={level},kite={level}"
     ));
+    // Only one thread can win this set; the loser reports "already installed".
+    LOG_FILE
+        .set(Mutex::new(appender))
+        .map_err(|_| "the engine log is already installed".to_string())?;
     tracing_subscriber::registry()
         .with(filter)
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
-                .with_writer(RedactingMakeWriter(writer)),
+                .with_writer(RedactingMakeWriter),
         )
         .try_init()
         .map_err(|e| e.to_string())?;
-    // Only one thread can win the install above (the global subscriber is set once).
-    let _ = LOG_GUARD.set(guard);
     Ok(())
 }
 
 /// Hands out a writer per event that redacts the formatted line before it reaches the file.
-#[derive(Clone)]
-struct RedactingMakeWriter(tracing_appender::non_blocking::NonBlocking);
+struct RedactingMakeWriter;
 
 impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for RedactingMakeWriter {
     type Writer = RedactingWriter;
     fn make_writer(&'a self) -> RedactingWriter {
-        RedactingWriter {
-            inner: self.0.clone(),
-            line: Vec::new(),
-        }
+        RedactingWriter { line: Vec::new() }
     }
 }
 
 /// Collects one event's bytes; redacts and writes them when dropped.
 struct RedactingWriter {
-    inner: tracing_appender::non_blocking::NonBlocking,
     line: Vec<u8>,
 }
 
@@ -445,7 +441,11 @@ impl std::io::Write for RedactingWriter {
         }
         let text = kite_core::redact::redact(&String::from_utf8_lossy(&self.line));
         self.line.clear();
-        std::io::Write::write_all(&mut self.inner, text.as_bytes())
+        // A poisoned lock (or no file yet) drops the line rather than panicking.
+        let Some(Ok(mut file)) = LOG_FILE.get().map(|m| m.lock()) else {
+            return Ok(());
+        };
+        std::io::Write::write_all(&mut *file, text.as_bytes())
     }
 }
 
@@ -1494,20 +1494,14 @@ mod tests {
             KiteStatus::Ok
         );
         tracing::info!(target: "libkite", "Authorization: Bearer abc.def");
-        // The appender writes on its own thread.
-        let mut text = String::new();
-        for _ in 0..100 {
-            text = std::fs::read_dir(&dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-                .collect();
-            if text.contains("REDACTED") {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        // Synchronous: the line is on disk as soon as the log call returns, with no
+        // guard to drop and no wait (a crash or exit right after must not lose it).
+        let text: String = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .collect();
         assert!(text.contains("[REDACTED]"), "{text}");
         assert!(!text.contains("abc.def"), "{text}");
         // SAFETY: as above.
