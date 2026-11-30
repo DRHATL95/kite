@@ -25,38 +25,42 @@ const FRAGMENT: &str = r#"
     uniform sampler2D y_tex;
     uniform sampler2D u_tex;
     uniform sampler2D v_tex;
+    // NV12: U and V share u_tex, as its red and green.
+    uniform bool nv12;
     void main() {
         float y = (texture(y_tex, v_uv).r - 0.0627) * 1.1644;
-        float u = texture(u_tex, v_uv).r - 0.5020;
-        float v = texture(v_tex, v_uv).r - 0.5020;
+        vec2 uv = nv12 ? texture(u_tex, v_uv).rg
+                       : vec2(texture(u_tex, v_uv).r, texture(v_tex, v_uv).r);
+        float u = uv.x - 0.5020;
+        float v = uv.y - 0.5020;
         vec3 rgb = vec3(y + 1.7927 * v, y - 0.2132 * u - 0.5329 * v, y + 2.1124 * u);
         color = vec4(clamp(rgb, 0.0, 1.0), 1.0);
     }"#;
 
-/// The three planes of an I420 frame as (width, height, bytes), or `None` if the
-/// frame is not I420 or a plane is shorter than its size says. GL reads exactly
-/// width x height bytes from each, so a short plane must never reach it.
-fn i420_planes(frame: &DecodedFrame) -> Option<[(u32, u32, &[u8]); 3]> {
-    let FramePixels::Cpu {
-        format: PixelFormat::I420,
-        planes,
-        ..
-    } = &frame.pixels
-    else {
-        return None;
-    };
-    let [y, u, v] = planes.as_slice() else {
-        return None;
-    };
+/// One plane to upload: (width, height, bytes per texel, bytes).
+type Plane<'a> = (u32, u32, u32, &'a [u8]);
+
+/// The planes of an I420 (Y, U, V) or NV12 (Y, UV) frame, or `None` if the frame
+/// is neither or a plane is shorter than its size says. GL reads exactly
+/// width x height x texel bytes from each, so a short plane must never reach it.
+fn frame_planes(frame: &DecodedFrame) -> Option<Vec<Plane<'_>>> {
+    let FramePixels::Cpu { format, planes, .. } = &frame.pixels;
     let (chroma_w, chroma_h) = (frame.width.div_ceil(2), frame.height.div_ceil(2));
-    let sized = [
-        (frame.width, frame.height, y.as_slice()),
-        (chroma_w, chroma_h, u.as_slice()),
-        (chroma_w, chroma_h, v.as_slice()),
-    ];
+    let sized = match (format, planes.as_slice()) {
+        (PixelFormat::I420, [y, u, v]) => vec![
+            (frame.width, frame.height, 1, y.as_slice()),
+            (chroma_w, chroma_h, 1, u.as_slice()),
+            (chroma_w, chroma_h, 1, v.as_slice()),
+        ],
+        (PixelFormat::Nv12, [y, uv]) => vec![
+            (frame.width, frame.height, 1, y.as_slice()),
+            (chroma_w, chroma_h, 2, uv.as_slice()),
+        ],
+        _ => return None,
+    };
     sized
         .iter()
-        .all(|(w, h, bytes)| *w > 0 && *h > 0 && bytes.len() >= *w as usize * *h as usize)
+        .all(|(w, h, texel, bytes)| *w > 0 && *h > 0 && bytes.len() >= (w * h * texel) as usize)
         .then_some(sized)
 }
 
@@ -76,8 +80,10 @@ pub(crate) struct Renderer {
     program: glow::Program,
     vao: glow::VertexArray,
     textures: [glow::Texture; 3],
-    /// Size of the picture held in the textures. `None`: nothing to show.
-    picture: Option<(u32, u32)>,
+    nv12: Option<glow::UniformLocation>,
+    /// Size of the picture held in the textures, and whether they hold NV12.
+    /// `None`: nothing to show.
+    picture: Option<(u32, u32, bool)>,
 }
 
 impl Renderer {
@@ -154,10 +160,12 @@ impl Renderer {
                 gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), unit as i32);
                 textures.push(texture);
             }
+            let nv12 = gl.get_uniform_location(program, "nv12");
             Ok(Self {
                 gl,
                 program,
                 vao,
+                nv12,
                 textures: [textures[0], textures[1], textures[2]],
                 picture: None,
             })
@@ -185,18 +193,18 @@ impl Renderer {
     ) {
         let gl = &self.gl;
         // SAFETY: the caller's context is current, and each plane is at least as long
-        // as the size GL is told to read (`i420_planes` checked it).
+        // as the size GL is told to read (`frame_planes` checked it).
         unsafe {
             gl.bind_framebuffer(
                 glow::FRAMEBUFFER,
                 NonZeroU32::new(fbo).map(glow::NativeFramebuffer),
             );
             if let Some(frame) = frame
-                && let Some(planes) = i420_planes(frame)
+                && let Some(planes) = frame_planes(frame)
             {
-                let size = (frame.width, frame.height);
-                let resized = self.picture != Some(size);
-                self.picture = Some(size);
+                let shape = (frame.width, frame.height, planes.len() == 2);
+                let resized = self.picture != Some(shape);
+                self.picture = Some(shape);
                 // Rows are packed tight and read from the slice itself. Anything
                 // else left in this state would make GL read past the plane.
                 gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
@@ -204,8 +212,13 @@ impl Renderer {
                 gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
                 gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, 0);
                 gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, 0);
-                for (unit, (w, h, bytes)) in planes.into_iter().enumerate() {
+                for (unit, (w, h, texel, bytes)) in planes.into_iter().enumerate() {
                     let (w, h) = (w as i32, h as i32);
+                    let (internal, format) = if texel == 2 {
+                        (glow::RG8, glow::RG)
+                    } else {
+                        (glow::R8, glow::RED)
+                    };
                     gl.active_texture(glow::TEXTURE0 + unit as u32);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.textures[unit]));
                     let pixels = glow::PixelUnpackData::Slice(Some(bytes));
@@ -213,11 +226,11 @@ impl Renderer {
                         gl.tex_image_2d(
                             glow::TEXTURE_2D,
                             0,
-                            glow::R8 as i32,
+                            internal as i32,
                             w,
                             h,
                             0,
-                            glow::RED,
+                            format,
                             glow::UNSIGNED_BYTE,
                             pixels,
                         );
@@ -229,7 +242,7 @@ impl Renderer {
                             0,
                             w,
                             h,
-                            glow::RED,
+                            format,
                             glow::UNSIGNED_BYTE,
                             pixels,
                         );
@@ -250,15 +263,16 @@ impl Renderer {
             gl.viewport(0, 0, width, height);
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            let Some(picture) = self.picture else {
+            let Some((picture_w, picture_h, nv12)) = self.picture else {
                 return;
             };
             if width <= 0 || height <= 0 {
                 return;
             }
-            let (x, y, w, h) = fit((width, height), picture);
+            let (x, y, w, h) = fit((width, height), (picture_w, picture_h));
             gl.viewport(x, y, w, h);
             gl.use_program(Some(self.program));
+            gl.uniform_1_i32(self.nv12.as_ref(), i32::from(nv12));
             gl.bind_vertex_array(Some(self.vao));
             for (unit, texture) in self.textures.into_iter().enumerate() {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
@@ -317,23 +331,34 @@ mod tests {
             vec![vec![0; 15], vec![0; 6], vec![0; 6]],
             PixelFormat::I420,
         );
-        let planes = i420_planes(&f).unwrap();
+        let planes = frame_planes(&f).unwrap();
         assert_eq!((planes[0].0, planes[0].1), (5, 3));
         assert_eq!((planes[1].0, planes[1].1), (3, 2));
         assert_eq!((planes[2].0, planes[2].1), (3, 2));
+        let f = frame(5, 3, vec![vec![0; 15], vec![0; 12]], PixelFormat::Nv12);
+        let planes = frame_planes(&f).unwrap();
+        assert_eq!((planes[1].0, planes[1].1, planes[1].2), (3, 2, 2));
     }
 
     #[test]
     fn a_frame_gl_could_read_past_is_refused() {
         let full = || vec![vec![0; 16], vec![0; 4], vec![0; 4]];
-        assert!(i420_planes(&frame(4, 4, full(), PixelFormat::I420)).is_some());
+        assert!(frame_planes(&frame(4, 4, full(), PixelFormat::I420)).is_some());
         let mut short_chroma = full();
         short_chroma[2].pop();
-        assert!(i420_planes(&frame(4, 4, short_chroma, PixelFormat::I420)).is_none());
+        assert!(frame_planes(&frame(4, 4, short_chroma, PixelFormat::I420)).is_none());
         let mut two_planes = full();
         two_planes.pop();
-        assert!(i420_planes(&frame(4, 4, two_planes, PixelFormat::I420)).is_none());
-        assert!(i420_planes(&frame(4, 4, full(), PixelFormat::Nv12)).is_none());
-        assert!(i420_planes(&frame(0, 4, full(), PixelFormat::I420)).is_none());
+        assert!(frame_planes(&frame(4, 4, two_planes, PixelFormat::I420)).is_none());
+        assert!(frame_planes(&frame(4, 4, full(), PixelFormat::Nv12)).is_none());
+        assert!(frame_planes(&frame(0, 4, full(), PixelFormat::I420)).is_none());
+        assert!(frame_planes(&frame(4, 4, full(), PixelFormat::Rgba)).is_none());
+
+        let nv12 = || vec![vec![0; 16], vec![0; 8]];
+        assert!(frame_planes(&frame(4, 4, nv12(), PixelFormat::Nv12)).is_some());
+        // One byte per chroma texel is I420-sized: half what NV12 needs.
+        let mut short_uv = nv12();
+        short_uv[1].truncate(4);
+        assert!(frame_planes(&frame(4, 4, short_uv, PixelFormat::Nv12)).is_none());
     }
 }
