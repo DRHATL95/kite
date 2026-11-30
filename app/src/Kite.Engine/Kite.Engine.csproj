@@ -14,6 +14,11 @@
            Text="LIBCLANG_PATH is not set. Point it at the LLVM bin dir (e.g. C:\Dev\Tools\llvm-23.1.6\LLVM\bin), or pass -p:SkipBuildNativeKite=true." />
     <Exec Command="cargo build -p libkite --release --features native-webrtc" WorkingDirectory="$(KiteRepoRoot)" />
     <MakeDir Directories="$(KiteArtifacts)" />
+    <!-- Clear previously staged DLLs so a renamed FFmpeg DLL (e.g. avcodec-61 -> -62) cannot linger. -->
+    <ItemGroup>
+      <_KiteStale Include="$(KiteArtifacts)*.dll" />
+    </ItemGroup>
+    <Delete Files="@(_KiteStale)" />
     <ItemGroup>
       <_KiteNative Include="$(KiteRepoRoot)target\release\libkite.dll;$(KiteRepoRoot)target\release\libkite.so;$(KiteRepoRoot)target\release\libkite.dylib" />
       <_KiteNative Include="$(FFMPEG_DIR)\bin\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
