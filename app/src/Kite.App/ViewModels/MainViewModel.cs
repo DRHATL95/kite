@@ -47,8 +47,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string? Error => _flow.Error;
     public bool HasError => _flow.Error is not null;
     public bool IsBusy => _flow.IsBusy;
-    public bool ShowLoading => IsConsoles && !_flow.ConsolesLoaded && !HasError;
-    public bool ShowEmpty => IsConsoles && _flow.ConsolesLoaded && _flow.Consoles.Count == 0;
+    // Exactly one of loading / error / empty / list shows on the console screen (error wins).
+    public bool ShowError => IsConsoles && HasError;
+    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading;
+    public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0;
+    public bool ShowList => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count > 0;
     public string DisplayName => AppPaths.DisplayName;
     public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
     public IReadOnlyList<ConsoleItemViewModel> Consoles { get; private set; } = [];
@@ -123,6 +126,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try
         {
             if (OpenUrl is null || !await OpenUrl(url)) _flow.BrowserOpenFailed();
+            else _flow.BrowserOpened();
         }
         catch (Exception ex)
         {

@@ -264,6 +264,24 @@ public sealed class SignInFlowTests
     }
 
     [Fact]
+    public void Browser_opened_clears_the_open_failure()
+    {
+        var f = Waiting();
+        f.BrowserOpenFailed();
+        f.BrowserOpened();
+        Assert.Null(f.Error);
+    }
+
+    [Fact]
+    public void ConsolesLoading_tracks_every_console_refresh()
+    {
+        var f = OnConsoleList();
+        Assert.False(f.ConsolesLoading);
+        f.RefreshClicked();
+        Assert.True(f.ConsolesLoading);
+    }
+
+    [Fact]
     public void Open_failure_outside_waiting_is_ignored()
     {
         var f = Login();

@@ -13,7 +13,7 @@
     </DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="8">
       <TextBlock Text="Loading consoles…" IsVisible="{Binding ShowLoading}" />
-      <StackPanel IsVisible="{Binding HasError}" Spacing="8">
+      <StackPanel IsVisible="{Binding ShowError}" Spacing="8">
         <TextBlock Text="{Binding Error}" Foreground="IndianRed" TextWrapping="Wrap" />
         <Button Content="Try again" Command="{Binding RefreshCommand}" />
       </StackPanel>
@@ -23,7 +23,7 @@
         <Button Content="Refresh" Command="{Binding RefreshCommand}" />
       </StackPanel>
     </StackPanel>
-    <ScrollViewer>
+    <ScrollViewer IsVisible="{Binding ShowList}">
       <ItemsControl ItemsSource="{Binding Consoles}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ConsoleItemViewModel">

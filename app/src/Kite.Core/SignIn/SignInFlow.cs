@@ -23,6 +23,7 @@ public sealed class SignInFlow
     public string? SignInUrl { get; private set; }
     public string? Error { get; private set; }
     public bool IsBusy => _pending != Pending.None;
+    public bool ConsolesLoading => _pending == Pending.Consoles;
     public IReadOnlyList<XboxConsole> Consoles { get; private set; } = [];
     public bool ConsolesLoaded { get; private set; }
 
@@ -136,6 +137,12 @@ public sealed class SignInFlow
     public void BrowserOpenFailed()
     {
         if (Screen == Screen.Waiting) Error = "Couldn't open the browser automatically — use \"Copy link\" and open it manually.";
+    }
+
+    /// <summary>A manual open worked: drop the stale "couldn't open" hint.</summary>
+    public void BrowserOpened()
+    {
+        if (Screen == Screen.Waiting) Error = null;
     }
 
     private void ResetToLogin()
