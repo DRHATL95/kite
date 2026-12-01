@@ -7,6 +7,10 @@
         Icon="/Assets/kite.ico"
         Title="Kite Preview" Width="1280" Height="720">
   <Panel>
+    <!-- 1.x's atmosphere: Bg→Bg2 wash, the 34 px grid, the top glow. The stream view covers it with VideoBg. -->
+    <Border Background="{DynamicResource AtmosphereWash}" IsHitTestVisible="False" />
+    <Border Background="{DynamicResource AtmosphereGrid}" IsHitTestVisible="False" />
+    <Border Background="{DynamicResource AtmosphereGlow}" IsHitTestVisible="False" />
     <views:LoginView IsVisible="{Binding IsLogin}" />
     <views:WaitingView IsVisible="{Binding IsWaiting}" />
     <views:SignInFailedView IsVisible="{Binding IsFailed}" />

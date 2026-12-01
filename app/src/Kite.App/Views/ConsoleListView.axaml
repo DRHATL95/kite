@@ -3,11 +3,11 @@
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
       <Button DockPanel.Dock="Right" Content="Sign out" Command="{Binding SignOutCommand}" />
       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="{Binding DisplayName}" FontSize="20" FontWeight="Bold" />
-        <TextBlock Text="signed in" Opacity="0.6" VerticalAlignment="Center" />
+        <TextBlock Classes="display" Text="{Binding DisplayName}" FontSize="{StaticResource TextXl}" />
+        <TextBlock Classes="dim" Text="signed in" VerticalAlignment="Center" />
       </StackPanel>
     </DockPanel>
-    <Border DockPanel.Dock="Top" IsVisible="{Binding HasBanner}" BorderBrush="IndianRed" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,16">
+    <Border DockPanel.Dock="Top" IsVisible="{Binding HasBanner}" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Bad}" BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="12,8" Margin="0,0,0,16">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissBannerCommand}" VerticalAlignment="Center" />
         <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -15,17 +15,17 @@
     </Border>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" />
-      <TextBlock Text="YOUR CONSOLES" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+      <TextBlock Classes="kicker" Text="YOUR CONSOLES" VerticalAlignment="Center" />
     </DockPanel>
     <StackPanel DockPanel.Dock="Top" Spacing="8">
-      <TextBlock Text="Loading consoles…" IsVisible="{Binding ShowLoading}" />
+      <TextBlock Classes="dim" Text="Loading consoles…" IsVisible="{Binding ShowLoading}" />
       <StackPanel IsVisible="{Binding ShowError}" Spacing="8">
-        <TextBlock Text="{Binding Error}" Foreground="IndianRed" TextWrapping="Wrap" />
+        <TextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" />
         <Button Content="Try again" Command="{Binding RefreshCommand}" />
       </StackPanel>
       <StackPanel IsVisible="{Binding ShowEmpty}" Spacing="8">
-        <TextBlock Text="No consoles found." FontWeight="Bold" />
-        <TextBlock Text="Make sure Remote Play is enabled on your Xbox and you're signed in with the same Microsoft account." TextWrapping="Wrap" />
+        <TextBlock Classes="display" Text="No consoles found." FontSize="{StaticResource TextLg}" />
+        <TextBlock Classes="dim" Text="Make sure Remote Play is enabled on your Xbox and you're signed in with the same Microsoft account." TextWrapping="Wrap" />
         <Button Content="Refresh" Command="{Binding RefreshCommand}" />
       </StackPanel>
     </StackPanel>
@@ -33,18 +33,18 @@
       <ItemsControl ItemsSource="{Binding Consoles}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ConsoleItemViewModel">
-            <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+            <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="16" Margin="0,0,0,8">
               <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Play" Command="{Binding Play}" VerticalAlignment="Center" />
+                <Button Classes="primary" DockPanel.Dock="Right" Content="Play" Command="{Binding Play}" VerticalAlignment="Center" />
                 <StackPanel Spacing="2">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding DeviceName}" FontWeight="Bold" />
-                    <TextBlock Text="Dev Kit" IsVisible="{Binding IsDevKit}" Opacity="0.7" />
+                    <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="{StaticResource TextLg}" />
+                    <TextBlock Classes="dim" Text="Dev Kit" IsVisible="{Binding IsDevKit}" VerticalAlignment="Center" />
                   </StackPanel>
-                  <TextBlock Text="{Binding TypeLabel}" Opacity="0.7" />
+                  <TextBlock Classes="dim" Text="{Binding TypeLabel}" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding PowerBadge}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding StatusLine}" Opacity="0.7" />
+                    <TextBlock Classes="mono" Text="{Binding PowerBadge}" FontWeight="Medium" />
+                    <TextBlock Classes="dim" Text="{Binding StatusLine}" />
                   </StackPanel>
                 </StackPanel>
               </DockPanel>

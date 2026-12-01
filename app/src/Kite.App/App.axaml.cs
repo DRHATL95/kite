@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using System.Diagnostics;
+using Kite.App.Theming;
 using Kite.App.ViewModels;
 using Kite.App.Views;
 using Kite.Core;
@@ -16,7 +17,11 @@ namespace Kite.App;
 
 public partial class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        ThemeService.Apply(Program.Settings.Theme); // before the first window exists
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

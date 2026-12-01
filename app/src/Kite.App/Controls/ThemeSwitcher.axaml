@@ -1,0 +1,51 @@
+<!-- 1.x's ThemeSwitcher.svelte: "chips" (18 px swatch + label, Settings) or "dots" (22 px swatch, Login). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Kite.App.Controls.ThemeSwitcher"
+             AutomationProperties.Name="Theme">
+  <UserControl.Styles>
+    <Style Selector="RadioButton.theme-opt">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusPill}"
+                  Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <!-- Active: a double ring around the swatch, bg then accent. -->
+    <Style Selector="RadioButton.theme-opt:checked Border.ring-outer">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="RadioButton.theme-opt:checked Border.ring-inner">
+      <Setter Property="BorderBrush" Value="{DynamicResource Bg}" />
+    </Style>
+    <Style Selector="RadioButton.theme-opt:pointerover Ellipse">
+      <Setter Property="RenderTransform" Value="scale(1.12)" />
+    </Style>
+
+    <Style Selector="RadioButton.chip">
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="2,2,12,2" />
+    </Style>
+    <Style Selector="RadioButton.chip:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="RadioButton.chip:checked">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="RadioButton.chip TextBlock">
+      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
+      <Setter Property="FontVariations" Value="wght=500" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <WrapPanel x:Name="Options" />
+</UserControl>

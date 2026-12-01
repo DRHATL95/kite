@@ -8,6 +8,9 @@ public static class SettingsRules
     static readonly int[] ClipLengths = [15, 30, 60];
     static readonly string[] Channels = ["stable", "nightly"];
 
+    /// <summary>Every theme id <see cref="Normalize"/> keeps, in 1.x's picker order.</summary>
+    public static IReadOnlyList<string> ThemeIds => Themes;
+
     static string Pick(string? v, string[] allowed, string fallback) => v is not null && allowed.Contains(v) ? v : fallback;
 
     /// <summary>Repairs every out-of-range or null field to its default.</summary>

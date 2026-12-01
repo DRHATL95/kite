@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows.Input;
+using Avalonia;
 using Avalonia.Media;
 using Kite.App.Mvvm;
 using Kite.Core.Consoles;
@@ -82,10 +83,10 @@ public sealed class StreamViewModel : ObservableObject
     public string StatusLabel => StreamText.StatusLabel(_session.Phase);
     public IBrush DotBrush => _session.Phase switch
     {
-        StreamPhase.Streaming => Brushes.LimeGreen,
-        StreamPhase.Connecting or StreamPhase.Reconnecting => Brushes.Orange,
-        StreamPhase.Failed => Brushes.IndianRed,
-        _ => Brushes.Gray,
+        StreamPhase.Streaming => Token("Accent"),
+        StreamPhase.Connecting or StreamPhase.Reconnecting => Token("Warn"),
+        StreamPhase.Failed => Token("Bad"),
+        _ => Token("TextDim"),
     };
     public bool ShowAttempt => _session.Phase == StreamPhase.Reconnecting;
     public string AttemptText => StreamText.AttemptText(_session.Attempt);
@@ -94,11 +95,15 @@ public sealed class StreamViewModel : ObservableObject
     public string LossText => StreamText.FormatLoss(_session.Stats?.LossPct);
     public IBrush LossBrush => StreamText.LossTone(_session.Stats?.LossPct ?? 0) switch
     {
-        PowerTone.Success => Brushes.LimeGreen,
-        PowerTone.Warn => Brushes.Orange,
-        _ => Brushes.IndianRed,
+        PowerTone.Success => Token("Accent"),
+        PowerTone.Warn => Token("Warn"),
+        _ => Token("Bad"),
     };
     public string RttText => StreamText.FormatRtt(_session.Stats?.RttMs);
+
+    // The live theme's brush ("success" is Accent, as in 1.x). Read on each get; the theme can't change mid-stream.
+    private static IBrush Token(string key) =>
+        Application.Current?.TryGetResource(key, null, out var v) == true && v is IBrush brush ? brush : Brushes.Gray;
 
     // Audio-only panel
     public bool ShowAudioPanel => (_session.AudioOnly || _session.VideoHidden) && !_session.ShowSplash;
