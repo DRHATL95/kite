@@ -46,7 +46,7 @@
             <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="16" Margin="0,0,0,8">
               <DockPanel>
                 <Button Classes="primary" DockPanel.Dock="Right" Content="Play" Command="{Binding Play}" VerticalAlignment="Center" />
-                <controls:ConsoleArt DockPanel.Dock="Left" Model="{Binding Model}" Tone="{Binding Tone}" Width="44" Height="44" Opacity="{Binding ArtOpacity}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <controls:ConsoleArt DockPanel.Dock="Left" Model="{Binding Model}" Tone="{Binding Tone}" Width="44" Height="44" Opacity="{Binding RowOpacity}" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <StackPanel Spacing="2">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="{StaticResource TextLg}" />

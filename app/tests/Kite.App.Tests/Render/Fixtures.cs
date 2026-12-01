@@ -28,7 +28,7 @@ public static class Fixtures
     private static UpdateViewModel NoUpdates() =>
         new(false, () => "stable", (_, _) => Task.FromResult<string?>(null), _ => Task.CompletedTask);
 
-    private static MainViewModel ForFlow(SignInFlow flow) => new(null, NoUpdates(), flow);
+    public static MainViewModel ForFlow(SignInFlow flow) => new(null, NoUpdates(), flow);
 
     private static SignInFlow AtLogin()
     {
@@ -56,7 +56,9 @@ public static class Fixtures
         return ForFlow(flow);
     }
 
-    public static MainViewModel ConsoleList(params (string name, string type, string power, bool devKit)[] consoles)
+    public static MainViewModel ConsoleList(params (string name, string type, string power, bool devKit)[] consoles) => ForFlow(ConsoleFlow(consoles));
+
+    public static SignInFlow ConsoleFlow(params (string name, string type, string power, bool devKit)[] consoles)
     {
         var flow = new SignInFlow();
         flow.Start();
@@ -70,6 +72,33 @@ public static class Fixtures
             isDevKit = c.devKit,
             playPath = $"/p/{i + 1}",
         })));
+        return flow;
+    }
+
+    /// <summary>Signed in, the first list still loading.</summary>
+    public static MainViewModel ConsoleListLoading()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnSignedIn();
+        return ForFlow(flow);
+    }
+
+    public static MainViewModel ConsoleListError()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnSignedIn();
+        flow.OnError("Couldn't reach Xbox services. Check your connection and try again.");
+        return ForFlow(flow);
+    }
+
+    /// <summary>The stream just ended: a banner over the old list, which is refreshing.</summary>
+    public static MainViewModel ConsoleListBannerRefreshing()
+    {
+        var flow = ConsoleFlow(("Living Room", "XboxSeriesX", "On", false), ("Bedroom", "XboxSeriesS", "Standby", false));
+        flow.PlayClicked(flow.Consoles[0]);
+        flow.StreamEnded("The connection to your console was lost.");
         return ForFlow(flow);
     }
 
@@ -78,6 +107,27 @@ public static class Fixtures
         ("Bedroom", "XboxSeriesS", "Standby", false),
         ("Office", "XboxOne", "Off", false),
         ("Dev box", "XboxSeriesX", "On", true));
+
+    public static MainViewModel ConsoleListOne() => ConsoleList(("Living Room", "XboxSeriesX", "On", false));
+
+    public static MainViewModel ConsoleListSix() => ConsoleList(
+        ("Living Room", "XboxSeriesX", "On", false),
+        ("Bedroom", "XboxSeriesS", "Standby", false),
+        ("Office", "XboxOne", "Off", false),
+        ("Dev box", "XboxSeriesX", "On", true),
+        ("Basement", "XboxOneX", "Off", false),
+        ("Guest room", "XboxOneS", "Standby", false));
+
+    /// <summary>Exactly 40 characters on the hero and on a Dev Kit row, to prove the ellipsis and that nothing overlaps Play.</summary>
+    public static MainViewModel ConsoleListLongName() => ConsoleList(
+        ("The Living Room Console Upstairs Next To", "XboxSeriesX", "On", false),
+        ("The Basement Dev Kit Console Number 1234", "XboxSeriesX", "On", true),
+        ("Bedroom", "XboxSeriesS", "Standby", false));
+
+    public static MainViewModel ConsoleListAllOff() => ConsoleList(
+        ("Living Room", "XboxSeriesX", "Off", false),
+        ("Bedroom", "XboxSeriesS", "Off", false),
+        ("Office", "XboxOne", "Off", false));
 
     private static StreamViewModel NewStream(KiteSettings? settings = null)
     {

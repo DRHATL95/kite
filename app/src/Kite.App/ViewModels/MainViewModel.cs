@@ -89,11 +89,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string? Error => _flow.Error;
     public bool HasError => _flow.Error is not null;
     public bool IsBusy => _flow.IsBusy;
-    // Exactly one of loading / error / empty / list shows on the console screen (error wins).
+    // Exactly one of loading / error / empty / list shows on the console screen (error wins). A refresh keeps the list; loading is the first load only.
     public bool ShowError => IsConsoles && HasError;
-    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading;
+    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading && _flow.Consoles.Count == 0;
     public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0 && _flow.ShowEmptyConsoles;
-    public bool ShowList => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count > 0;
+    public bool ShowList => IsConsoles && !HasError && _flow.Consoles.Count > 0; // stays up while a refresh runs (IsRefreshing)
     public string DisplayName => AppPaths.DisplayName;
     public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
     public IReadOnlyList<ConsoleItemViewModel> Consoles { get; private set; } = [];

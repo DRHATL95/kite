@@ -1,6 +1,7 @@
 using Kite.App.Tests.Render;
 using Kite.App.ViewModels;
 using Kite.Core.Consoles;
+using Kite.Core.SignIn;
 
 namespace Kite.App.Tests;
 
@@ -61,5 +62,28 @@ public sealed class ConsoleListViewModelTests
         Assert.Null(vm.HeroConsole);
         Assert.Empty(vm.OtherConsoles);
         Assert.False(vm.HasOtherConsoles);
+    }
+
+    [Fact]
+    public void Refresh_keeps_the_list_visible()
+    {
+        var flow = Fixtures.ConsoleFlow(("A", "XboxSeriesX", "On", false), ("B", "XboxSeriesX", "Off", false));
+        flow.RefreshClicked();
+        var vm = Fixtures.ForFlow(flow);
+        Assert.True(vm.ShowList);
+        Assert.False(vm.ShowLoading);
+        Assert.True(vm.IsRefreshing);
+    }
+
+    [Fact]
+    public void First_load_shows_loading()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnSignedIn();
+        var vm = Fixtures.ForFlow(flow);
+        Assert.True(vm.ShowLoading);
+        Assert.False(vm.ShowList);
+        Assert.False(vm.IsRefreshing);
     }
 }
