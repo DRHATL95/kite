@@ -254,25 +254,6 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
-    public void Toggle_failed_reverts_the_flip_and_allows_another_toggle()
-    {
-        var s = Live();
-        Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
-        s.ToggleFailed();
-        Assert.False(s.VideoHidden);
-        Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
-        Assert.True(s.VideoHidden);
-    }
-
-    [Fact]
-    public void Toggle_failed_without_a_toggle_in_flight_is_a_no_op()
-    {
-        var s = Live();
-        s.ToggleFailed();
-        Assert.False(s.VideoHidden);
-    }
-
-    [Fact]
     public void Can_toggle_video_only_while_streaming()
     {
         var s = new StreamSession(new XboxConsole("F1", "Den", "XboxSeriesX", "On", false, "/p"), false);

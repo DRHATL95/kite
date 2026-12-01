@@ -26,7 +26,6 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
 
     private bool _connected;
     private bool _firstFrame;
-    private bool _toggling;
 
     public StreamPhase Phase { get; private set; } = StreamPhase.Connecting;
     public int Attempt { get; private set; }
@@ -128,24 +127,15 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     /// <summary>True when <see cref="ToggleVideo"/> would be accepted.</summary>
     public bool CanToggleVideo => Phase == StreamPhase.Streaming && !AudioOnly;
 
-    /// <summary>Hide or show video. Instant: the session stays up, so no splash and no reconnect follow.</summary>
+    /// <summary>
+    /// Hide or show video. Instant: the session stays up, so no splash and no reconnect follow. If the engine
+    /// refuses the command, toggling again undoes the flip.
+    /// </summary>
     public StreamCommand ToggleVideo()
     {
         if (!CanToggleVideo) return StreamCommand.None;
-        _toggling = true; // until the engine has taken it (see ToggleFailed)
         VideoHidden = !VideoHidden;
         return StreamCommand.SetVideo;
-    }
-
-    /// <summary>
-    /// The engine refused the <see cref="ToggleVideo"/> just sent: undo the flip. Call it only straight after that
-    /// toggle; without one it is a no-op.
-    /// </summary>
-    public void ToggleFailed()
-    {
-        if (!_toggling) return;
-        _toggling = false;
-        VideoHidden = !VideoHidden;
     }
 
     private StreamCommand End()

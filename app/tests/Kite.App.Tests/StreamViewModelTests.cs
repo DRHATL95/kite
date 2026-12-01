@@ -159,10 +159,15 @@ public sealed class StreamViewModelTests
     [Fact]
     public void A_refused_video_toggle_is_reverted()
     {
-        var (vm, _, _) = Live(engine: new FakeEngine { FailSetVideo = true });
+        var engine = new FakeEngine { FailSetVideo = true };
+        var (vm, _, _) = Live(engine: engine);
         vm.ToggleVideoCommand.Execute(null);
         Assert.False(vm.VideoHidden);
         Assert.Equal("Hide Video", vm.HideVideoLabel);
+        Assert.Single(engine.Calls, "SetVideoEnabled False"); // the undo is local, not a second engine call
+        vm.ToggleVideoCommand.Execute(null);                 // and the next click still hides
+        Assert.False(vm.VideoHidden);
+        Assert.Equal(2, engine.Calls.Count(c => c == "SetVideoEnabled False"));
     }
 
     [Fact]
