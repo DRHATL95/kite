@@ -1,5 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
   <Grid x:Name="Root" RowDefinitions="Auto,*,Auto">
+    <!-- No video: the theme, not black, behind every row, incl. the bar's row while the bar is hidden. -->
+    <Border Grid.RowSpan="3" Background="{DynamicResource Bg}" IsVisible="{Binding !ShowVideo}" />
     <!-- Status strip -->
     <Border Grid.Row="0" IsVisible="{Binding ShowStatusStrip}" Background="{DynamicResource Surface}" Padding="12,6">
       <DockPanel>
