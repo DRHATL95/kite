@@ -41,6 +41,52 @@ impl KeyframeRecovery {
         }
         self.awaiting && due
     }
+
+    /// Keep asking for a keyframe until one arrives, as after a lost frame (used
+    /// when video is shown again: the decoder needs a fresh reference).
+    pub fn expect_keyframe(&mut self) {
+        self.awaiting = true;
+    }
+}
+
+/// Whether received video reaches the decoder. Hide Video is local: the session and
+/// its RTP keep running (so do clips), only decoding and drawing stop. Shown again,
+/// nothing is decoded until a keyframe, since the frames in between are gone.
+#[derive(Debug, Default)]
+pub struct VideoGate {
+    hidden: bool,
+    awaiting_keyframe: bool,
+}
+
+impl VideoGate {
+    /// A gate for a session that starts with its video hidden or shown.
+    pub fn new(hidden: bool) -> Self {
+        Self {
+            hidden,
+            awaiting_keyframe: hidden,
+        }
+    }
+
+    pub fn hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Hide or show. Returns true when video was shown again: request a keyframe.
+    pub fn set_hidden(&mut self, hidden: bool) -> bool {
+        let shown = self.hidden && !hidden;
+        self.hidden = hidden;
+        self.awaiting_keyframe |= shown;
+        shown
+    }
+
+    /// Whether this received frame goes to the decoder.
+    pub fn decode(&mut self, keyframe: bool) -> bool {
+        if self.hidden || (self.awaiting_keyframe && !keyframe) {
+            return false;
+        }
+        self.awaiting_keyframe = false;
+        true
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +202,50 @@ impl Default for MediaWatchdog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_decoded_while_video_is_hidden() {
+        let mut gate = VideoGate::new(false);
+        assert!(gate.decode(false), "shown: every frame decodes");
+        assert!(!gate.set_hidden(true), "hiding asks for nothing");
+        assert!(!gate.decode(false));
+        assert!(!gate.decode(true), "not even a keyframe");
+    }
+
+    #[test]
+    fn showing_asks_for_a_keyframe_and_decodes_from_it() {
+        let mut gate = VideoGate::new(false);
+        gate.set_hidden(true);
+        assert!(gate.set_hidden(false), "shown again: request a keyframe");
+        assert!(!gate.decode(false), "a delta frame has no reference yet");
+        assert!(gate.decode(true));
+        assert!(gate.decode(false), "then everything decodes");
+        assert!(!gate.set_hidden(false), "already shown: nothing to ask for");
+    }
+
+    #[test]
+    fn a_session_that_starts_hidden_waits_for_a_keyframe_when_shown() {
+        let mut gate = VideoGate::new(true);
+        assert!(gate.hidden());
+        assert!(!gate.decode(true));
+        assert!(gate.set_hidden(false));
+        assert!(!gate.decode(false));
+        assert!(gate.decode(true));
+    }
+
+    #[test]
+    fn an_expected_keyframe_is_asked_for_until_it_arrives() {
+        let mut r = KeyframeRecovery::default();
+        r.expect_keyframe();
+        assert!(
+            r.on_frame(true, false, 0.0),
+            "first frame after showing asks"
+        );
+        assert!(!r.on_frame(true, false, 100.0), "rate limited");
+        assert!(r.on_frame(true, false, KEYFRAME_RETRY_MS), "asks again");
+        assert!(!r.on_frame(true, true, 300.0), "the keyframe ends it");
+        assert!(!r.on_frame(true, false, 1000.0));
+    }
 
     #[test]
     fn nudges_at_4s_then_7s_then_recovers_at_10s_if_no_frame() {
