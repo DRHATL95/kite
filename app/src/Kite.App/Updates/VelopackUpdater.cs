@@ -25,6 +25,8 @@ public sealed class VelopackUpdater(Action<Action> post, FileLog log)
     /// <summary>The newer version on <paramref name="channel"/>'s feed, or null (none, no feed, not installed, or the check failed, which is logged).</summary>
     public async Task<string?> CheckAsync(string channel, bool allowDowngrade)
     {
+        // InstallAsync must only ever apply the result of the most recent check, whatever this one finds.
+        (pendingManager, pending) = (null, null);
         try
         {
             var os = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? OSPlatform.Windows
