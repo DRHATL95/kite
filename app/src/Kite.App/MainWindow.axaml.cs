@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Kite.App.ViewModels;
 using Kite.Core;
 using Kite.Core.Stream;
@@ -80,9 +81,12 @@ public partial class MainWindow : Window
         try
         {
             if (!down) _appKeysDown.Remove(e.PhysicalKey);
-            // Settings is never open over a stream; its Esc only closes it.
+            // Settings is never open over a stream; its Esc only closes it, or first an open dropdown
+            // (left unhandled so the ComboBox closes it).
             if (down && e.Key == Key.Escape && _vm is { SettingsOpen: true })
             {
+                if (e.Source is ILogical source && source.FindLogicalAncestorOfType<ComboBox>(includeSelf: true) is { IsDropDownOpen: true })
+                    return;
                 _vm.CloseSettings();
                 e.Handled = true;
                 return;
