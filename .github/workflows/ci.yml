@@ -130,3 +130,70 @@ jobs:
       # runs the unit tests only.
       - name: cargo test (native-webrtc)
         run: cargo test --workspace --features native-webrtc
+
+  # The Kite 2.0 Avalonia app (app/). No job built it before, so #189's Linux
+  # staging bug (liblibkite.so never copied, 7 engine tests failing) went unseen.
+  # Linux builds libkite with the media stack exactly as a developer does:
+  # Kite.Engine's BuildNativeKite step runs cargo, with Ubuntu's FFmpeg.
+  dotnet-linux:
+    name: dotnet (app, linux, native-webrtc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # Same packages and dead-mirror workaround as rust-native-webrtc above.
+      - name: Install native media + GTK build deps
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
+          for attempt in 1 2 3; do
+            sudo timeout 240 apt-get $APT_OPTS update && break
+            echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
+            sudo rm -rf /var/lib/apt/lists/*
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends \
+            pkg-config libclang-dev libssl-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev \
+            libavdevice-dev libswscale-dev libswresample-dev \
+            libopus-dev libasound2-dev libudev-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - name: dotnet build
+        run: dotnet build app/Kite.slnx
+      - name: dotnet test
+        run: dotnet test app/Kite.slnx --no-build
+
+  # Windows has no FFmpeg in CI, so libkite is built without the media stack and
+  # staged by hand (SkipBuildNativeKite skips the FFMPEG_DIR/LIBCLANG_PATH checks).
+  # Every test runs except the two that list audio devices, which need the media
+  # stack and are covered by dotnet-linux.
+  # shortcut: no media stack on Windows; build libkite with native-webrtc here once
+  # the Preview packaging job brings a Windows FFmpeg, and drop the filter.
+  dotnet-windows:
+    name: dotnet (app, windows, no media stack)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and stage libkite (default features)
+        shell: bash
+        run: |
+          cargo build -p libkite --release
+          mkdir -p app/artifacts
+          cp target/release/libkite.dll app/artifacts/
+      - name: dotnet build
+        run: dotnet build app/Kite.slnx -p:SkipBuildNativeKite=true
+      - name: dotnet test
+        run: >-
+          dotnet test app/Kite.slnx --no-build
+          --filter "FullyQualifiedName!=Kite.Engine.Tests.KiteEngineTests.Lists_audio_outputs&FullyQualifiedName!=Kite.Engine.Tests.KiteEngineTests.Callback_exception_is_caught_and_logged"
