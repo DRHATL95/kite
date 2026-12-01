@@ -28,8 +28,6 @@ public sealed class StreamViewModel : ObservableObject
     private bool _finished, _connected, _clipPending, _hudOpen, _immersive, _fullscreen, _controlsVisible = true;
     private int _volumePct, _lastNonZero;
     private double _savedVolume;
-    private string? _toastText, _toastPath;
-    private int _toastGen;
 
     /// <param name="saveVolume">Persists the volume (0–1); called on slider release, mute and at the end.</param>
     /// <param name="logError">Where failures go (the app log in the app).</param>
@@ -54,15 +52,13 @@ public sealed class StreamViewModel : ObservableObject
         ImmersiveCommand = new RelayCommand(() => IsImmersive = !IsImmersive);
         FullscreenCommand = new RelayCommand(() => ToggleFullscreen?.Invoke());
         HudCommand = new RelayCommand(ToggleHud);
-        DismissToastCommand = new RelayCommand(() => SetToast(null, null));
-        RevealCommand = new RelayCommand(() => { if (_toastPath is { } p) Reveal?.Invoke(p); });
     }
 
     /// <summary>Called once, when the session reaches Ended (failed: false) or Failed (failed: true).</summary>
     public Action<string?, bool>? Finished { get; init; }
 
-    /// <summary>Opens the folder of a saved clip.</summary>
-    public Action<string>? Reveal { get; init; }
+    /// <summary>Raises a toast: text, the saved file's path (offers Reveal), and whether it is an error.</summary>
+    public Action<string, string?, bool>? RaiseToast { get; init; }
 
     public Action? ToggleFullscreen { get; init; }
 
@@ -177,11 +173,6 @@ public sealed class StreamViewModel : ObservableObject
     }
     public double ControlsOpacity => _controlsVisible ? 1 : 0;
 
-    // Clip toast
-    public string? ToastText => _toastText;
-    public bool ShowToast => _toastText is not null;
-    public bool ShowReveal => _toastPath is not null;
-
     // HUD
     public bool ShowHudPill => _settings.ShowDiagnosticsHud;
     public bool HudOpen => _settings.ShowDiagnosticsHud && _hudOpen;
@@ -210,8 +201,6 @@ public sealed class StreamViewModel : ObservableObject
     public ICommand FullscreenCommand { get; }
     public ICommand ClipCommand => _clip;
     public ICommand HudCommand { get; }
-    public ICommand DismissToastCommand { get; }
-    public ICommand RevealCommand { get; }
 
     /// <summary>Play: the controller mapping, then Connect with the options from settings.</summary>
     public void Start()
@@ -246,11 +235,11 @@ public sealed class StreamViewModel : ObservableObject
             case KiteEventKind.Disconnected: _session.OnDisconnected((EndReason)e.EndReason, e.Text); break;
             case KiteEventKind.ClipSaved when _clipPending:
                 _clipPending = false;
-                SetToast("Clip saved", e.Text);
+                Toast("Clip saved", e.Text, false);
                 break;
             case KiteEventKind.Error when _clipPending: // the engine's Error carries no origin: a pending clip owns it
                 _clipPending = false;
-                SetToast($"Clip failed: {ClipText(e.Text)}", null);
+                Toast($"Clip failed: {ClipText(e.Text)}", null, true);
                 break;
             case KiteEventKind.Error:
                 var wasFailed = _session.Phase == StreamPhase.Failed;
@@ -330,26 +319,15 @@ public sealed class StreamViewModel : ObservableObject
         if (Call("save clip", e => e.SaveClip(ClipDir)) is { } error)
         {
             _clipPending = false;
-            SetToast($"Clip failed: {ClipText(error)}", null);
+            Toast($"Clip failed: {ClipText(error)}", null, true);
         }
         _clip.RaiseCanExecuteChanged();
     }
 
-    private void SetToast(string? text, string? path)
+    private void Toast(string text, string? path, bool bad)
     {
-        _toastText = text;
-        _toastPath = text is null ? null : path;
-        Raise(nameof(ToastText));
-        Raise(nameof(ShowToast));
-        Raise(nameof(ShowReveal));
+        RaiseToast?.Invoke(text, path, bad);
         _clip.RaiseCanExecuteChanged();
-        if (text is not null) _ = HideToastLater(++_toastGen);
-    }
-
-    private async Task HideToastLater(int gen)
-    {
-        await Task.Delay(6000);
-        if (gen == _toastGen) SetToast(null, null);
     }
 
     /// <summary>Runs an engine call; returns null on success, else the failure (already logged).</summary>

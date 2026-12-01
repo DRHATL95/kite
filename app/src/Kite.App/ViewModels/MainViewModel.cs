@@ -30,6 +30,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Set by the app: shows a saved clip in the file manager.</summary>
     public Action<string>? RevealFile { get; set; }
 
+    /// <summary>The app's one toast, shown above every screen.</summary>
+    public ToastViewModel Toast { get; }
+
     /// <summary>Lives as long as the app, so the picked category is kept between visits.</summary>
     public SettingsViewModel Settings { get; }
 
@@ -43,6 +46,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(KiteEngine? engine)
     {
         _engine = engine;
+        Toast = new ToastViewModel(path => RevealFile?.Invoke(path));
         _signIn = new(() => Run(_flow.SignInClicked()), () => !_flow.IsBusy);
         _tryAgain = new(() => Run(_flow.TryAgainClicked()), () => !_flow.IsBusy);
         _back = new(() => Run(_flow.BackToStartClicked()), () => !_flow.IsBusy);
@@ -232,7 +236,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Finished = (message, failed) => OnStreamFinished(stream!, message, failed),
             ToggleFullscreen = () => ToggleFullscreen?.Invoke(),
-            Reveal = path => RevealFile?.Invoke(path),
+            RaiseToast = Toast.Show,
         };
         Stream = stream;
         stream.Start();

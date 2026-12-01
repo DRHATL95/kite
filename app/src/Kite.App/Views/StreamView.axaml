@@ -63,14 +63,6 @@
       </Border>
       <Button Content="HUD" IsVisible="{Binding ShowHudPill}" Command="{Binding HudCommand}" CornerRadius="{StaticResource RadiusPill}" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
-      <!-- Clip toast -->
-      <Border IsVisible="{Binding ShowToast}" Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="12,8" Margin="0,0,0,72" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-        <StackPanel Orientation="Horizontal" Spacing="12">
-          <TextBlock Text="{Binding ToastText}" VerticalAlignment="Center" />
-          <Button Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
-          <Button Content="×" Command="{Binding DismissToastCommand}" ToolTip.Tip="Dismiss" />
-        </StackPanel>
-      </Border>
     </Panel>
 
     <!-- Controls bar: docked in row 2, floated over the video in immersive (code-behind moves it) -->
