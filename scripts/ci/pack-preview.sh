@@ -122,6 +122,8 @@ bundle_linux_libs() {
   out="$(env -u LD_LIBRARY_PATH ldd "$pub/liblibkite.so")"
   echo "$out"
   if grep -q 'not found' <<<"$out"; then echo "pack-preview: ldd reports unresolved libraries" >&2; bad=1; fi
+  # no libav line at all (libkite built without FFmpeg) would make the loop below pass without checking anything
+  grep -qE "$LINUX_FFMPEG_RE" <<<"$out" || { echo "pack-preview: ldd of liblibkite.so lists no libav*/libsw* library" >&2; bad=1; }
   local real; real="$(realpath "$pub")"
   while read -r path; do
     case "$(dirname "$(realpath "$path")")" in "$real") ;; *) echo "pack-preview: FFmpeg lib resolves outside publishDir: $path" >&2; bad=1;; esac
