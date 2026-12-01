@@ -20,6 +20,10 @@ pub enum XboxError {
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
 
+    /// xHome answered 401 or 403: the gsToken was refused.
+    #[error("Rejected by xHome: {0}")]
+    Rejected(String),
+
     #[error("Invalid response: {0}")]
     InvalidResponse(String),
 

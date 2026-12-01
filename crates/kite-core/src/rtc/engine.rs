@@ -28,7 +28,7 @@ use super::stats::{STATS_SAMPLE_MS, StatsAccumulator};
 use super::stun;
 use super::transport::Transport;
 use super::watchdog::{
-    KeyframeRecovery, MONITOR_TICK_MS, MediaWatchdog, WatchdogAction, WatchdogReason,
+    KeyframeRecovery, MONITOR_TICK_MS, MediaWatchdog, VideoGate, WatchdogAction, WatchdogReason,
 };
 use super::{EndReason, Result, RtcError, RtcEvent};
 use crate::rtc::input::{GamepadFrame, encode_client_metadata, encode_gamepad};
@@ -59,8 +59,9 @@ pub enum EngineCommand {
     SetVolume(f32),
     /// Play audio on the output device with this friendly name ("" = system default).
     SetAudioDevice(String),
-    /// Turn video off or on. The session is replaced by an audio-only one (or back),
-    /// so the console stops sending video while it is off.
+    /// Hide or show video, locally: the session keeps running and the console keeps
+    /// sending video (clips keep it), but nothing is decoded or drawn while hidden.
+    /// Shown again, a keyframe is requested.
     SetVideoEnabled(bool),
     Disconnect,
 }
@@ -119,10 +120,10 @@ impl RtcHandle {
             .send(EngineCommand::SetAudioDevice(name.to_owned()));
     }
 
-    /// Turn video off or back on. The engine reconnects as audio-only (or back), so
-    /// the console stops sending video: sound pauses for about 5 s at each
-    /// switch, and the host sees `Connecting`, `Connected`, `FirstFrame` again.
-    /// Ignored for an audio-only stream. No-ops if gone.
+    /// Hide or show video without touching the session: sound carries on, no
+    /// events are sent, and the picture returns within about one keyframe of
+    /// showing it. The console still sends video while hidden (only an audio-only
+    /// connect saves that bandwidth). Ignored for an audio-only stream. No-ops if gone.
     pub fn set_video_enabled(&self, enabled: bool) {
         let _ = self.cmd_tx.send(EngineCommand::SetVideoEnabled(enabled));
     }
@@ -150,6 +151,26 @@ pub fn spawn(
     frame_sink: Option<Arc<SharedFrame>>,
     options: StreamOptions,
 ) -> Result<RtcHandle> {
+    spawn_with_login(
+        auth,
+        server_id,
+        play_path,
+        frame_sink,
+        options,
+        Arc::default(),
+    )
+}
+
+/// [`spawn`], reusing the xHome login in `logins` while it is valid (and keeping
+/// the one it makes), so a Play does not log in again.
+pub fn spawn_with_login(
+    auth: crate::auth::XboxAuth,
+    server_id: String,
+    play_path: Option<String>,
+    frame_sink: Option<Arc<SharedFrame>>,
+    options: StreamOptions,
+    logins: Arc<crate::xhome::LoginCache>,
+) -> Result<RtcHandle> {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (event_tx, events) = mpsc::unbounded_channel();
     let join = std::thread::Builder::new()
@@ -162,6 +183,7 @@ pub fn spawn(
             rt.block_on(async move {
                 if let Err(e) = drive(
                     auth,
+                    logins,
                     server_id,
                     play_path,
                     cmd_rx,
@@ -187,8 +209,10 @@ pub fn spawn(
 }
 
 /// Build the production seams then run the reconnect loop.
+#[allow(clippy::too_many_arguments)]
 async fn drive(
     auth: crate::auth::XboxAuth,
+    logins: Arc<crate::xhome::LoginCache>,
     server_id: String,
     play_path: Option<String>,
     mut cmd_rx: mpsc::UnboundedReceiver<EngineCommand>,
@@ -196,7 +220,7 @@ async fn drive(
     frame_sink: Option<Arc<SharedFrame>>,
     options: StreamOptions,
 ) -> Result<()> {
-    let signaling = super::signaling::XHomeSignaling::connect(auth).await?;
+    let signaling = super::signaling::XHomeSignaling::connect(auth, logins).await?;
     let local_ip = discover_local_ip()?;
     let mut state = ConnectionState::new();
     let mut live = Live {
@@ -231,8 +255,6 @@ async fn drive(
 
         match outcome {
             SessionEnd::UserDisconnect => return Ok(()),
-            // Not a drop: connect again at once, with or without video.
-            SessionEnd::VideoSwitched => {}
             SessionEnd::ConsoleEnded(detail) => {
                 // Deliberate: reconnecting would fight whoever ended it.
                 let _ = event_tx.send(RtcEvent::Disconnected {
@@ -294,8 +316,6 @@ enum SessionEnd {
     /// The console ended the session on purpose; not retried.
     ConsoleEnded(String),
     Dropped(EndReason, String),
-    /// The host turned video off or on; the next session has the new setting.
-    VideoSwitched,
 }
 
 /// One connect → stream lifecycle. Returns when the session ends.
@@ -312,8 +332,8 @@ async fn connect_and_stream<S: Signaling, T: Transport>(
     options: &StreamOptions,
     live: &mut Live,
 ) -> SessionEnd {
-    // Video off is an audio-only session, so the console stops sending video.
-    let audio_only = options.audio_only || !live.video_enabled;
+    // Hide Video is local (see `VideoGate`): only an audio-only Play drops video.
+    let audio_only = options.audio_only;
     match connect(
         signaling, transport, server_id, play_path, options, audio_only,
     )
@@ -586,9 +606,9 @@ async fn stream<S: Signaling, T: Transport>(
                     state.on_connected();
                 }
 
-                // Arm the watchdog once the handshake is ready (channels up). Not for
-                // audio-only: no video is coming.
-                if !watchdog_armed && !audio_only && seq.is_ready() {
+                // Arm the watchdog once the handshake is ready (channels up). Not
+                // while nothing is decoded (audio-only, or video hidden).
+                if !watchdog_armed && media.decoding() && seq.is_ready() {
                     watchdog.arm(t);
                     watchdog_armed = true;
                     // Ask for an IDR immediately so the first frame doesn't wait
@@ -651,7 +671,7 @@ async fn stream<S: Signaling, T: Transport>(
                     {
                         ring.set_video_size(width, height);
                     }
-                    stats.set_video_paused(audio_only);
+                    stats.set_video_paused(!media.decoding());
                     let _ = event_tx.send(RtcEvent::Stats(stats.sample(t)));
                 }
             }
@@ -687,12 +707,28 @@ async fn stream<S: Signaling, T: Transport>(
                 Some(EngineCommand::SetVideoEnabled(on)) => {
                     if on != live.video_enabled && !options.audio_only {
                         live.video_enabled = on;
-                        // Leave black, not the last frame, while the new session starts.
-                        media.publish.store(false, Ordering::Relaxed);
-                        if let Some(sink) = &media.frame_sink {
-                            sink.clear();
+                        if media.gate.set_hidden(!on) {
+                            tracing::info!("video shown, keyframe requested");
+                            media.publish.store(true, Ordering::Relaxed);
+                            // Asked again until it arrives; the watchdog re-arms on
+                            // the next tick and asks too.
+                            media.keyframe_recovery.expect_keyframe();
+                            if let Ok(bytes) = serde_json::to_vec(&keyframe_request()) {
+                                apply_write(&mut rtc, &ids, &ChannelWrite {
+                                    label: ChannelLabel::Control,
+                                    bytes,
+                                });
+                            }
+                        } else {
+                            tracing::info!("video hidden (session kept)");
+                            // Black, not the last frame, when it is shown again.
+                            media.publish.store(false, Ordering::Relaxed);
+                            if let Some(sink) = &media.frame_sink {
+                                sink.clear();
+                            }
+                            // No frames are decoded now: that is not a stall.
+                            watchdog_armed = false;
                         }
-                        return SessionEnd::VideoSwitched;
                     }
                 }
             },
@@ -881,6 +917,8 @@ struct MediaPipeline {
     /// `None` when clipping is off.
     clip_ring: Option<ClipRing>,
     keyframe_recovery: KeyframeRecovery,
+    /// Hide Video: whether received video is decoded.
+    gate: VideoGate,
     frame_sink: Option<Arc<SharedFrame>>,
     audio_only: bool,
     /// `FirstFrame` was sent for this session, by the decode thread or by audio.
@@ -914,7 +952,9 @@ impl MediaPipeline {
             sink.set_volume(live.volume);
         }
         let announced = Arc::new(AtomicBool::new(false));
-        let publish = Arc::new(AtomicBool::new(true));
+        // A reconnect while video is hidden keeps it hidden.
+        let hidden = !audio_only && !live.video_enabled;
+        let publish = Arc::new(AtomicBool::new(!hidden));
         Self {
             video_mid,
             audio_mid,
@@ -934,6 +974,7 @@ impl MediaPipeline {
             // No picture, no clip: and with no video, nothing would ever trim the ring.
             clip_ring: (!audio_only && options.clip_seconds > 0).then(|| clip_ring(options)),
             keyframe_recovery: KeyframeRecovery::default(),
+            gate: VideoGate::new(hidden),
             frame_sink,
             audio_only,
             announced,
@@ -979,13 +1020,18 @@ impl MediaPipeline {
         }
     }
 
+    /// Whether received video is being decoded: not audio-only, and not hidden.
+    fn decoding(&self) -> bool {
+        !self.audio_only && !self.gate.hidden()
+    }
+
     /// Whether the media this session is meant to play has started arriving: video,
     /// or sound when no video is being decoded.
     fn flowing(&self) -> bool {
-        if self.audio_only {
-            self.audio_seen
-        } else {
+        if self.decoding() {
             self.video_frames() > 0
+        } else {
+            self.audio_seen
         }
     }
 
@@ -1076,7 +1122,9 @@ fn handle_event(
                 // Hand the access unit to the decode thread (non-blocking) so the
                 // engine loop keeps draining the socket. Decode, the frame
                 // counter, FirstFrame, and GL publishing all happen on the worker.
-                if let Some(v) = &media.video {
+                if let Some(v) = &media.video
+                    && media.gate.decode(data.is_keyframe())
+                {
                     v.feed(data.data.to_vec(), pts, data.is_keyframe());
                 }
                 if media
@@ -1100,7 +1148,7 @@ fn handle_event(
                 media.audio_seen = true;
                 // With no video being decoded, sound is what tells the host the
                 // stream is up.
-                if media.audio_only && !media.announced.swap(true, Ordering::Relaxed) {
+                if !media.decoding() && !media.announced.swap(true, Ordering::Relaxed) {
                     let _ = media.event_tx.send(RtcEvent::FirstFrame);
                 }
                 let a_pts = media_time_micros(&data);

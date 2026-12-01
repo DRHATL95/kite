@@ -308,7 +308,7 @@ public sealed class StreamViewModel : ObservableObject
     private void ToggleVideo()
     {
         if (_session.ToggleVideo() != StreamCommand.SetVideo) return;
-        if (Call("set video", e => e.SetVideoEnabled(!_session.VideoHidden)) is not null) _session.ToggleFailed();
+        if (Call("set video", e => e.SetVideoEnabled(!_session.VideoHidden)) is not null) _session.ToggleVideo(); // refused: flip back
         if (_session.VideoHidden) IsImmersive = false; // its button is gone with the video
         Changed();
     }

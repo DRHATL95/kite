@@ -138,12 +138,36 @@ public sealed class StreamViewModelTests
     }
 
     [Fact]
+    public void Hide_and_show_video_tell_the_engine_and_keep_the_stream_up()
+    {
+        var (vm, engine, _) = Live();
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Contains("SetVideoEnabled False", engine.Calls);
+        Assert.True(vm.VideoHidden);
+        Assert.False(vm.ShowSplash);
+        Assert.True(vm.ShowAudioPanel);
+        Assert.Equal("Streaming", vm.StatusLabel);
+        Assert.True(vm.ToggleVideoCommand.CanExecute(null));
+
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Equal("SetVideoEnabled True", engine.Calls[^1]);
+        Assert.True(vm.ShowVideo);
+        Assert.False(vm.ShowSplash);
+        Assert.Equal("Hide Video", vm.HideVideoLabel);
+    }
+
+    [Fact]
     public void A_refused_video_toggle_is_reverted()
     {
-        var (vm, _, _) = Live(engine: new FakeEngine { FailSetVideo = true });
+        var engine = new FakeEngine { FailSetVideo = true };
+        var (vm, _, _) = Live(engine: engine);
         vm.ToggleVideoCommand.Execute(null);
         Assert.False(vm.VideoHidden);
         Assert.Equal("Hide Video", vm.HideVideoLabel);
+        Assert.Single(engine.Calls, "SetVideoEnabled False"); // the undo is local, not a second engine call
+        vm.ToggleVideoCommand.Execute(null);                 // and the next click still hides
+        Assert.False(vm.VideoHidden);
+        Assert.Equal(2, engine.Calls.Count(c => c == "SetVideoEnabled False"));
     }
 
     [Fact]

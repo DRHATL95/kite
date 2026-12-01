@@ -753,6 +753,15 @@ impl XboxAuth {
         }
     }
 
+    /// The signed-in account's XSTS user hash, `None` when there are no tokens.
+    pub async fn user_hash(&self) -> Option<String> {
+        self.tokens
+            .lock()
+            .await
+            .as_ref()
+            .map(|t| t.user_hash.clone())
+    }
+
     /// Get authorization header value for API requests
     pub async fn get_auth_header(&self) -> Result<String> {
         let tokens = self
