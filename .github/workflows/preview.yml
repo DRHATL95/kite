@@ -11,8 +11,13 @@ name: preview
 # those belong to the 1.x release.yml. See scripts/ci/publish-preview.sh, which refuses them.
 #
 # Only the publish job holds a token that can write: contents: write, GITHUB_TOKEN, and the
-# kite-preview environment (create it under Settings > Environments, and add required
-# reviewers there if you want a gate on every publish).
+# kite-preview environment. PRECONDITION OF MERGING THIS FILE: the kite-preview environment
+# (Settings > Environments) must already exist with the repo owner as a required reviewer and
+# deployment branches and tags limited to branch dev and tag pattern preview-v*. A missing
+# environment is auto-created UNPROTECTED on first use, and publish would then run ungated.
+#
+# Actions are pinned to full commit SHAs (tag in the trailing comment), because this workflow
+# builds the payloads the app auto-updates from. Dependabot (github-actions) bumps the pins.
 on:
   push:
     branches: [dev]
@@ -47,15 +52,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # First, so a malformed preview-v tag fails in seconds, not after the FFmpeg build.
       - name: Compute version + channel
         id: v
         shell: bash
         run: bash scripts/ci/preview-version.sh >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-dotnet@v6
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       # Same FFmpeg, LLVM and vswhere steps as ci.yml's dotnet-windows job.
@@ -89,7 +96,7 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: bash scripts/ci/pack-preview.sh win "$VERSION" preview/publish preview/out
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-win
           if-no-files-found: error
@@ -102,14 +109,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # First, so a malformed preview-v tag fails in seconds, not after the FFmpeg build.
       - name: Compute version + channel
         id: v
         run: bash scripts/ci/preview-version.sh >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-dotnet@v6
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       # ci.yml's dotnet-linux packages, minus the distro libav*-dev: FFmpeg comes from
@@ -148,7 +157,7 @@ jobs:
       # and what it was built from must all be ELF. Glob unmatched -> file fails -> job fails.
       - name: Check the AppImage and its executables are ELF
         run: bash scripts/ci/check-elf.sh preview/out/*.AppImage preview/publish/Kite.App preview/publish/liblibkite.so
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-linux
           if-no-files-found: error
@@ -169,7 +178,7 @@ jobs:
       RELEASES_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history + tags so the notes can diff against the previous commit/tag.
           fetch-depth: 0
@@ -211,13 +220,13 @@ jobs:
       # A job that failed or was skipped has no artifact; its release is left as it was.
       - name: Fetch the Windows packages
         if: ${{ steps.v.outputs.publish == 'true' && needs.windows.result == 'success' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: preview-win
           path: preview-win
       - name: Fetch the Linux packages
         if: ${{ steps.v.outputs.publish == 'true' && needs.linux.result == 'success' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: preview-linux
           path: preview-linux
