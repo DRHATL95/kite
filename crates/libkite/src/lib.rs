@@ -617,13 +617,14 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
             if !auth.load_cached_tokens().await.map_err(|e| e.to_string())? {
                 return Err("not signed in".to_string());
             }
-            let (epoch, cached) = logins.get(std::time::Instant::now());
+            let user_hash = auth.user_hash().await;
+            let (epoch, cached) = logins.get(user_hash.as_deref(), std::time::Instant::now());
             let mut client = match cached {
                 Some(login) => XHomeClient::with_login(auth, login),
                 None => XHomeClient::new(auth),
             };
             let consoles = client.get_consoles().await;
-            // Logged in (or again, after a refusal): the next Play reuses it.
+            // The login the next Play reuses; none after a refused or failed login.
             logins.store(epoch, client.current_login());
             let consoles = consoles.map_err(|e| e.to_string())?;
             serde_json::to_string(&consoles).map_err(|e| e.to_string())

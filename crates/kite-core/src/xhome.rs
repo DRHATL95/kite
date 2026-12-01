@@ -69,6 +69,8 @@ pub struct XHomeClient {
     gs_token: Option<String>,
     api_base: Option<String>,
     expires_at: Option<Instant>,
+    /// The XSTS user hash the gsToken was minted for.
+    user_hash: Option<String>,
 }
 
 /// What an xHome login yields: the region to talk to and the gsToken for it.
@@ -77,6 +79,8 @@ pub struct XHomeLogin {
     pub gs_token: String,
     pub api_base: String,
     pub expires_at: Instant,
+    /// The account (XSTS user hash) it belongs to.
+    pub user_hash: String,
 }
 
 /// A cached login is not reused when it has less than this left, so a Play that
@@ -87,9 +91,10 @@ pub const LOGIN_REUSE_MARGIN: Duration = Duration::from_secs(15 * 60);
 const DEFAULT_LOGIN_SECS: u64 = 3600;
 
 impl XHomeLogin {
-    /// Whether this login can still be used for a new request at `now`.
-    pub fn usable_at(&self, now: Instant) -> bool {
-        now + LOGIN_REUSE_MARGIN < self.expires_at
+    /// Whether this login can still be used at `now` by the account `user_hash`
+    /// (the one in the current tokens; `None` when there are none).
+    pub fn usable_for(&self, user_hash: Option<&str>, now: Instant) -> bool {
+        user_hash == Some(self.user_hash.as_str()) && now + LOGIN_REUSE_MARGIN < self.expires_at
     }
 }
 
@@ -106,17 +111,23 @@ struct CacheState {
 }
 
 impl LoginCache {
-    /// The cached login if it is usable at `now`, and the epoch to pass to `store`.
-    pub fn get(&self, now: Instant) -> (u64, Option<XHomeLogin>) {
+    /// The cached login if `user_hash`'s account can use it at `now`, and the epoch
+    /// to pass to `store`.
+    pub fn get(&self, user_hash: Option<&str>, now: Instant) -> (u64, Option<XHomeLogin>) {
         let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let login = state.login.as_ref().filter(|l| l.usable_at(now)).cloned();
+        let login = state
+            .login
+            .as_ref()
+            .filter(|l| l.usable_for(user_hash, now))
+            .cloned();
         (state.epoch, login)
     }
 
-    /// Keep `login`, unless the cache was cleared since `epoch` was read.
+    /// Replace the cached login with the client's (`None`, after a refused or failed
+    /// login, empties it), unless the cache was cleared since `epoch` was read.
     pub fn store(&self, epoch: u64, login: Option<XHomeLogin>) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.epoch == epoch && login.is_some() {
+        if state.epoch == epoch {
             state.login = login;
         }
     }
@@ -309,6 +320,7 @@ impl XHomeClient {
             gs_token: None,
             api_base: None,
             expires_at: None,
+            user_hash: None,
         }
     }
 
@@ -318,6 +330,7 @@ impl XHomeClient {
             gs_token: Some(login.gs_token),
             api_base: Some(login.api_base),
             expires_at: Some(login.expires_at),
+            user_hash: Some(login.user_hash),
             ..Self::new(auth)
         }
     }
@@ -328,7 +341,16 @@ impl XHomeClient {
             gs_token: self.gs_token.clone()?,
             api_base: self.api_base.clone()?,
             expires_at: self.expires_at?,
+            user_hash: self.user_hash.clone()?,
         })
+    }
+
+    /// Drop the login this client holds, so it is neither used nor cached again.
+    fn forget_login(&mut self) {
+        self.gs_token = None;
+        self.api_base = None;
+        self.expires_at = None;
+        self.user_hash = None;
     }
 
     /// Login to xHome service and get game streaming token
@@ -336,6 +358,7 @@ impl XHomeClient {
         info!("Logging into xHome service");
 
         let auth_header = self.auth.get_auth_header().await?;
+        let user_hash = self.auth.user_hash().await;
 
         // First, we need to get a GSSV token for xhome
         let login_url = "https://xhome.gssv-play-prod.xboxlive.com/v2/login/user";
@@ -367,20 +390,20 @@ impl XHomeClient {
             XboxError::ConnectionError(format!("Failed to parse login response: {}", e))
         })?;
 
-        // Store the gs_token and base URL from the first region
-        let lifetime = login_response
-            .duration_in_seconds
-            .unwrap_or(DEFAULT_LOGIN_SECS);
-        self.expires_at = Some(Instant::now() + Duration::from_secs(lifetime));
-        self.gs_token = Some(login_response.gs_token);
-        if let Some(region) = login_response.offering_settings.regions.first() {
-            self.api_base = Some(region.base_uri.clone());
-            info!("Connected to xHome region: {}", region.base_uri);
-        } else {
+        // Store the gs_token and base URL from the first region, all or nothing.
+        let Some(region) = login_response.offering_settings.regions.first() else {
             return Err(XboxError::ConnectionError(
                 "No regions available".to_string(),
             ));
-        }
+        };
+        let lifetime = login_response
+            .duration_in_seconds
+            .unwrap_or(DEFAULT_LOGIN_SECS);
+        info!("Connected to xHome region: {}", region.base_uri);
+        self.api_base = Some(region.base_uri.clone());
+        self.expires_at = Some(Instant::now() + Duration::from_secs(lifetime));
+        self.gs_token = Some(login_response.gs_token);
+        self.user_hash = user_hash;
 
         Ok(())
     }
@@ -388,6 +411,8 @@ impl XHomeClient {
     /// Log in again after xHome refused the gsToken this client holds.
     async fn relogin(&mut self, error: &XboxError) -> Result<()> {
         info!("xHome refused the gsToken ({error}); logging in again");
+        // If the new login fails, the refused token must not be cached again.
+        self.forget_login();
         self.login().await
     }
 
@@ -1538,8 +1563,11 @@ mod tests {
             gs_token: "gs".into(),
             api_base: "https://region.example".into(),
             expires_at,
+            user_hash: "uhs".into(),
         }
     }
+
+    const ME: Option<&str> = Some("uhs");
 
     const HOUR: Duration = Duration::from_secs(3600);
 
@@ -1547,46 +1575,63 @@ mod tests {
     fn a_cached_login_is_reused_until_near_expiry() {
         let now = Instant::now();
         let cache = LoginCache::default();
-        assert!(cache.get(now).1.is_none(), "nothing cached yet");
+        assert!(cache.get(ME, now).1.is_none(), "nothing cached yet");
 
-        let (epoch, _) = cache.get(now);
+        let (epoch, _) = cache.get(ME, now);
         cache.store(epoch, Some(login(now + HOUR)));
-        assert_eq!(cache.get(now).1.map(|l| l.gs_token), Some("gs".into()));
+        assert_eq!(cache.get(ME, now).1.map(|l| l.gs_token), Some("gs".into()));
 
         // Inside the margin it counts as expired, so the Play logs in afresh.
-        assert!(cache.get(now + HOUR - LOGIN_REUSE_MARGIN).1.is_none());
-        assert!(cache.get(now + 2 * HOUR).1.is_none());
+        assert!(cache.get(ME, now + HOUR - LOGIN_REUSE_MARGIN).1.is_none());
+        assert!(cache.get(ME, now + 2 * HOUR).1.is_none());
     }
 
     #[test]
     fn clearing_forgets_the_login_and_drops_one_in_flight() {
         let now = Instant::now();
         let cache = LoginCache::default();
-        let (epoch, _) = cache.get(now);
+        let (epoch, _) = cache.get(ME, now);
         cache.store(epoch, Some(login(now + HOUR)));
         cache.clear();
-        assert!(cache.get(now).1.is_none(), "sign-out forgets it");
+        assert!(cache.get(ME, now).1.is_none(), "sign-out forgets it");
 
         // A login that started before the sign-out and finishes after it: not kept.
         cache.store(epoch, Some(login(now + HOUR)));
-        assert!(cache.get(now).1.is_none());
+        assert!(cache.get(ME, now).1.is_none());
 
-        let (epoch, _) = cache.get(now);
+        let (epoch, _) = cache.get(ME, now);
         cache.store(epoch, Some(login(now + HOUR)));
         assert!(
-            cache.get(now).1.is_some(),
+            cache.get(ME, now).1.is_some(),
             "a login after the sign-out is kept"
         );
     }
 
     #[test]
-    fn storing_nothing_keeps_the_cached_login() {
+    fn a_refused_login_is_not_cached_again() {
         let now = Instant::now();
         let cache = LoginCache::default();
-        let (epoch, _) = cache.get(now);
+        let (epoch, _) = cache.get(ME, now);
         cache.store(epoch, Some(login(now + HOUR)));
-        cache.store(epoch, None);
-        assert!(cache.get(now).1.is_some());
+
+        // xHome refused it: the client drops it before logging in again, so if that
+        // login fails there is nothing to hand back, and storing that empties the cache.
+        let mut client = XHomeClient::with_login(XboxAuth::new(), login(now + HOUR));
+        client.forget_login();
+        assert!(client.current_login().is_none());
+        cache.store(epoch, client.current_login());
+        assert!(cache.get(ME, now).1.is_none());
+    }
+
+    #[test]
+    fn a_login_is_only_reused_by_the_account_it_belongs_to() {
+        let now = Instant::now();
+        let cache = LoginCache::default();
+        let (epoch, _) = cache.get(ME, now);
+        cache.store(epoch, Some(login(now + HOUR)));
+        assert!(cache.get(Some("someone-else"), now).1.is_none());
+        assert!(cache.get(None, now).1.is_none(), "no tokens, no reuse");
+        assert!(cache.get(ME, now).1.is_some());
     }
 
     #[test]

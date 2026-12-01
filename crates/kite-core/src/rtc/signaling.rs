@@ -109,7 +109,8 @@ impl XHomeSignaling {
     /// in `cache` while it is still valid. `auth` must already hold valid cached
     /// tokens (loaded via `XboxAuth::load_cached_tokens`).
     pub async fn connect(auth: XboxAuth, cache: Arc<LoginCache>) -> Result<Self> {
-        let (epoch, cached) = cache.get(Instant::now());
+        let user_hash = auth.user_hash().await;
+        let (epoch, cached) = cache.get(user_hash.as_deref(), Instant::now());
         let client = match cached {
             Some(login) => {
                 let left = login.expires_at.saturating_duration_since(Instant::now());
