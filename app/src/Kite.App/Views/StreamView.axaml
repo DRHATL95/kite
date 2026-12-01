@@ -4,8 +4,8 @@
     <Border Grid.Row="0" IsVisible="{Binding ShowStatusStrip}" Background="{DynamicResource Surface}" Padding="12,6">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasStats}">
-          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Classes="dim" Text="fps" /><TextBlock Classes="mono" Text="{Binding FpsText}" /></StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Classes="dim" Text="loss" /><TextBlock Classes="mono" Text="{Binding LossText}" Foreground="{Binding LossBrush}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowVideoStats}"><TextBlock Classes="dim" Text="fps" /><TextBlock Classes="mono" Text="{Binding FpsText}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ShowVideoStats}"><TextBlock Classes="dim" Text="loss" /><TextBlock Classes="mono" Text="{Binding LossText}" Foreground="{Binding LossBrush}" /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Classes="dim" Text="rtt" /><TextBlock Classes="mono" Text="{Binding RttText}" /></StackPanel>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -48,12 +48,12 @@
         <StackPanel Spacing="6">
           <TextBlock Classes="kicker" Text="DIAGNOSTICS" />
           <Grid ColumnDefinitions="Auto,16,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-            <TextBlock Grid.Row="0" Classes="dim" Text="FPS" /><TextBlock Grid.Row="0" Grid.Column="2" Classes="mono" Text="{Binding HudFps}" />
+            <TextBlock Grid.Row="0" Classes="dim" Text="FPS" IsVisible="{Binding ShowVideoStats}" /><TextBlock Grid.Row="0" Grid.Column="2" Classes="mono" Text="{Binding HudFps}" IsVisible="{Binding ShowVideoStats}" />
             <TextBlock Grid.Row="1" Classes="dim" Text="Resolution" /><TextBlock Grid.Row="1" Grid.Column="2" Classes="mono" Text="{Binding HudResolution}" />
             <TextBlock Grid.Row="2" Classes="dim" Text="Decoded" /><TextBlock Grid.Row="2" Grid.Column="2" Classes="mono" Text="{Binding HudDecoded}" />
             <TextBlock Grid.Row="3" Classes="dim" Text="Freezes" /><TextBlock Grid.Row="3" Grid.Column="2" Classes="mono" Text="{Binding HudFreezes}" />
             <TextBlock Grid.Row="4" Classes="dim" Text="Bitrate (kbps)" /><TextBlock Grid.Row="4" Grid.Column="2" Classes="mono" Text="{Binding HudBitrate}" />
-            <TextBlock Grid.Row="5" Classes="dim" Text="Loss %" /><TextBlock Grid.Row="5" Grid.Column="2" Classes="mono" Text="{Binding HudLoss}" />
+            <TextBlock Grid.Row="5" Classes="dim" Text="Loss %" IsVisible="{Binding ShowVideoStats}" /><TextBlock Grid.Row="5" Grid.Column="2" Classes="mono" Text="{Binding HudLoss}" IsVisible="{Binding ShowVideoStats}" />
             <TextBlock Grid.Row="6" Classes="dim" Text="Jitter (ms)" /><TextBlock Grid.Row="6" Grid.Column="2" Classes="mono" Text="{Binding HudJitter}" />
             <TextBlock Grid.Row="7" Classes="dim" Text="RTT (ms)" /><TextBlock Grid.Row="7" Grid.Column="2" Classes="mono" Text="{Binding HudRtt}" />
             <TextBlock Grid.Row="8" Classes="dim" Text="NACK" /><TextBlock Grid.Row="8" Grid.Column="2" Classes="mono" Text="{Binding HudNack}" />

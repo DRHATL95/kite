@@ -87,6 +87,7 @@ public sealed class StreamViewModel : ObservableObject
     public bool ShowAttempt => _session.Phase == StreamPhase.Reconnecting;
     public string AttemptText => StreamText.AttemptText(_session.Attempt);
     public bool HasStats => _session.Stats is not null;
+    public bool ShowVideoStats => _session.ShowVideoStats;
     public string FpsText => StreamText.FormatFps(_session.Stats?.Fps);
     public string LossText => StreamText.FormatLoss(_session.Stats?.LossPct);
     public IBrush LossBrush => StreamText.LossTone(_session.Stats?.LossPct ?? 0) switch

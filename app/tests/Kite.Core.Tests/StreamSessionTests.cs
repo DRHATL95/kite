@@ -66,6 +66,16 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
+    public void Fps_and_loss_show_only_with_video()
+    {
+        Assert.True(New().ShowVideoStats);
+        Assert.False(New(audioOnly: true).ShowVideoStats);
+        var s = Live();
+        s.ToggleVideo();                       // hidden video is an audio-only stream
+        Assert.False(s.ShowVideoStats);
+    }
+
+    [Fact]
     public void Reconnecting_resets_handshake_and_video()
     {
         var s = Live();

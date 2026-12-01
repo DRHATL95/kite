@@ -42,6 +42,9 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     private bool NoVideo => AudioOnly || VideoHidden;
     private bool Finished => Phase is StreamPhase.Failed or StreamPhase.Ended;
 
+    /// <summary>FPS and loss are video measures (as in 1.x): hidden with no video. RTT stays.</summary>
+    public bool ShowVideoStats => !NoVideo;
+
     public StepState SessionStep => StepState.Done;
     public StepState HandshakeStep => _connected ? StepState.Done : StepState.Active;
     public StepState VideoStep => NoVideo ? StepState.NotApplicable
