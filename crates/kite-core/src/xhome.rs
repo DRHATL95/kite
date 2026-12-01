@@ -1,7 +1,9 @@
 use crate::auth::XboxAuth;
 use crate::error::{Result, XboxError};
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
+use std::sync::PoisonError;
+use std::time::{Duration, Instant};
 use tracing::{debug, info, warn};
 
 /// Xbox console information from xHome API
@@ -66,6 +68,77 @@ pub struct XHomeClient {
     auth: XboxAuth,
     gs_token: Option<String>,
     api_base: Option<String>,
+    expires_at: Option<Instant>,
+}
+
+/// What an xHome login yields: the region to talk to and the gsToken for it.
+#[derive(Debug, Clone)]
+pub struct XHomeLogin {
+    pub gs_token: String,
+    pub api_base: String,
+    pub expires_at: Instant,
+}
+
+/// A cached login is not reused when it has less than this left, so a Play that
+/// starts on it does not see it expire during session setup.
+pub const LOGIN_REUSE_MARGIN: Duration = Duration::from_secs(15 * 60);
+
+/// Assumed lifetime of a gsToken when the login response does not say.
+const DEFAULT_LOGIN_SECS: u64 = 3600;
+
+impl XHomeLogin {
+    /// Whether this login can still be used for a new request at `now`.
+    pub fn usable_at(&self, now: Instant) -> bool {
+        now + LOGIN_REUSE_MARGIN < self.expires_at
+    }
+}
+
+/// The last xHome login, shared by everything one signed-in account does, so a
+/// Play does not log in again. Never held across an await: values are copied out.
+#[derive(Debug, Default)]
+pub struct LoginCache(std::sync::Mutex<CacheState>);
+
+#[derive(Debug, Default)]
+struct CacheState {
+    /// Bumped by `clear`, so a login that was in flight across a sign-out is not stored.
+    epoch: u64,
+    login: Option<XHomeLogin>,
+}
+
+impl LoginCache {
+    /// The cached login if it is usable at `now`, and the epoch to pass to `store`.
+    pub fn get(&self, now: Instant) -> (u64, Option<XHomeLogin>) {
+        let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let login = state.login.as_ref().filter(|l| l.usable_at(now)).cloned();
+        (state.epoch, login)
+    }
+
+    /// Keep `login`, unless the cache was cleared since `epoch` was read.
+    pub fn store(&self, epoch: u64, login: Option<XHomeLogin>) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.epoch == epoch && login.is_some() {
+            state.login = login;
+        }
+    }
+
+    /// Forget the login (sign-out, or another account signing in).
+    pub fn clear(&self) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.epoch += 1;
+        state.login = None;
+    }
+}
+
+/// A failed xHome request answered 401 or 403 is `Rejected`, so the caller knows a
+/// fresh login may fix it. `None` for any other status.
+fn rejection(status: StatusCode, what: &str, body: &str) -> Option<XboxError> {
+    (status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN)
+        .then(|| XboxError::Rejected(format!("{what}: HTTP {status} - {body}")))
+}
+
+/// Whether a request that failed with `error` is worth one retry after a fresh login.
+pub fn needs_relogin(error: &XboxError) -> bool {
+    matches!(error, XboxError::Rejected(_))
 }
 
 /// Login request to xHome service
@@ -83,6 +156,9 @@ struct LoginResponse {
     gs_token: String,
     #[serde(rename = "offeringSettings")]
     offering_settings: OfferingSettings,
+    /// How long the gsToken lasts.
+    #[serde(rename = "durationInSeconds", default)]
+    duration_in_seconds: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -232,7 +308,27 @@ impl XHomeClient {
             auth,
             gs_token: None,
             api_base: None,
+            expires_at: None,
         }
+    }
+
+    /// A client that reuses an earlier login instead of logging in again.
+    pub fn with_login(auth: XboxAuth, login: XHomeLogin) -> Self {
+        Self {
+            gs_token: Some(login.gs_token),
+            api_base: Some(login.api_base),
+            expires_at: Some(login.expires_at),
+            ..Self::new(auth)
+        }
+    }
+
+    /// The login this client holds, to cache for the next one.
+    pub fn current_login(&self) -> Option<XHomeLogin> {
+        Some(XHomeLogin {
+            gs_token: self.gs_token.clone()?,
+            api_base: self.api_base.clone()?,
+            expires_at: self.expires_at?,
+        })
     }
 
     /// Login to xHome service and get game streaming token
@@ -272,6 +368,10 @@ impl XHomeClient {
         })?;
 
         // Store the gs_token and base URL from the first region
+        let lifetime = login_response
+            .duration_in_seconds
+            .unwrap_or(DEFAULT_LOGIN_SECS);
+        self.expires_at = Some(Instant::now() + Duration::from_secs(lifetime));
         self.gs_token = Some(login_response.gs_token);
         if let Some(region) = login_response.offering_settings.regions.first() {
             self.api_base = Some(region.base_uri.clone());
@@ -285,8 +385,24 @@ impl XHomeClient {
         Ok(())
     }
 
-    /// Get list of available Xbox consoles
+    /// Log in again after xHome refused the gsToken this client holds.
+    async fn relogin(&mut self, error: &XboxError) -> Result<()> {
+        info!("xHome refused the gsToken ({error}); logging in again");
+        self.login().await
+    }
+
+    /// Get list of available Xbox consoles. A refused gsToken is renewed once.
     pub async fn get_consoles(&mut self) -> Result<Vec<XHomeConsole>> {
+        match self.get_consoles_once().await {
+            Err(e) if needs_relogin(&e) => {
+                self.relogin(&e).await?;
+                self.get_consoles_once().await
+            }
+            result => result,
+        }
+    }
+
+    async fn get_consoles_once(&mut self) -> Result<Vec<XHomeConsole>> {
         // Ensure we're logged in
         if self.gs_token.is_none() {
             self.login().await?;
@@ -317,6 +433,9 @@ impl XHomeClient {
         if !response.status().is_success() {
             let status = response.status();
             let error_text = response.text().await.unwrap_or_default();
+            if let Some(e) = rejection(status, "Failed to get consoles", &error_text) {
+                return Err(e);
+            }
             return Err(XboxError::ConnectionError(format!(
                 "Failed to get consoles: HTTP {} - {}",
                 status, error_text
@@ -333,8 +452,23 @@ impl XHomeClient {
     }
 
     /// Create a streaming session with a console
-    /// play_path should come from the XHomeConsole's play_path field
+    /// play_path should come from the XHomeConsole's play_path field.
+    /// A refused gsToken is renewed once.
     pub async fn create_session(
+        &mut self,
+        server_id: &str,
+        play_path: Option<&str>,
+    ) -> Result<StreamConfig> {
+        match self.create_session_once(server_id, play_path).await {
+            Err(e) if needs_relogin(&e) => {
+                self.relogin(&e).await?;
+                self.create_session_once(server_id, play_path).await
+            }
+            result => result,
+        }
+    }
+
+    async fn create_session_once(
         &mut self,
         server_id: &str,
         play_path: Option<&str>,
@@ -402,6 +536,9 @@ impl XHomeClient {
         if !response.status().is_success() {
             let status = response.status();
             let error_text = response.text().await.unwrap_or_default();
+            if let Some(e) = rejection(status, "Failed to create session", &error_text) {
+                return Err(e);
+            }
             return Err(XboxError::StreamError(format!(
                 "Failed to create session: HTTP {} - {}",
                 status, error_text
@@ -1389,5 +1526,107 @@ impl XHomeClient {
         }
 
         Ok(format!("{}", status))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(expires_at: Instant) -> XHomeLogin {
+        XHomeLogin {
+            gs_token: "gs".into(),
+            api_base: "https://region.example".into(),
+            expires_at,
+        }
+    }
+
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    #[test]
+    fn a_cached_login_is_reused_until_near_expiry() {
+        let now = Instant::now();
+        let cache = LoginCache::default();
+        assert!(cache.get(now).1.is_none(), "nothing cached yet");
+
+        let (epoch, _) = cache.get(now);
+        cache.store(epoch, Some(login(now + HOUR)));
+        assert_eq!(cache.get(now).1.map(|l| l.gs_token), Some("gs".into()));
+
+        // Inside the margin it counts as expired, so the Play logs in afresh.
+        assert!(cache.get(now + HOUR - LOGIN_REUSE_MARGIN).1.is_none());
+        assert!(cache.get(now + 2 * HOUR).1.is_none());
+    }
+
+    #[test]
+    fn clearing_forgets_the_login_and_drops_one_in_flight() {
+        let now = Instant::now();
+        let cache = LoginCache::default();
+        let (epoch, _) = cache.get(now);
+        cache.store(epoch, Some(login(now + HOUR)));
+        cache.clear();
+        assert!(cache.get(now).1.is_none(), "sign-out forgets it");
+
+        // A login that started before the sign-out and finishes after it: not kept.
+        cache.store(epoch, Some(login(now + HOUR)));
+        assert!(cache.get(now).1.is_none());
+
+        let (epoch, _) = cache.get(now);
+        cache.store(epoch, Some(login(now + HOUR)));
+        assert!(
+            cache.get(now).1.is_some(),
+            "a login after the sign-out is kept"
+        );
+    }
+
+    #[test]
+    fn storing_nothing_keeps_the_cached_login() {
+        let now = Instant::now();
+        let cache = LoginCache::default();
+        let (epoch, _) = cache.get(now);
+        cache.store(epoch, Some(login(now + HOUR)));
+        cache.store(epoch, None);
+        assert!(cache.get(now).1.is_some());
+    }
+
+    #[test]
+    fn only_401_and_403_lead_to_a_fresh_login() {
+        for status in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
+            let e = rejection(status, "Failed to create session", "").expect("a rejection");
+            assert!(needs_relogin(&e), "{status} retries");
+        }
+        for status in [
+            StatusCode::NOT_FOUND,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::BAD_REQUEST,
+        ] {
+            assert!(
+                rejection(status, "x", "").is_none(),
+                "{status} fails as before"
+            );
+        }
+        assert!(!needs_relogin(&XboxError::StreamError("HTTP 500".into())));
+        assert!(!needs_relogin(&XboxError::Timeout));
+    }
+
+    #[test]
+    fn a_client_built_from_a_login_hands_it_back() {
+        let at = Instant::now() + HOUR;
+        let client = XHomeClient::with_login(XboxAuth::new(), login(at));
+        let back = client.current_login().expect("logged in");
+        assert_eq!(back.gs_token, "gs");
+        assert_eq!(back.api_base, "https://region.example");
+        assert_eq!(back.expires_at, at);
+        assert!(XHomeClient::new(XboxAuth::new()).current_login().is_none());
+    }
+
+    #[test]
+    fn the_login_lifetime_is_read_when_given() {
+        let body = r#"{"gsToken":"t","offeringSettings":{"regions":[{"baseUri":"u"}]},"durationInSeconds":14400}"#;
+        let parsed: LoginResponse = serde_json::from_str(body).unwrap();
+        assert_eq!(parsed.duration_in_seconds, Some(14400));
+        let body = r#"{"gsToken":"t","offeringSettings":{"regions":[{"baseUri":"u"}]}}"#;
+        let parsed: LoginResponse = serde_json::from_str(body).unwrap();
+        assert_eq!(parsed.duration_in_seconds, None);
     }
 }

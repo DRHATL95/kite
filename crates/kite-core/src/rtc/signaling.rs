@@ -13,7 +13,9 @@
 
 use super::{Result, RtcError};
 use crate::auth::XboxAuth;
-use crate::xhome::XHomeClient;
+use crate::xhome::{LoginCache, XHomeClient};
+use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::Mutex;
 
 /// Identifies an active streaming session and the path used for SDP/ICE/keepalive.
@@ -97,21 +99,47 @@ pub(crate) fn ice_from(x: &crate::xhome::IceCandidate) -> IceCandidate {
 pub struct XHomeSignaling {
     auth: XboxAuth,
     client: Mutex<XHomeClient>,
+    /// Where logins are reused from and kept, and the epoch they were read at.
+    cache: Arc<LoginCache>,
+    epoch: u64,
 }
 
 impl XHomeSignaling {
-    /// Build + log in (resolves the region base URI + gsToken). `auth` must
-    /// already hold valid cached tokens (loaded via `XboxAuth::load_cached_tokens`).
-    pub async fn connect(auth: XboxAuth) -> Result<Self> {
-        let mut client = XHomeClient::new(auth.clone());
-        client
-            .login()
-            .await
-            .map_err(|e| RtcError::Signaling(format!("xHome login: {e}")))?;
+    /// Build + log in (resolves the region base URI + gsToken), or reuse the login
+    /// in `cache` while it is still valid. `auth` must already hold valid cached
+    /// tokens (loaded via `XboxAuth::load_cached_tokens`).
+    pub async fn connect(auth: XboxAuth, cache: Arc<LoginCache>) -> Result<Self> {
+        let (epoch, cached) = cache.get(Instant::now());
+        let client = match cached {
+            Some(login) => {
+                let left = login.expires_at.saturating_duration_since(Instant::now());
+                tracing::info!(
+                    expires_in_s = left.as_secs(),
+                    "connect: reusing the xHome login"
+                );
+                XHomeClient::with_login(auth.clone(), login)
+            }
+            None => {
+                let mut client = XHomeClient::new(auth.clone());
+                client
+                    .login()
+                    .await
+                    .map_err(|e| RtcError::Signaling(format!("xHome login: {e}")))?;
+                cache.store(epoch, client.current_login());
+                client
+            }
+        };
         Ok(Self {
             auth,
             client: Mutex::new(client),
+            cache,
+            epoch,
         })
+    }
+
+    /// Keep the client's login (it may have logged in again) for the next Play.
+    fn remember(&self, client: &XHomeClient) {
+        self.cache.store(self.epoch, client.current_login());
     }
 }
 
@@ -121,13 +149,11 @@ impl Signaling for XHomeSignaling {
         server_id: &str,
         play_path: Option<&str>,
     ) -> Result<SessionInfo> {
-        let cfg = self
-            .client
-            .lock()
-            .await
-            .create_session(server_id, play_path)
-            .await
-            .map_err(|e| RtcError::Signaling(format!("create_session: {e}")))?;
+        let mut client = self.client.lock().await;
+        let cfg = client.create_session(server_id, play_path).await;
+        // A refused gsToken was renewed inside: keep the new one.
+        self.remember(&client);
+        let cfg = cfg.map_err(|e| RtcError::Signaling(format!("create_session: {e}")))?;
         Ok(session_info_from(&cfg))
     }
 
@@ -188,12 +214,13 @@ impl Signaling for XHomeSignaling {
             .ensure_valid_tokens()
             .await
             .map_err(|e| RtcError::Signaling(format!("token refresh: {e}")))?;
-        self.client
-            .lock()
-            .await
+        let mut client = self.client.lock().await;
+        client
             .login()
             .await
-            .map_err(|e| RtcError::Signaling(format!("xHome re-login: {e}")))
+            .map_err(|e| RtcError::Signaling(format!("xHome re-login: {e}")))?;
+        self.remember(&client);
+        Ok(())
     }
 
     async fn end_session(&self, session: &SessionInfo) -> Result<()> {

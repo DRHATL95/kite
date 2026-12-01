@@ -150,6 +150,26 @@ pub fn spawn(
     frame_sink: Option<Arc<SharedFrame>>,
     options: StreamOptions,
 ) -> Result<RtcHandle> {
+    spawn_with_login(
+        auth,
+        server_id,
+        play_path,
+        frame_sink,
+        options,
+        Arc::default(),
+    )
+}
+
+/// [`spawn`], reusing the xHome login in `logins` while it is valid (and keeping
+/// the one it makes), so a Play does not log in again.
+pub fn spawn_with_login(
+    auth: crate::auth::XboxAuth,
+    server_id: String,
+    play_path: Option<String>,
+    frame_sink: Option<Arc<SharedFrame>>,
+    options: StreamOptions,
+    logins: Arc<crate::xhome::LoginCache>,
+) -> Result<RtcHandle> {
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (event_tx, events) = mpsc::unbounded_channel();
     let join = std::thread::Builder::new()
@@ -162,6 +182,7 @@ pub fn spawn(
             rt.block_on(async move {
                 if let Err(e) = drive(
                     auth,
+                    logins,
                     server_id,
                     play_path,
                     cmd_rx,
@@ -187,8 +208,10 @@ pub fn spawn(
 }
 
 /// Build the production seams then run the reconnect loop.
+#[allow(clippy::too_many_arguments)]
 async fn drive(
     auth: crate::auth::XboxAuth,
+    logins: Arc<crate::xhome::LoginCache>,
     server_id: String,
     play_path: Option<String>,
     mut cmd_rx: mpsc::UnboundedReceiver<EngineCommand>,
@@ -196,7 +219,7 @@ async fn drive(
     frame_sink: Option<Arc<SharedFrame>>,
     options: StreamOptions,
 ) -> Result<()> {
-    let signaling = super::signaling::XHomeSignaling::connect(auth).await?;
+    let signaling = super::signaling::XHomeSignaling::connect(auth, logins).await?;
     let local_ip = discover_local_ip()?;
     let mut state = ConnectionState::new();
     let mut live = Live {

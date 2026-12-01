@@ -26,7 +26,7 @@ use kite_core::auth::XboxAuth;
 use kite_core::rtc::media::frame_sink::SharedFrame;
 use kite_core::rtc::options::{MAX_CLIP_SECONDS, Quality, StreamOptions};
 use kite_core::rtc::pad::Mapping;
-use kite_core::xhome::XHomeClient;
+use kite_core::xhome::{LoginCache, XHomeClient};
 
 #[cfg(feature = "native-webrtc")]
 mod gl;
@@ -287,6 +287,8 @@ struct Engine {
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
     tasks: tokio::runtime::Handle,
     auth: XboxAuth,
+    /// The last xHome login, reused by the console list and by Play.
+    logins: Arc<LoginCache>,
     emitter: Arc<Emitter>,
     input: Arc<input::Shared>,
     /// The frame queue `kite_gl_render` draws from: the newest stream's.
@@ -480,6 +482,7 @@ pub extern "C" fn kite_new(callback: KiteEventCallback, user_data: *mut c_void) 
         tasks: runtime.handle().clone(),
         runtime: Mutex::new(Some(runtime)),
         auth: XboxAuth::new(),
+        logins: Arc::default(),
         input: Arc::default(),
         #[cfg(feature = "native-webrtc")]
         on_screen: Arc::new(Mutex::new(SharedFrame::new())),
@@ -559,6 +562,8 @@ pub extern "C" fn kite_sign_in(handle: KiteHandle) -> KiteStatus {
         Ok(e) => e,
         Err(status) => return status,
     };
+    // Whoever signs in now, the login cached for the last account is not theirs.
+    engine.logins.clear();
     let (auth, emitter) = (engine.auth.clone(), Arc::clone(&engine.emitter));
     engine.tasks.spawn(async move {
         match auth.start_auth_code_flow().await {
@@ -587,6 +592,7 @@ pub extern "C" fn kite_sign_out(handle: KiteHandle) -> KiteStatus {
         Ok(e) => e,
         Err(status) => return status,
     };
+    engine.logins.clear();
     let (auth, emitter) = (engine.auth.clone(), Arc::clone(&engine.emitter));
     engine.tasks.spawn(async move {
         match auth.sign_out().await {
@@ -605,15 +611,21 @@ pub extern "C" fn kite_list_consoles(handle: KiteHandle) -> KiteStatus {
         Err(status) => return status,
     };
     let (auth, emitter) = (engine.auth.clone(), Arc::clone(&engine.emitter));
+    let logins = Arc::clone(&engine.logins);
     engine.tasks.spawn(async move {
         let consoles = async {
             if !auth.load_cached_tokens().await.map_err(|e| e.to_string())? {
                 return Err("not signed in".to_string());
             }
-            let consoles = XHomeClient::new(auth)
-                .get_consoles()
-                .await
-                .map_err(|e| e.to_string())?;
+            let (epoch, cached) = logins.get(std::time::Instant::now());
+            let mut client = match cached {
+                Some(login) => XHomeClient::with_login(auth, login),
+                None => XHomeClient::new(auth),
+            };
+            let consoles = client.get_consoles().await;
+            // Logged in (or again, after a refusal): the next Play reuses it.
+            logins.store(epoch, client.current_login());
+            let consoles = consoles.map_err(|e| e.to_string())?;
             serde_json::to_string(&consoles).map_err(|e| e.to_string())
         };
         match consoles.await {
@@ -710,6 +722,7 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
     use kite_core::rtc::{EndReason, RtcEvent};
 
     let (auth, tasks) = (engine.auth.clone(), engine.tasks.clone());
+    let logins = Arc::clone(&engine.logins);
     let input = Arc::clone(&engine.input);
     // The screen goes to the new stream now: black until its first frame.
     let (frames, on_screen) = (SharedFrame::new(), Arc::clone(&engine.on_screen));
@@ -721,12 +734,13 @@ fn connect(engine: &Engine, server_id: String, options: StreamOptions) -> KiteSt
         {
             return Err("not signed in".to_string());
         }
-        let mut handle = kite_core::rtc::engine::spawn(
+        let mut handle = kite_core::rtc::engine::spawn_with_login(
             auth,
             server_id,
             None,
             Some(Arc::clone(&frames)),
             options,
+            logins,
         )
         .map_err(|e| e.to_string())?;
         let mut events = handle.take_events();
