@@ -24,6 +24,8 @@ public sealed class SignInFlow
     public string? SignInUrl { get; private set; }
     public string? Error { get; private set; }
     public bool IsBusy => _pending != Pending.None;
+    /// <summary>False while a sign-out is pending, so the empty state doesn't flash over the list being cleared.</summary>
+    public bool ShowEmptyConsoles => _pending != Pending.SignOut;
     public bool ConsolesLoading => _pending == Pending.Consoles;
     public IReadOnlyList<XboxConsole> Consoles { get; private set; } = [];
     public bool ConsolesLoaded { get; private set; }
@@ -190,6 +192,7 @@ public sealed class SignInFlow
     private void ResetToLogin()
     {
         _pending = Pending.None;
+        _abandoned = 0;
         Screen = Screen.Login;
         Consoles = [];
         ConsolesLoaded = false;

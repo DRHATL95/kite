@@ -308,4 +308,32 @@ public sealed class SignInFlowTests
         Assert.Empty(f.Consoles);
         Assert.Equal(EngineCommand.None, f.Start());
     }
+
+    [Fact]
+    public void Return_to_login_resets_abandoned_debt()
+    {
+        var f = OnConsoleList();
+        f.RefreshClicked();
+        f.PlayClicked(f.Consoles[0]); // abandons the refresh
+        f.StreamEnded(null);
+        f.SignOutClicked();
+        f.OnSignedOut();
+        Assert.False(f.TakeAbandonedError());
+        f.SignInClicked();
+        f.OnSignInUrl("https://u");
+        f.OnSignedIn();
+        f.OnConsoles(OneConsole);
+        Assert.Single(f.Consoles); // not swallowed as the old abandoned result
+    }
+
+    [Fact]
+    public void Sign_out_pending_hides_empty_state()
+    {
+        var f = OnConsoleList();
+        Assert.True(f.ShowEmptyConsoles);
+        f.SignOutClicked();
+        Assert.False(f.ShowEmptyConsoles);
+        f.OnSignedOut();
+        Assert.True(f.ShowEmptyConsoles);
+    }
 }
