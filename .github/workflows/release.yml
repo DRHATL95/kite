@@ -109,10 +109,7 @@ jobs:
           # The bundler downloads parts of the AppImage. A failed download once packed a
           # CDN error page as AppRun.wrapped (nightly from #188); it was signed and
           # shipped, and every launch died. Both must be real executables.
-          for f in AppRun.wrapped usr/bin/kite; do
-            kind="$(file -b "squashfs-root/$f" 2>&1)"
-            case "$kind" in ELF*) ;; *) echo "::error::AppImage $f is not an ELF executable: $kind"; exit 1 ;; esac
-          done
+          bash scripts/ci/check-elf.sh squashfs-root/AppRun.wrapped squashfs-root/usr/bin/kite
 
       - uses: actions/upload-artifact@v7
         with:
