@@ -5,9 +5,9 @@
              RequestedThemeVariant="Dark">
   <!-- Theme-independent tokens from 1.x's tokens.css. The themed colours are merged in by ThemeService. -->
   <Application.Resources>
-    <FontFamily x:Key="FontDisplay">avares://Kite.App/Assets/Fonts#Chakra Petch, Segoe UI</FontFamily>
-    <FontFamily x:Key="FontSans">avares://Kite.App/Assets/Fonts#Hanken Grotesk, Segoe UI, Roboto</FontFamily>
-    <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#IBM Plex Mono, Cascadia Code, Menlo, Consolas</FontFamily>
+    <FontFamily x:Key="FontDisplay">avares://Kite.App/Assets/Fonts#Instrument Sans, Segoe UI, Roboto</FontFamily>
+    <FontFamily x:Key="FontSans">avares://Kite.App/Assets/Fonts#Instrument Sans, Segoe UI, Roboto</FontFamily>
+    <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#Space Mono, Cascadia Code, Menlo, Consolas</FontFamily>
 
     <sys:Double x:Key="TextXs">11</sys:Double>
     <sys:Double x:Key="TextSm">12</sys:Double>
@@ -30,6 +30,16 @@
     <CornerRadius x:Key="RadiusLg">14</CornerRadius>
     <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
+    <!-- Kite 2.0 radii (README "Radii"). -->
+    <CornerRadius x:Key="R8">8</CornerRadius>
+    <CornerRadius x:Key="R9">9</CornerRadius>
+    <CornerRadius x:Key="R11">11</CornerRadius>
+    <CornerRadius x:Key="R12">12</CornerRadius>
+    <CornerRadius x:Key="R14">14</CornerRadius>
+    <CornerRadius x:Key="R16">16</CornerRadius>
+    <CornerRadius x:Key="R18">18</CornerRadius>
+    <CornerRadius x:Key="R20">20</CornerRadius>
+
     <!-- Pure black behind video: never themed. -->
     <SolidColorBrush x:Key="VideoBg" Color="#000" />
 
@@ -48,22 +58,29 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="Background" Value="{DynamicResource Bg}" />
     </Style>
-    <!-- Display for headings, mono for kickers and numbers, as 1.x does. -->
+    <!-- Display for headings (Instrument Sans is variable: weight via FontVariations), mono for kickers and numbers. -->
     <Style Selector="TextBlock.display">
       <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
-      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontVariations" Value="wght=600" />
     </Style>
-    <Style Selector="TextBlock.mono">
+    <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
     </Style>
-    <Style Selector="TextBlock.kicker">
+    <!-- Kicker: write the text in uppercase; Avalonia has no text-transform. 0.1em of 11 px. -->
+    <Style Selector="TextBlock.kicker, SelectableTextBlock.kicker">
       <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
       <Setter Property="FontSize" Value="{StaticResource TextXs}" />
-      <Setter Property="LetterSpacing" Value="2.4" />
+      <Setter Property="LetterSpacing" Value="1.1" />
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
     </Style>
     <Style Selector="TextBlock.dim, SelectableTextBlock.dim">
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="TextBlock.faint, SelectableTextBlock.faint">
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="TextBlock.body, SelectableTextBlock.body">
+      <Setter Property="Foreground" Value="{DynamicResource TextBody}" />
     </Style>
     <Style Selector="TextBlock.bad, SelectableTextBlock.bad">
       <Setter Property="Foreground" Value="{DynamicResource Bad}" />

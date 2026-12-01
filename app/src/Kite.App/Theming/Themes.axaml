@@ -1,5 +1,13 @@
-<!-- The five 1.x themes, values verbatim from ui/src/lib/design/tokens.css (rgba as #AARRGGBB).
-     Each palette holds the same 15 colours; ThemeService derives the brushes and Fluent keys. -->
+<!-- The five themes: the 1.x palettes plus the Kite 2.0 tokens. Each palette holds the same 22 colours; ThemeService derives the brushes
+     and Fluent keys. Midnight is the handoff's table verbatim. The others are derived with its rules (rgba as #AARRGGBB):
+       SurfaceHover = Surface2 with HSL lightness +4 points (Paper, a light theme, -4); Divider = SurfaceHover (as in Midnight, where both are #1d2738).
+       TextBody     = Text mixed toward TextDim by 35% (Midnight: #e7edf6 -> #808da3 gives #c3ccd9).
+       AccentLight  = Accent 55% + white 45% (CSS color-mix, README "mixed 55% with white").
+       TextFaint    = TextDim mixed toward Border: the midpoint (README "midway"), nudged back toward TextDim in 0.05 steps until it
+                      reaches 3.05:1 against Surface (the midpoint misses 3:1 in carbon, ember and Paper). Used: carbon .40, ember .40, Paper .35, synth .50.
+       ConsoleLedOff = Border mixed 18% toward TextDim (Midnight: #243044 -> #808da3 at ~18% gives #3a4150).
+       StageA/StageB = Bg mixed toward Surface by 0.456 and 0.883, the least-squares factors that Midnight's #080b12 -> #10151f gives for
+                       #0b1018 and #0e141e (ruling R3: striped stages follow the theme instead of staying dark on Paper). -->
 <ResourceDictionary x:Class="Kite.App.Theming.Themes" xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ResourceDictionary x:Key="midnight">
@@ -7,17 +15,24 @@
     <Color x:Key="Bg2Color">#0a1019</Color>
     <Color x:Key="SurfaceColor">#10151f</Color>
     <Color x:Key="Surface2Color">#161e2b</Color>
+    <Color x:Key="SurfaceHoverColor">#1d2738</Color>
     <Color x:Key="BorderColor">#243044</Color>
+    <Color x:Key="DividerColor">#1d2738</Color>
     <Color x:Key="TextColor">#e7edf6</Color>
+    <Color x:Key="TextBodyColor">#c3ccd9</Color>
     <Color x:Key="TextDimColor">#808da3</Color>
+    <Color x:Key="TextFaintColor">#5d6a80</Color>
     <Color x:Key="AccentColor">#36cfe8</Color>
+    <Color x:Key="AccentLightColor">#86e2f1</Color>
     <Color x:Key="Accent2Color">#5b8cff</Color>
     <Color x:Key="OnAccentColor">#04121a</Color>
     <Color x:Key="AccentPressColor">#2398ad</Color>
     <Color x:Key="WarnColor">#e7b84d</Color>
     <Color x:Key="BadColor">#f0726a</Color>
+    <Color x:Key="ConsoleLedOffColor">#3a4150</Color>
     <Color x:Key="GlowColor">#2136cfe8</Color>      <!-- rgba(54, 207, 232, 0.13) -->
-    <Color x:Key="GridLineColor">#0f5b8cff</Color>  <!-- rgba(91, 140, 255, 0.06) -->
+    <Color x:Key="StageAColor">#0b1018</Color>
+    <Color x:Key="StageBColor">#0e141e</Color>
   </ResourceDictionary>
 
   <ResourceDictionary x:Key="carbon">
@@ -25,17 +40,24 @@
     <Color x:Key="Bg2Color">#11150f</Color>
     <Color x:Key="SurfaceColor">#161916</Color>
     <Color x:Key="Surface2Color">#1d211d</Color>
+    <Color x:Key="SurfaceHoverColor">#272c27</Color>
     <Color x:Key="BorderColor">#262b26</Color>
+    <Color x:Key="DividerColor">#272c27</Color>
     <Color x:Key="TextColor">#e9ede9</Color>
+    <Color x:Key="TextBodyColor">#c8cdc8</Color>
     <Color x:Key="TextDimColor">#8a918a</Color>
+    <Color x:Key="TextFaintColor">#626862</Color>
     <Color x:Key="AccentColor">#46cf68</Color>
+    <Color x:Key="AccentLightColor">#99e5ac</Color>
     <Color x:Key="Accent2Color">#46cf68</Color>
     <Color x:Key="OnAccentColor">#06120a</Color>
     <Color x:Key="AccentPressColor">#2f8f47</Color>
     <Color x:Key="WarnColor">#e0b341</Color>
     <Color x:Key="BadColor">#d4685f</Color>
+    <Color x:Key="ConsoleLedOffColor">#383d38</Color>
     <Color x:Key="GlowColor">#1a46cf68</Color>      <!-- rgba(70, 207, 104, 0.10) -->
-    <Color x:Key="GridLineColor">#0b829682</Color>  <!-- rgba(130, 150, 130, 0.045) -->
+    <Color x:Key="StageAColor">#111311</Color>
+    <Color x:Key="StageBColor">#151815</Color>
   </ResourceDictionary>
 
   <ResourceDictionary x:Key="synth">
@@ -43,17 +65,24 @@
     <Color x:Key="Bg2Color">#190d2c</Color>
     <Color x:Key="SurfaceColor">#1c1230</Color>
     <Color x:Key="Surface2Color">#271843</Color>
+    <Color x:Key="SurfaceHoverColor">#301d52</Color>
     <Color x:Key="BorderColor">#3a2660</Color>
+    <Color x:Key="DividerColor">#301d52</Color>
     <Color x:Key="TextColor">#f4ecff</Color>
+    <Color x:Key="TextBodyColor">#daccef</Color>
     <Color x:Key="TextDimColor">#ab92d2</Color>
+    <Color x:Key="TextFaintColor">#725c99</Color>
     <Color x:Key="AccentColor">#ff48c4</Color>
+    <Color x:Key="AccentLightColor">#ff9adf</Color>
     <Color x:Key="Accent2Color">#36e0ff</Color>
     <Color x:Key="OnAccentColor">#1a0524</Color>
     <Color x:Key="AccentPressColor">#cc3a9d</Color>
     <Color x:Key="WarnColor">#ffcf5c</Color>
     <Color x:Key="BadColor">#ff6b8b</Color>
+    <Color x:Key="ConsoleLedOffColor">#4e3975</Color>
     <Color x:Key="GlowColor">#26ff48c4</Color>      <!-- rgba(255, 72, 196, 0.15) -->
-    <Color x:Key="GridLineColor">#1236e0ff</Color>  <!-- rgba(54, 224, 255, 0.07) -->
+    <Color x:Key="StageAColor">#170e27</Color>
+    <Color x:Key="StageBColor">#1b112e</Color>
   </ResourceDictionary>
 
   <ResourceDictionary x:Key="ember">
@@ -61,17 +90,24 @@
     <Color x:Key="Bg2Color">#140f08</Color>
     <Color x:Key="SurfaceColor">#16100a</Color>
     <Color x:Key="Surface2Color">#1f1710</Color>
+    <Color x:Key="SurfaceHoverColor">#2c2117</Color>
     <Color x:Key="BorderColor">#2e2316</Color>
+    <Color x:Key="DividerColor">#2c2117</Color>
     <Color x:Key="TextColor">#f1e5d0</Color>
+    <Color x:Key="TextBodyColor">#d4c6af</Color>
     <Color x:Key="TextDimColor">#9d8d72</Color>
+    <Color x:Key="TextFaintColor">#71634d</Color>
     <Color x:Key="AccentColor">#ffa53a</Color>
+    <Color x:Key="AccentLightColor">#ffce93</Color>
     <Color x:Key="Accent2Color">#ffcf6a</Color>
     <Color x:Key="OnAccentColor">#1a0f02</Color>
     <Color x:Key="AccentPressColor">#cc7f24</Color>
     <Color x:Key="WarnColor">#ffd24a</Color>
     <Color x:Key="BadColor">#ef6b52</Color>
+    <Color x:Key="ConsoleLedOffColor">#423627</Color>
     <Color x:Key="GlowColor">#1fffa53a</Color>      <!-- rgba(255, 165, 58, 0.12) -->
-    <Color x:Key="GridLineColor">#0dffa53a</Color>  <!-- rgba(255, 165, 58, 0.05) -->
+    <Color x:Key="StageAColor">#110d08</Color>
+    <Color x:Key="StageBColor">#150f0a</Color>
   </ResourceDictionary>
 
   <ResourceDictionary x:Key="paper">
@@ -79,16 +115,23 @@
     <Color x:Key="Bg2Color">#ece5d8</Color>
     <Color x:Key="SurfaceColor">#fbf8f2</Color>
     <Color x:Key="Surface2Color">#f0ebe1</Color>
+    <Color x:Key="SurfaceHoverColor">#e9e2d3</Color>
     <Color x:Key="BorderColor">#dad3c4</Color>
+    <Color x:Key="DividerColor">#e9e2d3</Color>
     <Color x:Key="TextColor">#211d16</Color>
+    <Color x:Key="TextBodyColor">#3c372d</Color>
     <Color x:Key="TextDimColor">#6e6857</Color>
+    <Color x:Key="TextFaintColor">#948d7d</Color>
     <Color x:Key="AccentColor">#c1452c</Color>
+    <Color x:Key="AccentLightColor">#dd998b</Color>
     <Color x:Key="Accent2Color">#1f6f56</Color>
     <Color x:Key="OnAccentColor">#fdf7f0</Color>
     <Color x:Key="AccentPressColor">#9e3621</Color>
     <Color x:Key="WarnColor">#9a6b0f</Color>
     <Color x:Key="BadColor">#b3261e</Color>
+    <Color x:Key="ConsoleLedOffColor">#c7c0b0</Color>
     <Color x:Key="GlowColor">#14c1452c</Color>      <!-- rgba(193, 69, 44, 0.08) -->
-    <Color x:Key="GridLineColor">#0d281e14</Color>  <!-- rgba(40, 30, 20, 0.05) -->
+    <Color x:Key="StageAColor">#f7f3ec</Color>
+    <Color x:Key="StageBColor">#faf7f1</Color>
   </ResourceDictionary>
 </ResourceDictionary>
