@@ -12,7 +12,8 @@
     </Border.Styles>
     <StackPanel Orientation="Horizontal" Spacing="12">
       <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
-      <Button Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
+      <!-- 1.x's .toast__action: the accent action. -->
+      <Button Classes="primary" Padding="12,4" BorderThickness="0" CornerRadius="{StaticResource RadiusSm}" Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
       <Button Content="×" Command="{Binding DismissCommand}" ToolTip.Tip="Dismiss" />
     </StackPanel>
   </Border>
