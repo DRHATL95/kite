@@ -192,7 +192,7 @@
             </StackPanel>
           </DockPanel>
           <DockPanel Classes="row" IsVisible="{Binding ShowAudioOutput}">
-            <ComboBox Classes="control" Width="220" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" AutomationProperties.Name="Audio output" />
+            <controls:WheelSafeComboBox Classes="control" Width="220" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" AutomationProperties.Name="Audio output" />
             <StackPanel Spacing="4">
               <TextBlock Classes="title" Text="Audio output" />
               <TextBlock Classes="desc" Text="Send the console's audio to a specific device (e.g. headphones) instead of your system default." />
@@ -241,18 +241,18 @@
                           <Button DockPanel.Dock="Right" Classes="icon" Width="30" Height="30" Margin="8,0,0,0" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                                   Content="⟳" Command="{Binding ResetCommand}" IsVisible="{Binding IsOverridden}" ToolTip.Tip="Reset to default"
                                   AutomationProperties.Name="{Binding Label, StringFormat='Reset {0} to default'}" />
-                          <ComboBox HorizontalAlignment="Stretch" FontSize="{StaticResource TextSm}" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
-                            <ComboBox.Styles>
+                          <controls:WheelSafeComboBox HorizontalAlignment="Stretch" FontSize="{StaticResource TextSm}" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
+                            <controls:WheelSafeComboBox.Styles>
                               <Style Selector="ComboBoxItem" x:DataType="vm:RemapOption">
                                 <Setter Property="IsEnabled" Value="{Binding IsChoice}" />
                               </Style>
-                            </ComboBox.Styles>
-                            <ComboBox.ItemTemplate>
+                            </controls:WheelSafeComboBox.Styles>
+                            <controls:WheelSafeComboBox.ItemTemplate>
                               <DataTemplate x:DataType="vm:RemapOption">
                                 <TextBlock Text="{Binding Label}" Classes.dim="{Binding IsHeader}" />
                               </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                          </ComboBox>
+                            </controls:WheelSafeComboBox.ItemTemplate>
+                          </controls:WheelSafeComboBox>
                         </DockPanel>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
