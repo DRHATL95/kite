@@ -52,13 +52,11 @@ public sealed class SettingsViewModelTests
         var h = new Harness(new KiteSettings { ClipEnabled = true });
         Assert.Equal(["Auto", "High", "Medium", "Low"], h.Vm.QualityChips.Select(c => c.Label));
         Assert.Equal(["15s", "30s", "60s"], h.Vm.ClipLengthChips.Select(c => c.Label));
-        Assert.Equal(["low", "med", "high"], h.Vm.ClipQualityChips.Select(c => c.Label));
 
         h.Vm.QualityChips[3].Command.Execute(null);
         h.Vm.ClipLengthChips[2].Command.Execute(null);
-        h.Vm.ClipQualityChips[2].Command.Execute(null);
 
-        Assert.Equal(("low", 60, "high"), (h.Saved.StreamQuality, h.Saved.ClipSeconds, h.Saved.ClipQuality));
+        Assert.Equal(("low", 60), (h.Saved.StreamQuality, h.Saved.ClipSeconds));
         Assert.True(h.Vm.QualityChips[3].IsOn);
         Assert.False(h.Vm.QualityChips[0].IsOn);
     }

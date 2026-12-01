@@ -213,13 +213,7 @@
               <TextBlock Classes="desc" Text="How many seconds to keep buffered." />
             </StackPanel>
           </DockPanel>
-          <DockPanel Classes="row" IsVisible="{Binding ShowClipOptions}">
-            <ItemsControl Classes="control" ItemsSource="{Binding ClipQualityChips}" ItemTemplate="{StaticResource Chips}" ItemsPanel="{StaticResource ChipRow}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Quality" />
-              <TextBlock Classes="desc" Text="Higher quality = larger files." />
-            </StackPanel>
-          </DockPanel>
+          <!-- 1.x's clip "Quality" row is hidden: nothing in 2.0 reads it yet; KiteSettings.ClipQuality still round-trips. -->
         </StackPanel>
 
         <!-- Controller -->

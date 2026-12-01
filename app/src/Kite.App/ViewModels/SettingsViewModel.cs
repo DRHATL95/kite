@@ -41,7 +41,6 @@ public sealed class SettingsViewModel : ObservableObject
 
     private static readonly string[] QualityIds = ["auto", "high", "medium", "low"];
     private static readonly int[] ClipLengths = [15, 30, 60];
-    private static readonly string[] ClipQualities = ["low", "med", "high"];
 
     private readonly Func<KiteSettings> _current;
     private readonly Action<Func<KiteSettings, KiteSettings>> _update;
@@ -76,8 +75,6 @@ public sealed class SettingsViewModel : ObservableObject
             () => S.StreamQuality == id, () => Save(s => s with { StreamQuality = id }), () => !S.AudioOnly))];
         ClipLengthChips = [.. ClipLengths.Select(n => new ChipViewModel($"{n}s",
             () => S.ClipSeconds == n, () => Save(s => s with { ClipSeconds = n })))];
-        ClipQualityChips = [.. ClipQualities.Select(q => new ChipViewModel(q,
-            () => S.ClipQuality == q, () => Save(s => s with { ClipQuality = q })))];
         RemapGroups = [.. RemapCatalog.Groups.Select(g => new RemapGroupViewModel(g,
             [.. RemapCatalog.Outputs.Where(o => o.Group == g).Select(o => new RemapRowViewModel(o, this))]))];
         Version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
@@ -119,7 +116,6 @@ public sealed class SettingsViewModel : ObservableObject
     public bool CanToggleClip => !S.AudioOnly;
     public bool ShowClipOptions => S.ClipEnabled;
     public IReadOnlyList<ChipViewModel> ClipLengthChips { get; }
-    public IReadOnlyList<ChipViewModel> ClipQualityChips { get; }
 
     // Controller
     public RemapMapping Mapping => RemapMapping.Parse(S.ControllerMappingJson);
@@ -187,7 +183,7 @@ public sealed class SettingsViewModel : ObservableObject
     private void Refresh()
     {
         Raise(string.Empty);
-        foreach (var c in Nav.Concat(QualityChips).Concat(ClipLengthChips).Concat(ClipQualityChips)) c.Refresh();
+        foreach (var c in Nav.Concat(QualityChips).Concat(ClipLengthChips)) c.Refresh();
         foreach (var r in RemapGroups.SelectMany(g => g.Rows)) r.Refresh();
         _signOutCommand.RaiseCanExecuteChanged();
         _resetAll.RaiseCanExecuteChanged();
