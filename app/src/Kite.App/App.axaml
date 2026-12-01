@@ -48,6 +48,52 @@
     <SolidColorBrush x:Key="ConsoleLight" Color="#e6e6df" />
     <SolidColorBrush x:Key="ConsoleEdge" Color="#3a413a" />
     <SolidColorBrush x:Key="ConsoleEdgeLight" Color="#b9b9b0" />
+
+    <!-- Console art brushes (README "Console art"), theme-independent. GlowOn/GlowStandby are alpha masks laid over
+         the LED colour, so the glow follows the theme's Accent/Warn: Accent .9/.3/0 and Warn .7/.2/0 at 0/.35/1. -->
+    <LinearGradientBrush x:Key="XBody" StartPoint="0%,0%" EndPoint="100%,0%">
+      <GradientStop Offset="0" Color="#0c0f12" />
+      <GradientStop Offset="0.35" Color="#1b1f24" />
+      <GradientStop Offset="0.7" Color="#13161a" />
+      <GradientStop Offset="1" Color="#0a0c0f" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="SBody" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#f3f1eb" />
+      <GradientStop Offset="1" Color="#d4d2ca" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="OneBody" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#1d2126" />
+      <GradientStop Offset="1" Color="#0c0e11" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="Shadow">
+      <GradientStop Offset="0" Color="#bf000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="Reflection" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#0fffffff" />
+      <GradientStop Offset="1" Color="#00ffffff" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="GlowOn">
+      <GradientStop Offset="0" Color="#e6000000" />
+      <GradientStop Offset="0.35" Color="#4d000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="GlowStandby">
+      <GradientStop Offset="0" Color="#b3000000" />
+      <GradientStop Offset="0.35" Color="#33000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <DrawingBrush x:Key="Dots" TileMode="Tile" DestinationRect="0,0,2.4,2.4" SourceRect="0,0,2.4,2.4">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#050607"><GeometryDrawing.Geometry><EllipseGeometry Center="1.2,1.2" RadiusX="0.6" RadiusY="0.6" /></GeometryDrawing.Geometry></GeometryDrawing>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+    <!-- The Series S vent's lighter dots: 2.6 cell, 0.65 radius. -->
+    <DrawingBrush x:Key="DotsVent" TileMode="Tile" DestinationRect="0,0,2.6,2.6" SourceRect="0,0,2.6,2.6">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#2c3036"><GeometryDrawing.Geometry><EllipseGeometry Center="1.3,1.3" RadiusX="0.65" RadiusY="0.65" /></GeometryDrawing.Geometry></GeometryDrawing>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
   </Application.Resources>
 
   <Application.Styles>

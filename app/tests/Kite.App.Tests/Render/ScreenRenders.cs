@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Kite.App.Controls;
 using Kite.App.Views;
+using Kite.Core.Consoles;
 using SkiaSharp;
 
 namespace Kite.App.Tests.Render;
@@ -27,7 +29,28 @@ public sealed class ScreenRenders
         ["settings-controller"] = (() => new SettingsView(), () => Fixtures.Settings("controller")),
         ["settings-about"] = (() => new SettingsView(), () => Fixtures.Settings("about")),
         ["settings-diagnostics"] = (() => new SettingsView(), () => Fixtures.Settings("diagnostics")),
+        ["model-sheet"] = (ModelSheet, () => new object()),
     };
+
+    // Every model (columns) in every power state (rows: On, Standby, Off) on the themed surface.
+    private static Grid ModelSheet()
+    {
+        var grid = new Grid { Margin = new Avalonia.Thickness(16) };
+        var models = Enum.GetValues<ConsoleModel>();
+        for (var i = 0; i < models.Length; i++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        var tones = new[] { PowerTone.Success, PowerTone.Warn, PowerTone.Danger };
+        for (var r = 0; r < tones.Length; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        for (var r = 0; r < tones.Length; r++)
+            for (var c = 0; c < models.Length; c++)
+            {
+                var cell = new Border { Margin = new Avalonia.Thickness(4), CornerRadius = new Avalonia.CornerRadius(12), Child = new ConsoleArt { Model = models[c], Tone = tones[r] } };
+                cell.Bind(Border.BackgroundProperty, cell.GetResourceObservable("Surface"));
+                Grid.SetRow(cell, r);
+                Grid.SetColumn(cell, c);
+                grid.Children.Add(cell);
+            }
+        return grid;
+    }
 
     // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes; later tasks
     // add the sizes they need (the smallest window, 1920x1080) as extra rows.
