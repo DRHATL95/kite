@@ -1,11 +1,16 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.LoginView">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.LoginView">
   <StackPanel Spacing="12" MaxWidth="440" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <TextBlock Text="CLOUD REMOTE PLAY" FontSize="12" Opacity="0.6" HorizontalAlignment="Center" />
-    <TextBlock Text="Kite" FontSize="40" FontWeight="Bold" HorizontalAlignment="Center" />
-    <TextBlock Text="Stream your console. Anywhere on your network." HorizontalAlignment="Center" TextWrapping="Wrap" />
-    <TextBlock Text="Sign in with your Microsoft account to discover and connect to your Xbox consoles." TextWrapping="Wrap" TextAlignment="Center" Opacity="0.8" />
-    <TextBlock Text="Checking saved sign-in…" IsVisible="{Binding IsChecking}" HorizontalAlignment="Center" />
-    <Button Content="Sign in to Xbox" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalAlignment="Center" />
-    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="IndianRed" TextWrapping="Wrap" HorizontalAlignment="Center" />
+    <TextBlock Classes="kicker" Text="CLOUD REMOTE PLAY" HorizontalAlignment="Center" />
+    <TextBlock Classes="display" Text="Kite" FontSize="{StaticResource Text3xl}" LetterSpacing="1.8" HorizontalAlignment="Center" />
+    <TextBlock Classes="dim" Text="Stream your console. Anywhere on your network." HorizontalAlignment="Center" TextWrapping="Wrap" />
+    <TextBlock Text="Sign in with your Microsoft account to discover and connect to your Xbox consoles." TextWrapping="Wrap" TextAlignment="Center" />
+    <TextBlock Classes="dim" Text="Checking saved sign-in…" IsVisible="{Binding IsChecking}" HorizontalAlignment="Center" />
+    <Button Classes="primary" Content="Sign in to Xbox" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalAlignment="Center" />
+    <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" HorizontalAlignment="Center" />
+    <!-- Theme picker, discoverable from the first screen, as in 1.x. -->
+    <StackPanel Spacing="12" Margin="0,12,0,0" HorizontalAlignment="Center">
+      <TextBlock Classes="kicker" Text="THEME" HorizontalAlignment="Center" />
+      <controls:ThemeSwitcher Variant="dots" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

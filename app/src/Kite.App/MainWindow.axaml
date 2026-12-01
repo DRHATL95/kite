@@ -2,15 +2,24 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Kite.App.ViewModels"
         xmlns:views="using:Kite.App.Views"
+        xmlns:controls="using:Kite.App.Controls"
         x:Class="Kite.App.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/kite.ico"
         Title="Kite Preview" Width="1280" Height="720">
   <Panel>
+    <!-- 1.x's atmosphere: Bg→Bg2 wash, the 34 px grid, the top glow. Off while streaming. -->
+    <Border Background="{DynamicResource AtmosphereWash}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
+    <Border Background="{DynamicResource AtmosphereGrid}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
+    <Border Background="{DynamicResource AtmosphereGlow}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
     <views:LoginView IsVisible="{Binding IsLogin}" />
     <views:WaitingView IsVisible="{Binding IsWaiting}" />
     <views:SignInFailedView IsVisible="{Binding IsFailed}" />
-    <views:ConsoleListView IsVisible="{Binding IsConsoles}" />
+    <!-- Disabled under Settings, so focus can't reach the list behind the overlay. -->
+    <views:ConsoleListView IsVisible="{Binding IsConsoles}" IsEnabled="{Binding !SettingsOpen}" />
+    <Panel IsVisible="{Binding SettingsOpen}">
+      <views:SettingsView DataContext="{Binding Settings}" />
+    </Panel>
     <!-- Stream-scoped: the view (and its GL context) exists only while Stream is set; detaching runs OnOpenGlDeinit. -->
     <ContentControl Content="{Binding Stream}">
       <ContentControl.DataTemplates>
@@ -19,5 +28,7 @@
         </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
+    <!-- Above every screen, bottom centre. -->
+    <controls:ToastHost DataContext="{Binding Toast}" />
   </Panel>
 </Window>

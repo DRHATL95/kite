@@ -46,11 +46,15 @@ public sealed class StreamViewModelTests
         return (vm, engine, ends);
     }
 
+    [ThreadStatic] private static (string Text, string? Path, bool Bad)? LastToast;
+
     private static StreamViewModel New(FakeEngine engine, KiteSettings? settings = null, List<(string?, bool)>? ends = null)
     {
+        LastToast = null; // [ThreadStatic] outlives the test: never read an earlier test's toast
         var vm = new StreamViewModel(engine, Den, settings ?? new KiteSettings(), _ => { }, (_, _) => { })
         {
             Finished = (m, failed) => ends?.Add((m, failed)),
+            RaiseToast = (t, p, bad) => LastToast = (t, p, bad),
         };
         vm.Start();
         return vm;
@@ -128,7 +132,7 @@ public sealed class StreamViewModelTests
         Assert.True(vm.ShowClip);
         vm.ClipCommand.Execute(null);
         vm.OnEvent(new KiteEvent(KiteEventKind.Error, "disk full", 0, KiteEndReason.None));
-        Assert.Equal("Clip failed: disk full", vm.ToastText);
+        Assert.Equal(("Clip failed: disk full", null, true), LastToast);
         Assert.Equal("Streaming", vm.StatusLabel);
         Assert.Empty(ends);
     }
@@ -158,7 +162,7 @@ public sealed class StreamViewModelTests
         var (vm, _, _) = Live(new KiteSettings { ClipEnabled = true });
         vm.ClipCommand.Execute(null);
         vm.OnEvent(new KiteEvent(KiteEventKind.Error, "clip: disk full", 0, KiteEndReason.None));
-        Assert.Equal("Clip failed: disk full", vm.ToastText);
+        Assert.Equal(("Clip failed: disk full", null, true), LastToast);
     }
 
     [Fact]

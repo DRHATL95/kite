@@ -9,7 +9,22 @@ namespace Kite.App;
 internal static class Program
 {
     public static FileLog Log { get; } = new(AppPaths.LogDir);
-    public static KiteSettings Settings { get; set; } = new();
+    public static KiteSettings Settings { get; private set; } = new();
+
+    // The one settings file handle: every save goes through UpdateSettings.
+    static readonly SettingsStore Store = new(AppPaths.SettingsFile, AppPaths.LegacyFile)
+    {
+        OnIoError = (op, e) => Log.Error($"settings {op} failed", e),
+        OnBackedUp = path => Log.Info($"unreadable settings file backed up to {path}"),
+    };
+
+    /// <summary>Applies <paramref name="change"/>, normalizes, saves (a failure is logged) and makes it current.</summary>
+    public static void UpdateSettings(Func<KiteSettings, KiteSettings> change)
+    {
+        var next = SettingsRules.Normalize(change(Settings));
+        Store.Save(next);
+        Settings = next;
+    }
 
     [STAThread]
     public static void Main(string[] args)
@@ -27,12 +42,14 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("unobserved task exception", e.Exception);
 
         SettingsSource source;
-        (Settings, source) = new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Load();
+        (Settings, source) = Store.Load();
 
         try { KiteEngine.LogToDir(AppPaths.LogDir, Settings.LogVerbose); }
         catch (Exception e) { Log.Error("engine logging unavailable", e); }
 
         Log.Info($"startup, settings: {source}");
+        if (source == SettingsSource.LegacyUnreadable)
+            Log.Info("1.x settings unreadable; the import is abandoned once settings are first saved");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

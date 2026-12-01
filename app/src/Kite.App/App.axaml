@@ -1,8 +1,78 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="using:System"
              x:Class="Kite.App.App"
-             RequestedThemeVariant="Default">
+             RequestedThemeVariant="Dark">
+  <!-- Theme-independent tokens from 1.x's tokens.css. The themed colours are merged in by ThemeService. -->
+  <Application.Resources>
+    <FontFamily x:Key="FontDisplay">avares://Kite.App/Assets/Fonts#Chakra Petch, Segoe UI</FontFamily>
+    <FontFamily x:Key="FontSans">avares://Kite.App/Assets/Fonts#Hanken Grotesk, Segoe UI, Roboto</FontFamily>
+    <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#IBM Plex Mono, Cascadia Code, Menlo, Consolas</FontFamily>
+
+    <sys:Double x:Key="TextXs">11</sys:Double>
+    <sys:Double x:Key="TextSm">12</sys:Double>
+    <sys:Double x:Key="TextBase">14</sys:Double>
+    <sys:Double x:Key="TextLg">17</sys:Double>
+    <sys:Double x:Key="TextXl">22</sys:Double>
+    <sys:Double x:Key="Text2xl">32</sys:Double>
+    <sys:Double x:Key="Text3xl">46</sys:Double>
+
+    <sys:Double x:Key="Space1">4</sys:Double>
+    <sys:Double x:Key="Space2">8</sys:Double>
+    <sys:Double x:Key="Space3">12</sys:Double>
+    <sys:Double x:Key="Space4">16</sys:Double>
+    <sys:Double x:Key="Space5">24</sys:Double>
+    <sys:Double x:Key="Space6">32</sys:Double>
+    <sys:Double x:Key="Space7">48</sys:Double>
+
+    <CornerRadius x:Key="RadiusSm">5</CornerRadius>
+    <CornerRadius x:Key="RadiusMd">9</CornerRadius>
+    <CornerRadius x:Key="RadiusLg">14</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+    <!-- Pure black behind video: never themed. -->
+    <SolidColorBrush x:Key="VideoBg" Color="#000" />
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+      <Setter Property="FontSize" Value="{StaticResource TextBase}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="Background" Value="{DynamicResource Bg}" />
+    </Style>
+    <!-- Display for headings, mono for kickers and numbers, as 1.x does. -->
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+    </Style>
+    <Style Selector="TextBlock.kicker">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="{StaticResource TextXs}" />
+      <Setter Property="LetterSpacing" Value="2.4" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="TextBlock.dim, SelectableTextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="TextBlock.bad, SelectableTextBlock.bad">
+      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+    </Style>
+    <!-- Primary action: accent fill, as 1.x's Button. -->
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="FontVariations" Value="wght=600" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentPress}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPress}" />
+    </Style>
   </Application.Styles>
 </Application>

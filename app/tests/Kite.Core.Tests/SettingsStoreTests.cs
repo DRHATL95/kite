@@ -51,6 +51,27 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void First_save_after_corrupt_own_file_backs_it_up()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, "{not json");
+        var original = File.ReadAllBytes(Own);
+        File.WriteAllText(Own + ".unreadable", "older backup");
+        var backups = new List<string>();
+        var store = new SettingsStore(Own, Legacy) { OnBackedUp = backups.Add };
+        Assert.Equal(SettingsSource.OwnUnreadable, store.Load().Source);
+
+        Assert.True(store.Save(new KiteSettings { Theme = "paper" }));
+        Assert.Equal(original, File.ReadAllBytes(Own + ".unreadable"));
+        Assert.Equal("paper", store.Load().Settings.Theme);
+        Assert.Equal([Own + ".unreadable"], backups);
+
+        Assert.True(store.Save(new KiteSettings { Theme = "ember" }));
+        Assert.Equal(original, File.ReadAllBytes(Own + ".unreadable"));
+        Assert.Single(backups);
+    }
+
+    [Fact]
     public void Load_reports_source()
     {
         var store = new SettingsStore(Own, Legacy);
@@ -130,5 +151,38 @@ public sealed class SettingsStoreTests : IDisposable
         using var held = new FileStream(Legacy, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         Assert.Equal(new KiteSettings(), new SettingsStore(Own, Legacy).Load().Settings);
         Assert.False(File.Exists(Own));
+    }
+
+    [Fact]
+    public void Load_normalizes_own_file()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, """{"Theme":"neon","Volume":5,"ClipSeconds":7}""");
+        var s = new SettingsStore(Own, Legacy).Load().Settings;
+        Assert.Equal("midnight", s.Theme);
+        Assert.Equal(1.0, s.Volume);
+        Assert.Equal(30, s.ClipSeconds);
+    }
+
+    [Fact]
+    public void Io_failures_are_reported()
+    {
+        var errors = new List<string>();
+        var store = new SettingsStore(Own, Legacy) { OnIoError = (op, _) => errors.Add(op) };
+
+        // Load: the own file is held open without sharing.
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, "{}");
+        using (new FileStream(Own, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.Equal(SettingsSource.OwnUnreadable, store.Load().Source);
+        Assert.Single(errors);
+
+        // Save: the target path is a directory, so the move fails.
+        File.Delete(Own);
+        Directory.CreateDirectory(Own);
+        Assert.False(store.Save(new KiteSettings()));
+        Assert.Equal(2, errors.Count);
+        Directory.Delete(Own);
+        Assert.True(store.Save(new KiteSettings()));
     }
 }

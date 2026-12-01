@@ -1,10 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.SignInFailedView">
   <StackPanel Spacing="12" MaxWidth="520" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <TextBlock Text="Sign-in failed" FontSize="24" FontWeight="Bold" />
+    <TextBlock Classes="display" Text="Sign-in failed" FontSize="{StaticResource TextXl}" />
     <TextBlock Text="We couldn't finish signing you in. Your browser login worked, but the app couldn't complete the secure token exchange with Microsoft." TextWrapping="Wrap" />
-    <SelectableTextBlock Text="{Binding Error}" Foreground="IndianRed" TextWrapping="Wrap" />
+    <SelectableTextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Content="Try again" Command="{Binding TryAgainCommand}" />
+      <Button Classes="primary" Content="Try again" Command="{Binding TryAgainCommand}" />
       <Button Content="Back to start" Command="{Binding BackCommand}" />
     </StackPanel>
   </StackPanel>
