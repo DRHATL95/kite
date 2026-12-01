@@ -3,7 +3,6 @@ using Avalonia.Threading;
 using Kite.App.Mvvm;
 using Kite.Core;
 using Kite.Core.Consoles;
-using Kite.Core.Settings;
 using Kite.Core.SignIn;
 using Kite.Engine;
 
@@ -244,11 +243,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Run(_flow.StreamEnded(message));
     }
 
-    private static void SaveVolume(double volume)
-    {
-        Program.Settings = Program.Settings with { Volume = volume };
-        new SettingsStore(AppPaths.SettingsFile, AppPaths.LegacyFile).Save(Program.Settings);
-    }
+    private static void SaveVolume(double volume) => Program.UpdateSettings(s => s with { Volume = volume });
 
     private void Refresh()
     {

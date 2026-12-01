@@ -6,15 +6,15 @@ public enum SettingsSource { Own, Imported, Defaults, OwnUnreadable, LegacyUnrea
 
 public sealed class SettingsStore(string ownFile, string legacyFile)
 {
+    /// <summary>Called with the operation ("load", "import", "save") and the exception for every swallowed IO failure.</summary>
+    public Action<string, Exception>? OnIoError { get; set; }
+
     /// <summary>
     /// Reads the own file. Only when it does not exist, imports the 1.x file once (read-only)
     /// and writes the own file. A corrupt own file yields defaults and is left untouched; an
     /// unreadable 1.x file yields defaults without writing, so the next launch retries.
     /// Never throws.
     /// </summary>
-    /// <summary>Called with the operation ("load", "import", "save") and the exception for every swallowed IO failure.</summary>
-    public Action<string, Exception>? OnIoError { get; set; }
-
     public (KiteSettings Settings, SettingsSource Source) Load()
     {
         if (File.Exists(ownFile))
