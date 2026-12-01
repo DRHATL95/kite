@@ -143,5 +143,15 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentPress}" />
     </Style>
+    <!-- Large call to action (sign-in screens): full width, radius 14, centred 15 px label. Height is set where it is used. -->
+    <Style Selector="Button.cta">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R14}" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
   </Application.Styles>
 </Application>

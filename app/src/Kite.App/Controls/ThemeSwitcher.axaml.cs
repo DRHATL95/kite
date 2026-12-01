@@ -14,7 +14,7 @@ public partial class ThemeSwitcher : UserControl
     public static readonly StyledProperty<string> VariantProperty =
         AvaloniaProperty.Register<ThemeSwitcher, string>(nameof(Variant), "chips");
 
-    /// <summary>"chips" (swatch + label) or "dots" (swatch only).</summary>
+    /// <summary>"chips" (swatch + label) or "dots" (swatch only, left-aligned, 10 px between swatches as the README draws it).</summary>
     public string Variant
     {
         get => GetValue(VariantProperty);
@@ -40,11 +40,11 @@ public partial class ThemeSwitcher : UserControl
     private void Build()
     {
         var dots = Variant == "dots";
-        Options.ItemSpacing = Options.LineSpacing = dots ? 12 : 8;
-        Options.HorizontalAlignment = dots ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Options.ItemSpacing = Options.LineSpacing = dots ? 2 : 8; // dots: each cell carries the 4 px ring, so 2 + 2 x 4 leaves 10 between swatches
+        Options.HorizontalAlignment = HorizontalAlignment.Left;
         foreach (var t in ThemeService.Themes)
         {
-            var swatch = Swatch(t, dots ? 22 : 18);
+            var swatch = Swatch(t, 18, dots);
             var option = new RadioButton
             {
                 Tag = t.Id,
@@ -77,7 +77,7 @@ public partial class ThemeSwitcher : UserControl
     }
 
     // 1.x's conic disc: accent, surface, bg in thirds from 12 o'clock, inside the (inactive: clear) double ring.
-    private static Control Swatch(ThemeDef t, double size) => new Border
+    private static Control Swatch(ThemeDef t, double size, bool hairline) => new Border
     {
         Classes = { "ring-outer" },
         BorderThickness = new Thickness(2),
@@ -91,6 +91,8 @@ public partial class ThemeSwitcher : UserControl
             {
                 Width = size,
                 Height = size,
+                StrokeThickness = hairline ? 1 : 0,
+                Stroke = hairline ? new SolidColorBrush(Color.FromArgb(0x66, 0x80, 0x8D, 0xA3)) : null, // rgba(128,141,163,.4)
                 Fill = new ConicGradientBrush
                 {
                     GradientStops =

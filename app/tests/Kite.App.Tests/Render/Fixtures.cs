@@ -48,6 +48,33 @@ public static class Fixtures
         return ForFlow(flow);
     }
 
+    /// <summary>The startup sign-in check is still running: "Checking saved sign-in…" in place of the button.</summary>
+    public static MainViewModel LoginChecking()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        return ForFlow(flow);
+    }
+
+    /// <summary>The startup check failed: the login screen with its error under the button.</summary>
+    public static MainViewModel LoginError()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnError("Couldn't check your saved sign-in. Check your connection and try again.");
+        return ForFlow(flow);
+    }
+
+    /// <summary>Waiting, with the "couldn't open the browser" hint above the waiting line.</summary>
+    public static MainViewModel WaitingError()
+    {
+        var flow = AtLogin();
+        flow.SignInClicked();
+        flow.OnSignInUrl("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode?user_code=KT4D9X2B");
+        flow.BrowserOpenFailed();
+        return ForFlow(flow);
+    }
+
     public static MainViewModel SignInFailed()
     {
         var flow = AtLogin();

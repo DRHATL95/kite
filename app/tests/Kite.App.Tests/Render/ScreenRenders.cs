@@ -18,7 +18,10 @@ public sealed class ScreenRenders
     private static readonly Dictionary<string, (Func<Control> View, Func<object> Data)> Screens = new()
     {
         ["login"] = (() => new LoginView(), Fixtures.Login),
+        ["login-checking"] = (() => new LoginView(), Fixtures.LoginChecking),
+        ["login-error"] = (() => new LoginView(), Fixtures.LoginError),
         ["waiting"] = (() => new WaitingView(), Fixtures.Waiting),
+        ["waiting-error"] = (() => new WaitingView(), Fixtures.WaitingError),
         ["signin-failed"] = (() => new SignInFailedView(), Fixtures.SignInFailed),
         ["console-list"] = (() => new ConsoleListView(), Fixtures.ConsoleListDefault),
         ["console-list-one"] = (() => new ConsoleListView(), Fixtures.ConsoleListOne),

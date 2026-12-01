@@ -16,7 +16,16 @@
     <Panel>
       <!-- Window backdrop: Bg→Bg2 wash and the top glow. Off while streaming. -->
       <Border Background="{DynamicResource AtmosphereWash}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
-      <Border Background="{DynamicResource AtmosphereGlow}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
+      <Border Background="{DynamicResource AtmosphereGlow}" IsHitTestVisible="False">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="!IsStream" />
+            <Binding Path="!IsFailed" />
+          </MultiBinding>
+        </Border.IsVisible>
+      </Border>
+      <!-- Sign-in failed: the Bad tint replaces the Accent glow. -->
+      <Border Background="{DynamicResource AtmosphereGlowBad}" IsHitTestVisible="False" IsVisible="{Binding IsFailed}" />
       <views:LoginView IsVisible="{Binding IsLogin}" />
       <views:WaitingView IsVisible="{Binding IsWaiting}" />
       <views:SignInFailedView IsVisible="{Binding IsFailed}" />

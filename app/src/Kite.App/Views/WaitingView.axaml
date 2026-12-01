@@ -1,13 +1,97 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.WaitingView">
-  <StackPanel Spacing="12" MaxWidth="520" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <TextBlock Classes="display" Text="Sign in with Microsoft" FontSize="{StaticResource TextXl}" />
-    <TextBlock Text="We've opened your browser to sign in. Approve access there and the app will connect automatically — nothing to type here." TextWrapping="Wrap" />
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Classes="primary" Content="Open sign-in page" Command="{Binding OpenPageCommand}" />
-      <Button Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" />
+<!-- Sign-in waiting, Kite Redesign README "02 Sign-in waiting": a centred 480 px card (radius 20, Surface, Border) with a 150 px striped band
+     (desktop tile, five Accent dots pulsing in sequence 160 ms apart, browser tile) over the body. No Back button, matching dev. -->
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.WaitingView">
+  <UserControl.Styles>
+    <!-- Pulse 1 > .55 > 1: the band's dots every 1.6 s, 160 ms after each other (d1 first); the waiting dot every 2.4 s. Not under reduced motion. -->
+    <Style Selector="Window:not(.reduced-motion) Ellipse.d1">
+      <Style.Animations>
+        <Animation Duration="0:0:1.6" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) Ellipse.d2"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.16" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) Ellipse.d3"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.32" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) Ellipse.d4"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.48" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) Ellipse.d5"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.64" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) Ellipse.wait">
+      <Style.Animations>
+        <Animation Duration="0:0:2.4" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- Copy link: 32 px, radius 9, SurfaceHover, 12/600; the hover fill is Border (Midnight #243044). -->
+    <Style Selector="Button.copy">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R9}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.copy:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border x:Name="Card" MaxWidth="480" Margin="32" VerticalAlignment="Center" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R20}" ClipToBounds="True">
+    <StackPanel>
+      <Border Height="150" Background="{DynamicResource StageStripes}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+        <StackPanel Orientation="Horizontal" Spacing="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" TextElement.Foreground="{DynamicResource Accent}">
+            <controls:Icon Glyph="desktop-duotone" Size="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Ellipse Classes="d1" Width="5" Height="5" Fill="{DynamicResource Accent}" />
+            <Ellipse Classes="d2" Width="5" Height="5" Fill="{DynamicResource Accent}" />
+            <Ellipse Classes="d3" Width="5" Height="5" Fill="{DynamicResource Accent}" />
+            <Ellipse Classes="d4" Width="5" Height="5" Fill="{DynamicResource Accent}" />
+            <Ellipse Classes="d5" Width="5" Height="5" Fill="{DynamicResource Accent}" />
+          </StackPanel>
+          <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" TextElement.Foreground="{DynamicResource Accent}">
+            <controls:Icon Glyph="browser-duotone" Size="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </Border>
+      <StackPanel Margin="24" Spacing="18">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="kicker" Text="SIGN IN WITH MICROSOFT" />
+          <TextBlock Classes="body" Text="We've opened your browser to sign in. Approve access there and the app will connect automatically — nothing to type here." FontSize="15" LineHeight="23.25" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Classes="primary cta" Height="46" Command="{Binding OpenPageCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <controls:Icon Glyph="arrow-square-out-bold" Size="18" VerticalAlignment="Center" />
+            <TextBlock Text="Open sign-in page" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Border Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R12}" Padding="14,6,6,6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <SelectableTextBlock Classes="mono dim" Text="{Binding SignInUrl}" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="copy" Command="{Binding CopyCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:Icon Glyph="copy-duotone" Size="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </Border>
+        <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="13" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+          <Ellipse Classes="wait" Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+          <TextBlock Classes="dim" Text="Waiting for you to finish signing in…" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
     </StackPanel>
-    <SelectableTextBlock Classes="dim" Text="{Binding SignInUrl}" TextWrapping="Wrap" FontFamily="{StaticResource FontMono}" FontSize="{StaticResource TextXs}" />
-    <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
-    <TextBlock Classes="dim" Text="Waiting for you to finish signing in…" />
-  </StackPanel>
+  </Border>
 </UserControl>

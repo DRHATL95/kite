@@ -1,11 +1,65 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.SignInFailedView">
-  <StackPanel Spacing="12" MaxWidth="520" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <TextBlock Classes="display" Text="Sign-in failed" FontSize="{StaticResource TextXl}" />
-    <TextBlock Text="We couldn't finish signing you in. Your browser login worked, but the app couldn't complete the secure token exchange with Microsoft." TextWrapping="Wrap" />
-    <SelectableTextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" />
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Classes="primary" Content="Try again" Command="{Binding TryAgainCommand}" />
-      <Button Content="Back to start" Command="{Binding BackCommand}" />
+<!-- Sign-in failed, Kite Redesign README "02b Sign-in failed": the waiting card with both tiles dimmed to TextDim and a Bad-tinted circle with a bold x between them,
+     the error in a Bad-tinted box, and Try again (fills the row) beside Back to start. The window glow turns Bad in MainWindow.axaml. -->
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.SignInFailedView">
+  <UserControl.Styles>
+    <!-- Back to start: 46 px, radius 14, Surface2 (SurfaceHover on hover), 15/500. -->
+    <Style Selector="Button.soft">
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Padding" Value="18,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R14}" />
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.soft:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border x:Name="Card" MaxWidth="480" Margin="32" VerticalAlignment="Center" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R20}" ClipToBounds="True">
+    <StackPanel>
+      <Border Height="150" Background="{DynamicResource StageStripes}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+        <StackPanel Orientation="Horizontal" Spacing="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" TextElement.Foreground="{DynamicResource TextDim}">
+            <controls:Icon Glyph="desktop-duotone" Size="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <!-- Bad at 14% under the x: the fill fades, the icon does not. -->
+          <Panel Width="32" Height="32" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource Bad}">
+            <Ellipse Fill="{DynamicResource Bad}" Opacity="0.14" />
+            <controls:Icon Glyph="x-bold" Size="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Panel>
+          <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" TextElement.Foreground="{DynamicResource TextDim}">
+            <controls:Icon Glyph="browser-duotone" Size="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </Border>
+      <StackPanel Margin="24" Spacing="18">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="kicker bad" Text="SIGN-IN FAILED" />
+          <TextBlock Classes="body" Text="We couldn't finish signing you in. Your browser login worked, but the app couldn't complete the secure token exchange with Microsoft." FontSize="15" LineHeight="23.25" TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Background="{DynamicResource BadTint08}" CornerRadius="{StaticResource R12}" Padding="14,10" IsVisible="{Binding HasError}">
+          <SelectableTextBlock Classes="mono bad" Text="{Binding Error}" FontSize="11" LineHeight="16.5" TextWrapping="Wrap" />
+        </Border>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Button Classes="primary cta" Height="46" Command="{Binding TryAgainCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:Icon Glyph="arrow-clockwise-bold" Size="17" VerticalAlignment="Center" />
+              <TextBlock Text="Try again" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1" Classes="soft" Command="{Binding BackCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:Icon Glyph="arrow-left-duotone" Size="17" VerticalAlignment="Center" />
+              <TextBlock Text="Back to start" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </StackPanel>
     </StackPanel>
-  </StackPanel>
+  </Border>
 </UserControl>

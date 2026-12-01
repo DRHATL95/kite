@@ -1,4 +1,4 @@
-<!-- 1.x's ThemeSwitcher.svelte: "chips" (18 px swatch + label, Settings) or "dots" (22 px swatch, Login). -->
+<!-- 1.x's ThemeSwitcher.svelte: "chips" (18 px swatch + label, Settings) or "dots" (18 px swatch with a hairline, Login). -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Kite.App.Controls.ThemeSwitcher"

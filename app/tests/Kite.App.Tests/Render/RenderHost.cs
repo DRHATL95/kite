@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Skia;
 using Avalonia.Threading;
 using Kite.App.Theming;
+using Kite.App.ViewModels;
 
 namespace Kite.App.Tests.Render;
 
@@ -57,7 +58,9 @@ public static class RenderHost
     {
         ThemeService.Apply(theme);
         // MainWindow's backdrop (Bg→Bg2 wash, top glow) under the view, which brings its own DataContext from the window.
-        var root = new Panel { Children = { Atmosphere("AtmosphereWash"), Atmosphere("AtmosphereGlow"), view() } };
+        // The failed sign-in screen swaps the Accent glow for the Bad one, as MainWindow does.
+        var glow = dataContext is MainViewModel { IsFailed: true } ? "AtmosphereGlowBad" : "AtmosphereGlow";
+        var root = new Panel { Children = { Atmosphere("AtmosphereWash"), Atmosphere(glow), view() } };
         var window = new Window { Width = width, Height = height, Content = root, DataContext = dataContext };
         try
         {
