@@ -151,6 +151,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     or KiteEventKind.Reconnecting or KiteEventKind.Stats or KiteEventKind.Disconnected or KiteEventKind.ClipSaved or KiteEventKind.Error)
             {
                 if (e.Kind == KiteEventKind.Error) Program.Log.Error($"engine error: {e.Text}");
+                if (e.Kind is KiteEventKind.Connected or KiteEventKind.FirstFrame) Program.Log.Info($"stream {e.Kind}"); // once per (re)connect
                 stream.OnEvent(e);
                 return;
             }

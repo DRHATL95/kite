@@ -55,6 +55,17 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
+    public void Audio_only_goes_live_on_first_audio_without_waiting_for_video()
+    {
+        // libkite sends FirstFrame on the first audio packet in audio-only; no video event ever comes.
+        var s = New(audioOnly: true);
+        s.OnFirstFrame();
+        Assert.False(s.ShowSplash);
+        Assert.Equal(StreamPhase.Streaming, s.Phase);
+        Assert.Equal(StepState.Done, s.HandshakeStep);
+    }
+
+    [Fact]
     public void Reconnecting_resets_handshake_and_video()
     {
         var s = Live();
