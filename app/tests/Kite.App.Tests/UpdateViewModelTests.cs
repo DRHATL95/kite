@@ -78,6 +78,36 @@ public sealed class UpdateViewModelTests
         Assert.Equal("You're on the latest stable build.", h.Vm.CheckDescription);
     }
 
+    // The adapter's pending update is replaced by every check, so the latest result is the only truth.
+    [Fact]
+    public async Task Check_now_finding_nothing_clears_a_banner_from_an_earlier_check()
+    {
+        var h = new Harness { Offer = "0.3.0" };
+        await h.Vm.CheckNow();
+        Assert.True(h.Vm.ShowBanner);
+
+        h.Offer = null;
+        await h.Vm.CheckNow();
+
+        Assert.Null(h.Vm.Available);
+        Assert.False(h.Vm.ShowBanner);
+        Assert.True(h.Vm.UpToDate);
+        Assert.Equal("You're on the latest stable build.", h.Vm.CheckDescription);
+    }
+
+    [Fact]
+    public async Task Check_on_launch_finding_nothing_clears_a_banner_from_an_earlier_check()
+    {
+        var h = new Harness { Offer = "0.3.0" };
+        await h.Vm.CheckNow();
+
+        h.Offer = null;
+        await h.Vm.CheckOnLaunch();
+
+        Assert.Null(h.Vm.Available);
+        Assert.False(h.Vm.ShowBanner);
+    }
+
     [Fact]
     public async Task Check_label_follows_checking()
     {

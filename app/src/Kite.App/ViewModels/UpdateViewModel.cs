@@ -54,10 +54,16 @@ public sealed class UpdateViewModel : ObservableObject
     public ICommand LaterCommand { get; }
     public ICommand CheckCommand => _checkCommand;
 
-    /// <summary>Called once at launch: the saved channel, upgrade only. Silent when nothing is found.</summary>
+    /// <summary>Called once at launch: the saved channel, upgrade only. Silent when nothing is found. Like every check, its result replaces the banner: the updater drops its pending update at the start of each check.</summary>
     public async Task CheckOnLaunch()
     {
-        if (await Check(_channel(), false) is { } v) Set(() => _available = v);
+        if (!CanUpdate || _installing) return;
+        var v = await Check(_channel(), false);
+        Set(() =>
+        {
+            _available = v;
+            _upToDate = v is null;
+        });
     }
 
     /// <summary>The channel was just switched: offer the new channel's latest, even if lower. Null clears a stale banner.</summary>
@@ -83,8 +89,8 @@ public sealed class UpdateViewModel : ObservableObject
             Set(() =>
             {
                 _checking = false;
-                if (v is not null) _available = v;
-                else _upToDate = true;
+                _available = v;
+                _upToDate = v is null;
             });
         }
     }
