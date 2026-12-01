@@ -18,12 +18,13 @@ public sealed class SingleInstance : IDisposable
         _mutex = mutex;
     }
 
-    static string PipeName(string name) => $"{name}.{Environment.UserName}";
+    /// <summary>One per-user name for both the mutex and the pipe, so they cannot drift apart.</summary>
+    static string ScopedName(string name) => $"{name}.{Environment.UserName}";
 
     /// <summary>Null when another holder has it. An abandoned mutex (previous holder died) counts as acquired.</summary>
     public static SingleInstance? TryAcquire(string name)
     {
-        var mutex = new Mutex(false, name);
+        var mutex = new Mutex(false, ScopedName(name));
         bool owned;
         try { owned = mutex.WaitOne(0); }
         catch (AbandonedMutexException) { owned = true; }
@@ -42,7 +43,7 @@ public sealed class SingleInstance : IDisposable
             {
                 try
                 {
-                    await using var server = new NamedPipeServerStream(PipeName(_name), PipeDirection.In, 1,
+                    await using var server = new NamedPipeServerStream(ScopedName(_name), PipeDirection.In, 1,
                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await server.WaitForConnectionAsync(token);
                     onActivate();
@@ -62,7 +63,7 @@ public sealed class SingleInstance : IDisposable
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName(name), PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var client = new NamedPipeClientStream(".", ScopedName(name), PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(timeout);
             return true;
         }

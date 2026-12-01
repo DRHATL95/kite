@@ -37,8 +37,8 @@ internal static class Program
         using var instance = SingleInstance.TryAcquire(AppPaths.InstanceName);
         if (instance is null)
         {
-            SingleInstance.SignalExisting(AppPaths.InstanceName, TimeSpan.FromSeconds(2));
-            Log.Info("already running; asked it to show");
+            var reached = SingleInstance.SignalExisting(AppPaths.InstanceName, TimeSpan.FromSeconds(2));
+            Log.Info(reached ? "already running; asked it to show" : "already running; could not reach it");
             return;
         }
         Instance = instance;

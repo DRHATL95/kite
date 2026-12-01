@@ -61,6 +61,23 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public void A_squatter_on_the_bare_name_does_not_block_acquire()
+    {
+        var name = NewName();
+        using var squatter = new Mutex(true, name); // what another user could do to an unscoped name
+        // Own thread: a Windows mutex is recursive for its owner, so the squatting thread would pass either way.
+        var acquired = false;
+        var t = new Thread(() =>
+        {
+            using var instance = SingleInstance.TryAcquire(name);
+            acquired = instance is not null;
+        });
+        t.Start();
+        Assert.True(t.Join(TimeSpan.FromSeconds(5)));
+        Assert.True(acquired);
+    }
+
+    [Fact]
     public void Signal_reaches_listener()
     {
         var name = NewName();
