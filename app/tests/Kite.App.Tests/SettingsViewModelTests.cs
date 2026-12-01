@@ -11,16 +11,23 @@ public sealed class SettingsViewModelTests
         public KiteSettings Saved;
         public int Saves;
         public List<string> Calls { get; } = [];
+        public List<(string Channel, bool Downgrade)> Checks { get; } = [];
         public SettingsViewModel Vm { get; }
 
         public Harness(KiteSettings? start = null, bool hasEngine = true)
         {
             Saved = start ?? new KiteSettings();
+            var updates = new UpdateViewModel(true, () => Saved.UpdateChannel,
+                (channel, downgrade) =>
+                {
+                    Checks.Add((channel, downgrade));
+                    return Task.FromResult<string?>(null);
+                }, _ => Task.CompletedTask);
             Vm = new SettingsViewModel(() => Saved, change =>
             {
                 Saved = SettingsRules.Normalize(change(Saved));
                 Saves++;
-            }, hasEngine, () => Calls.Add($"signout {Vm!.SignOutLabel}"), () => Calls.Add("close"));
+            }, hasEngine, () => Calls.Add($"signout {Vm!.SignOutLabel}"), () => Calls.Add("close"), updates);
         }
 
         public RemapRowViewModel Row(string id) => Vm.RemapGroups.SelectMany(g => g.Rows).Single(r => r.Id == id);
@@ -54,6 +61,19 @@ public sealed class SettingsViewModelTests
         }, h.Saved);
         Assert.True(h.Vm.NightlyBuilds);
         Assert.True(h.Vm.AudioOnly);
+    }
+
+    [Fact]
+    public void Nightly_toggle_saves_and_switches_channel()
+    {
+        var h = new Harness();
+        h.Vm.NightlyBuilds = true;
+        Assert.Equal("nightly", h.Saved.UpdateChannel);
+        Assert.Equal([("nightly", true)], h.Checks);
+
+        h.Vm.NightlyBuilds = false;
+        Assert.Equal("stable", h.Saved.UpdateChannel);
+        Assert.Equal([("nightly", true), ("stable", true)], h.Checks);
     }
 
     [Fact]

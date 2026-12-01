@@ -52,8 +52,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <param name="hasEngine">False without libkite: there are no devices to list, so the Audio output row is hidden.</param>
     public SettingsViewModel(Func<KiteSettings> current, Action<Func<KiteSettings, KiteSettings>> update,
-        bool hasEngine, Action signOut, Action close)
+        bool hasEngine, Action signOut, Action close, UpdateViewModel updates)
     {
+        Update = updates;
         _current = current;
         _update = update;
         _signOut = signOut;
@@ -84,6 +85,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     private KiteSettings S => _current();
 
+    /// <summary>The shared update state: General's "Check for updates" row binds to it.</summary>
+    public UpdateViewModel Update { get; }
+
     /// <summary>Set by the app: opens the log folder.</summary>
     public Action? OpenLogDir { get; set; }
 
@@ -98,7 +102,16 @@ public sealed class SettingsViewModel : ObservableObject
 
     // General
     public bool MinimizeToTray { get => S.MinimizeToTray; set => Save(s => s with { MinimizeToTray = value }); }
-    public bool NightlyBuilds { get => S.UpdateChannel == "nightly"; set => Save(s => s with { UpdateChannel = value ? "nightly" : "stable" }); }
+    public bool NightlyBuilds
+    {
+        get => S.UpdateChannel == "nightly";
+        set
+        {
+            var channel = value ? "nightly" : "stable";
+            Save(s => s with { UpdateChannel = channel });
+            _ = Update.SwitchChannel(channel);
+        }
+    }
 
     // Stream
     public IReadOnlyList<ChipViewModel> QualityChips { get; }

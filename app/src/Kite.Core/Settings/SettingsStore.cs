@@ -12,6 +12,11 @@ public sealed class SettingsStore(string ownFile, string legacyFile)
     /// <summary>Called with the backup path once an unreadable own file has been copied aside.</summary>
     public Action<string>? OnBackedUp { get; set; }
 
+    /// <summary>The update channel of settings not read from the own file (new, imported or unreadable), so a build can default to a channel other than <see cref="KiteSettings"/>'s.</summary>
+    public string DefaultChannel { get; init; } = "stable";
+
+    KiteSettings Fresh => new() { UpdateChannel = DefaultChannel };
+
     // Set by a Load that found the own file unreadable: the next save copies it aside first.
     bool _backupPending;
 
@@ -37,23 +42,23 @@ public sealed class SettingsStore(string ownFile, string legacyFile)
             {
                 OnIoError?.Invoke("load", e);
                 _backupPending = true;
-                return (new KiteSettings(), SettingsSource.OwnUnreadable);
+                return (Fresh, SettingsSource.OwnUnreadable);
             }
         }
 
-        if (!File.Exists(legacyFile)) return (new KiteSettings(), SettingsSource.Defaults);
+        if (!File.Exists(legacyFile)) return (Fresh, SettingsSource.Defaults);
         KiteSettings? imported;
         try
         {
             if (!LegacyImport.TryFromTauriStore(File.ReadAllText(legacyFile), out imported))
-                return (new KiteSettings(), SettingsSource.LegacyUnreadable);
+                return (Fresh, SettingsSource.LegacyUnreadable);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             OnIoError?.Invoke("import", e);
-            return (new KiteSettings(), SettingsSource.LegacyUnreadable);
+            return (Fresh, SettingsSource.LegacyUnreadable);
         }
-        imported = SettingsRules.Normalize(imported);
+        imported = SettingsRules.Normalize(imported with { UpdateChannel = DefaultChannel });
         Save(imported); // a failed write only means the import is retried next launch
         return (imported, SettingsSource.Imported);
     }

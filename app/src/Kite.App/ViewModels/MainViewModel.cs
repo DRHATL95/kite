@@ -33,6 +33,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>The app's one toast, shown above every screen.</summary>
     public ToastViewModel Toast { get; }
 
+    /// <summary>The update banner's state, shown above every screen except the stream.</summary>
+    public UpdateViewModel Update { get; }
+
     /// <summary>Lives as long as the app, so the picked category is kept between visits.</summary>
     public SettingsViewModel Settings { get; }
 
@@ -43,9 +46,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public StreamViewModel? Stream { get; private set; }
 
     /// <param name="engine">Null when libkite failed to load; every engine command then reports that.</param>
-    public MainViewModel(KiteEngine? engine)
+    public MainViewModel(KiteEngine? engine, UpdateViewModel update)
     {
         _engine = engine;
+        Update = update;
         Toast = new ToastViewModel(path => RevealFile?.Invoke(path));
         _signIn = new(() => Run(_flow.SignInClicked()), () => !_flow.IsBusy);
         _tryAgain = new(() => Run(_flow.TryAgainClicked()), () => !_flow.IsBusy);
@@ -59,7 +63,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Refresh();
         });
         Settings = new SettingsViewModel(() => Program.Settings, Program.UpdateSettings, _engine is not null,
-            () => Run(_flow.SignOutClicked()), CloseSettings);
+            () => Run(_flow.SignOutClicked()), CloseSettings, update);
         OpenSettingsCommand = new RelayCommand(OpenSettings);
         if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
     }

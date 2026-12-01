@@ -172,6 +172,14 @@
               <TextBlock Classes="desc" Text="Get pre-release updates ahead of stable. Off = stable releases only." />
             </StackPanel>
           </DockPanel>
+          <!-- 1.x's "Check for updates": only on an installed build. -->
+          <DockPanel Classes="row" IsVisible="{Binding Update.CanUpdate}">
+            <Button Classes="control" Content="{Binding Update.CheckLabel}" Command="{Binding Update.CheckCommand}" AutomationProperties.Name="Check for updates" />
+            <StackPanel Spacing="4">
+              <TextBlock Classes="title" Text="Check for updates" />
+              <TextBlock Classes="desc" Text="{Binding Update.CheckDescription}" />
+            </StackPanel>
+          </DockPanel>
         </StackPanel>
 
         <!-- Stream -->

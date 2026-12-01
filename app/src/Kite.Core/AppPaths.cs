@@ -28,6 +28,9 @@ public static class AppPaths
     /// <summary>Window title and tray tooltip. Drop " Preview" with <see cref="DataFolder"/>'s suffix at general release.</summary>
     public const string DisplayName = "Kite Preview";
 
+    /// <summary>Preview builds follow nightly until general release; an explicit "stable" saved in the Preview's own settings is kept.</summary>
+    public const string DefaultUpdateChannel = "nightly";
+
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string LogDir => Path.Combine(DataDir, "logs");
 

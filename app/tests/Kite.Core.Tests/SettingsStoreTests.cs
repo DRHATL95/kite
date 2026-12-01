@@ -72,6 +72,29 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Preview_defaults_to_nightly_for_new_and_imported_settings()
+    {
+        SettingsStore Preview() => new(Own, Legacy) { DefaultChannel = AppPaths.DefaultUpdateChannel };
+
+        Assert.Equal("nightly", Preview().Load().Settings.UpdateChannel); // new install
+
+        WriteLegacy("""{"kite-theme":"carbon","kite:update-channel":"stable"}""");
+        var (imported, source) = Preview().Load();
+        Assert.Equal(SettingsSource.Imported, source);
+        Assert.Equal("nightly", imported.UpdateChannel);
+        Assert.Equal("carbon", imported.Theme);
+        Assert.Equal("nightly", Preview().Load().Settings.UpdateChannel); // and it was saved that way
+    }
+
+    [Fact]
+    public void Preview_keeps_an_explicit_saved_stable()
+    {
+        var store = new SettingsStore(Own, Legacy) { DefaultChannel = AppPaths.DefaultUpdateChannel };
+        store.Save(new KiteSettings { UpdateChannel = "stable" });
+        Assert.Equal("stable", store.Load().Settings.UpdateChannel);
+    }
+
+    [Fact]
     public void Load_reports_source()
     {
         var store = new SettingsStore(Own, Legacy);
