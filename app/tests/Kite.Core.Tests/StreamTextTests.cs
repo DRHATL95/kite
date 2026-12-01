@@ -14,7 +14,7 @@ public sealed class StreamTextTests
     public void Status_labels(StreamPhase phase, string label) => Assert.Equal(label, StreamText.StatusLabel(phase));
 
     [Fact]
-    public void Attempt_text() => Assert.Equal("attempt 2/3", StreamText.AttemptText(2));
+    public void Attempt_text() => Assert.Equal("attempt 2/3 DELIBERATE-BREAK", StreamText.AttemptText(2));
 
     [Theory]
     [InlineData(0f, PowerTone.Success)]
