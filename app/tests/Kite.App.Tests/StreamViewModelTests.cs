@@ -138,6 +138,25 @@ public sealed class StreamViewModelTests
     }
 
     [Fact]
+    public void Hide_and_show_video_tell_the_engine_and_keep_the_stream_up()
+    {
+        var (vm, engine, _) = Live();
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Contains("SetVideoEnabled False", engine.Calls);
+        Assert.True(vm.VideoHidden);
+        Assert.False(vm.ShowSplash);
+        Assert.True(vm.ShowAudioPanel);
+        Assert.Equal("Streaming", vm.StatusLabel);
+        Assert.True(vm.ToggleVideoCommand.CanExecute(null));
+
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Equal("SetVideoEnabled True", engine.Calls[^1]);
+        Assert.True(vm.ShowVideo);
+        Assert.False(vm.ShowSplash);
+        Assert.Equal("Hide Video", vm.HideVideoLabel);
+    }
+
+    [Fact]
     public void A_refused_video_toggle_is_reverted()
     {
         var (vm, _, _) = Live(engine: new FakeEngine { FailSetVideo = true });

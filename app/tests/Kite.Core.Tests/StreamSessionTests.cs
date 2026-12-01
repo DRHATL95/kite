@@ -71,7 +71,7 @@ public sealed class StreamSessionTests
         Assert.True(New().ShowVideoStats);
         Assert.False(New(audioOnly: true).ShowVideoStats);
         var s = Live();
-        s.ToggleVideo();                       // hidden video is an audio-only stream
+        s.ToggleVideo();                       // hidden video is not decoded: no fps to show
         Assert.False(s.ShowVideoStats);
     }
 
@@ -119,16 +119,14 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
-    public void Toggle_is_refused_until_its_reconnect_connects()
+    public void Toggle_takes_effect_at_once_with_no_reconnect()
     {
         var s = Live();
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
-        Assert.Equal(StreamCommand.None, s.ToggleVideo()); // double click
         Assert.True(s.VideoHidden);
-        s.OnConnecting();
-        Assert.Equal(StreamCommand.None, s.ToggleVideo());
-        s.OnConnected();
+        Assert.True(s.CanToggleVideo);         // nothing to wait for: a double click toggles back
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
+        Assert.False(s.VideoHidden);
     }
 
     [Fact]
@@ -208,7 +206,6 @@ public sealed class StreamSessionTests
         var s = Live();
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
         Assert.True(s.VideoHidden);
-        s.OnConnected();
         Assert.Equal(StreamCommand.SetVideo, s.ToggleVideo());
         Assert.False(s.VideoHidden);
     }
@@ -224,24 +221,34 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
-    public void Video_toggle_reconnect_stays_streaming_and_is_not_a_failure()
+    public void Video_toggle_shows_no_splash_and_stays_streaming()
     {
         var s = Live();
-        s.ToggleVideo();                       // hide: libkite reconnects as audio-only
-        s.OnConnecting();
+        s.ToggleVideo();                       // hide: libkite stops decoding, the session stays
         Assert.Equal(StreamPhase.Streaming, s.Phase);
-        Assert.True(s.ShowSplash);             // sound pauses ~5 s
+        Assert.False(s.ShowSplash);
         Assert.Equal(StepState.NotApplicable, s.VideoStep);
-        s.OnConnected();
-        Assert.False(s.ShowSplash);            // audio-only: splash ends at Connected
         s.OnError("x");
         Assert.Equal(StreamPhase.Streaming, s.Phase);
 
-        s.ToggleVideo();                       // show again
+        s.ToggleVideo();                       // show: the picture returns with the next keyframe
+        Assert.Equal(StreamPhase.Streaming, s.Phase);
+        Assert.False(s.ShowSplash);
+        Assert.Equal(StepState.Done, s.VideoStep);
+    }
+
+    [Fact]
+    public void A_reconnect_while_hidden_ends_its_splash_on_sound_and_show_needs_none()
+    {
+        var s = Live();
+        s.ToggleVideo();
+        s.OnReconnecting(1);
+        Assert.True(s.ShowSplash);
         s.OnConnecting();
         s.OnConnected();
-        Assert.True(s.ShowSplash);             // until the first frame
-        s.OnFirstFrame();
+        Assert.False(s.ShowSplash);            // hidden: no video awaited
+        s.OnFirstFrame();                      // libkite sends it on the first sound while nothing is decoded
+        s.ToggleVideo();
         Assert.False(s.ShowSplash);
         Assert.Equal(StepState.Done, s.VideoStep);
     }
@@ -266,15 +273,17 @@ public sealed class StreamSessionTests
     }
 
     [Fact]
-    public void Can_toggle_video_only_while_streaming_with_no_toggle_in_flight()
+    public void Can_toggle_video_only_while_streaming()
     {
         var s = new StreamSession(new XboxConsole("F1", "Den", "XboxSeriesX", "On", false, "/p"), false);
         Assert.False(s.CanToggleVideo);
         s = Live();
         Assert.True(s.CanToggleVideo);
         s.ToggleVideo();
+        Assert.True(s.CanToggleVideo);
+        s.OnReconnecting(1);
         Assert.False(s.CanToggleVideo);
-        s.ToggleFailed();
+        s.OnConnected();
         Assert.True(s.CanToggleVideo);
     }
 }

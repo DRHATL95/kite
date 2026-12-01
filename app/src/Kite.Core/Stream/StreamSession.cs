@@ -38,7 +38,7 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     public string Title => $"Waking {(string.IsNullOrWhiteSpace(console.DeviceName) ? "Xbox" : console.DeviceName)}";
     public string Subtitle => $"{ConsolePresentation.TypeLabel(console.ConsoleType)} · negotiating connection";
 
-    // No video is expected when the stream is audio-only, or the user switched it off (a reconnect as audio-only).
+    // No video is shown when the stream is audio-only, or the user hid it (libkite stops decoding; the session stays).
     private bool NoVideo => AudioOnly || VideoHidden;
     private bool Finished => Phase is StreamPhase.Failed or StreamPhase.Ended;
 
@@ -59,8 +59,8 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     };
 
     /// <summary>
-    /// Also sent after <see cref="ToggleVideo"/> (libkite reconnects): while Streaming that only re-shows
-    /// the splash. It is not a failure path; the phase stays Streaming and failures arrive as Disconnected.
+    /// Sent before each connect attempt. It is not a failure path; failures arrive as Disconnected.
+    /// <see cref="ToggleVideo"/> sends none: libkite hides video without a new session.
     /// </summary>
     public void OnConnecting()
     {
@@ -73,7 +73,6 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     {
         if (Finished) return;
         _connected = true;
-        _toggling = false;
         Phase = StreamPhase.Streaming;
     }
 
@@ -90,7 +89,6 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
         if (Finished) return;
         Phase = StreamPhase.Reconnecting;
         Attempt = attempt;
-        _toggling = false;
         _connected = false;
         _firstFrame = false;
     }
@@ -128,17 +126,21 @@ public sealed class StreamSession(XboxConsole console, bool audioOnly)
     public StreamCommand CancelClicked() => End();
 
     /// <summary>True when <see cref="ToggleVideo"/> would be accepted.</summary>
-    public bool CanToggleVideo => Phase == StreamPhase.Streaming && !AudioOnly && !_toggling;
+    public bool CanToggleVideo => Phase == StreamPhase.Streaming && !AudioOnly;
 
+    /// <summary>Hide or show video. Instant: the session stays up, so no splash and no reconnect follow.</summary>
     public StreamCommand ToggleVideo()
     {
         if (!CanToggleVideo) return StreamCommand.None;
-        _toggling = true; // until the toggle's own reconnect reaches Connected
+        _toggling = true; // until the engine has taken it (see ToggleFailed)
         VideoHidden = !VideoHidden;
         return StreamCommand.SetVideo;
     }
 
-    /// <summary>The engine refused the <see cref="ToggleVideo"/> it was sent: undo the flip. No-op without a toggle in flight.</summary>
+    /// <summary>
+    /// The engine refused the <see cref="ToggleVideo"/> just sent: undo the flip. Call it only straight after that
+    /// toggle; without one it is a no-op.
+    /// </summary>
     public void ToggleFailed()
     {
         if (!_toggling) return;
