@@ -63,7 +63,7 @@ pub trait AudioDecoder: Send {
 #[cfg(feature = "native-webrtc")]
 mod decode_ffmpeg;
 #[cfg(feature = "native-webrtc")]
-pub use decode_ffmpeg::FfmpegDecoder;
+pub use decode_ffmpeg::{FfmpegDecoder, allow_hardware_decode};
 
 #[cfg(feature = "native-webrtc")]
 mod decode_opus;
