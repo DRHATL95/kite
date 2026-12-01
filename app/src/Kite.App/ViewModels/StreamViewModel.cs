@@ -69,12 +69,12 @@ public sealed class StreamViewModel : ObservableObject
     public string Title => _session.Title;
     public string Subtitle => _session.Subtitle;
     public ConsoleModel Model => ConsolePresentation.Model(_console.ConsoleType);
-    public string SessionStep => Step("session", _session.SessionStep);
-    public string HandshakeStep => Step("handshake", _session.HandshakeStep);
-    public string VideoStep => Step("video", _session.VideoStep);
-    public double SessionStepOpacity => StepOpacity(_session.SessionStep);
-    public double HandshakeStepOpacity => StepOpacity(_session.HandshakeStep);
-    public double VideoStepOpacity => StepOpacity(_session.VideoStep);
+    public string SessionStepName => "session";
+    public string HandshakeStepName => "handshake";
+    public string VideoStepName => "video";
+    public StepState SessionStep => _session.SessionStep;
+    public StepState HandshakeStep => _session.HandshakeStep;
+    public StepState VideoStep => _session.VideoStep;
 
     // Status strip
     public string StatusLabel => StreamText.StatusLabel(_session.Phase);
@@ -380,14 +380,4 @@ public sealed class StreamViewModel : ObservableObject
     }
 
     private string Stat(Func<StreamStats, string> f) => _session.Stats is { } s ? f(s) : "—";
-
-    private static string Step(string name, StepState s) => s switch
-    {
-        StepState.Done => $"✓ {name}",
-        StepState.Active => $"● {name}",
-        StepState.NotApplicable => $"{name} n/a",
-        _ => $"○ {name}",
-    };
-
-    private static double StepOpacity(StepState s) => s is StepState.Done or StepState.Active ? 1 : 0.45;
 }

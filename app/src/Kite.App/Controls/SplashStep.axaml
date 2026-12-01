@@ -1,0 +1,33 @@
+<!-- 1.x's .step in ConnectingSplash.svelte: a 6px drawn dot plus the lowercase label, styled per state. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Kite.App.Controls"
+             x:DataType="c:SplashStep"
+             x:Class="Kite.App.Controls.SplashStep">
+  <UserControl.Styles>
+    <Style Selector="c|SplashStep Ellipse#Dot">
+      <Setter Property="Fill" Value="{DynamicResource Border}" />
+    </Style>
+    <Style Selector="c|SplashStep TextBlock#LabelText"><Setter Property="Foreground" Value="{DynamicResource TextDim}" /></Style>
+    <Style Selector="c|SplashStep:done TextBlock#LabelText"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector="c|SplashStep:done Ellipse#Dot"><Setter Property="Fill" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector="c|SplashStep:active TextBlock#LabelText"><Setter Property="Foreground" Value="{DynamicResource Text}" /></Style>
+    <Style Selector="c|SplashStep:active Ellipse#Dot">
+      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+      <Style.Animations>
+        <Animation Duration="0:0:1.2" IterationCount="Infinite" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.3" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.3" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="c|SplashStep:pending"><Setter Property="Opacity" Value="0.6" /></Style>
+    <Style Selector="c|SplashStep:na"><Setter Property="Opacity" Value="0.55" /></Style>
+    <Style Selector="c|SplashStep:na TextBlock#LabelText"><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
+  </UserControl.Styles>
+  <StackPanel Orientation="Horizontal" Spacing="4">
+    <Ellipse x:Name="Dot" Width="6" Height="6" VerticalAlignment="Center" />
+    <TextBlock x:Name="LabelText" Classes="mono" FontSize="{StaticResource TextXs}" Text="{Binding Label, RelativeSource={RelativeSource AncestorType=c:SplashStep}}" VerticalAlignment="Center" />
+  </StackPanel>
+</UserControl>

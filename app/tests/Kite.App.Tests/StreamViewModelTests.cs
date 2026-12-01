@@ -202,4 +202,14 @@ public sealed class StreamViewModelTests
         Assert.True(vm.CanToggleVideo);
         Assert.True(vm.ToggleVideoCommand.CanExecute(null));
     }
+
+    [Fact]
+    public void Splash_steps_expose_name_and_state_not_glyphs()
+    {
+        var vm = New(new FakeEngine());
+        Assert.Equal(("session", "handshake", "video"), (vm.SessionStepName, vm.HandshakeStepName, vm.VideoStepName));
+        Assert.Equal((StepState.Done, StepState.Active, StepState.Pending), (vm.SessionStep, vm.HandshakeStep, vm.VideoStep));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
+        Assert.Equal((StepState.Done, StepState.Done, StepState.Active), (vm.SessionStep, vm.HandshakeStep, vm.VideoStep));
+    }
 }

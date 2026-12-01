@@ -37,9 +37,9 @@
           <TextBlock Classes="display" Text="{Binding Title}" FontSize="{StaticResource TextXl}" HorizontalAlignment="Center" />
           <TextBlock Classes="dim" Text="{Binding Subtitle}" HorizontalAlignment="Center" />
           <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
-            <TextBlock Text="{Binding SessionStep}" Opacity="{Binding SessionStepOpacity}" />
-            <TextBlock Text="{Binding HandshakeStep}" Opacity="{Binding HandshakeStepOpacity}" />
-            <TextBlock Text="{Binding VideoStep}" Opacity="{Binding VideoStepOpacity}" />
+            <controls:SplashStep Label="{Binding SessionStepName}" State="{Binding SessionStep}" />
+            <controls:SplashStep Label="{Binding HandshakeStepName}" State="{Binding HandshakeStep}" />
+            <controls:SplashStep Label="{Binding VideoStepName}" State="{Binding VideoStep}" />
           </StackPanel>
           <ProgressBar IsIndeterminate="True" />
           <Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Center" />
