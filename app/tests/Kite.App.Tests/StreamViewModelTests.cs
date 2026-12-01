@@ -156,6 +156,20 @@ public sealed class StreamViewModelTests
         Assert.Equal(40, vm.VolumePct);
     }
 
+    [Theory]
+    [InlineData(0, "volume-off")]
+    [InlineData(1, "volume-low")]
+    [InlineData(49, "volume-low")]
+    [InlineData(50, "volume-high")]
+    [InlineData(100, "volume-high")]
+    public void Volume_icon_follows_the_level(int pct, string icon)
+    {
+        Assert.Equal(icon, StreamViewModel.VolumeIcon(pct));
+        var (vm, _, _) = Live();
+        vm.VolumePct = pct;
+        Assert.Equal(icon, vm.MuteIcon);
+    }
+
     [Fact]
     public void Clip_failure_toast_drops_libkites_prefix()
     {
@@ -187,5 +201,15 @@ public sealed class StreamViewModelTests
         vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
         Assert.True(vm.CanToggleVideo);
         Assert.True(vm.ToggleVideoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Splash_steps_expose_name_and_state_not_glyphs()
+    {
+        var vm = New(new FakeEngine());
+        Assert.Equal(("session", "handshake", "video"), (vm.SessionStepName, vm.HandshakeStepName, vm.VideoStepName));
+        Assert.Equal((StepState.Done, StepState.Active, StepState.Pending), (vm.SessionStep, vm.HandshakeStep, vm.VideoStep));
+        vm.OnEvent(new KiteEvent(KiteEventKind.Connected, null, 0, KiteEndReason.None));
+        Assert.Equal((StepState.Done, StepState.Done, StepState.Active), (vm.SessionStep, vm.HandshakeStep, vm.VideoStep));
     }
 }

@@ -14,7 +14,7 @@ use str0m::change::SdpAnswer;
 use str0m::channel::{ChannelConfig, ChannelId};
 use str0m::media::{Direction, MediaKind, Mid};
 use str0m::net::{Protocol, Receive};
-use str0m::{Candidate, Event, Input, Output, Rtc};
+use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::rtc::clip_tap::{AssembledClip, ClipRing, VideoTrackConfig};
@@ -819,6 +819,7 @@ impl VideoDecodeWorker {
                                 Ordering::Relaxed,
                             );
                             if !announced.swap(true, Ordering::Relaxed) {
+                                tracing::info!("connect: first video frame decoded");
                                 let _ = event_tx.send(RtcEvent::FirstFrame);
                             }
                             if let Some(sink) = &frame_sink
@@ -1015,8 +1016,19 @@ fn handle_event(
     now_ms: f64,
 ) -> Option<SessionEnd> {
     match ev {
+        Event::IceConnectionStateChange(IceConnectionState::Connected) => {
+            tracing::info!(
+                after_signalling_ms = now_ms as u64,
+                "connect: ICE connected"
+            );
+        }
         Event::Connected => {
             *connected = true;
+            // DTLS (and so SRTP) is up: the host's `Connected`.
+            tracing::info!(
+                after_signalling_ms = now_ms as u64,
+                "connect: DTLS up, Connected emitted"
+            );
             let _ = event_tx.send(RtcEvent::Connected);
         }
         // The 4 channels were registered at offer time (connect()); their str0m ids
@@ -1082,6 +1094,9 @@ fn handle_event(
                     );
                 }
             } else if data.mid == media.audio_mid {
+                if !media.audio_seen {
+                    tracing::info!(after_signalling_ms = now_ms as u64, "connect: first audio");
+                }
                 media.audio_seen = true;
                 // With no video being decoded, sound is what tells the host the
                 // stream is up.

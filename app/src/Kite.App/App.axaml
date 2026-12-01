@@ -32,6 +32,12 @@
 
     <!-- Pure black behind video: never themed. -->
     <SolidColorBrush x:Key="VideoBg" Color="#000" />
+
+    <!-- Console illustration: product colours, theme-independent, as 1.x's tokens.css. -->
+    <SolidColorBrush x:Key="ConsoleDark" Color="#14171a" />
+    <SolidColorBrush x:Key="ConsoleLight" Color="#e6e6df" />
+    <SolidColorBrush x:Key="ConsoleEdge" Color="#3a413a" />
+    <SolidColorBrush x:Key="ConsoleEdgeLight" Color="#b9b9b0" />
   </Application.Resources>
 
   <Application.Styles>

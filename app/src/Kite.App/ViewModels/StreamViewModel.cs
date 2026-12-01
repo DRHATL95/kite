@@ -68,12 +68,13 @@ public sealed class StreamViewModel : ObservableObject
     public bool ShowSplash => _session.ShowSplash;
     public string Title => _session.Title;
     public string Subtitle => _session.Subtitle;
-    public string SessionStep => Step("session", _session.SessionStep);
-    public string HandshakeStep => Step("handshake", _session.HandshakeStep);
-    public string VideoStep => Step("video", _session.VideoStep);
-    public double SessionStepOpacity => StepOpacity(_session.SessionStep);
-    public double HandshakeStepOpacity => StepOpacity(_session.HandshakeStep);
-    public double VideoStepOpacity => StepOpacity(_session.VideoStep);
+    public ConsoleModel Model => ConsolePresentation.Model(_console.ConsoleType);
+    public string SessionStepName => "session";
+    public string HandshakeStepName => "handshake";
+    public string VideoStepName => "video";
+    public StepState SessionStep => _session.SessionStep;
+    public StepState HandshakeStep => _session.HandshakeStep;
+    public StepState VideoStep => _session.VideoStep;
 
     // Status strip
     public string StatusLabel => StreamText.StatusLabel(_session.Phase);
@@ -87,6 +88,7 @@ public sealed class StreamViewModel : ObservableObject
     public bool ShowAttempt => _session.Phase == StreamPhase.Reconnecting;
     public string AttemptText => StreamText.AttemptText(_session.Attempt);
     public bool HasStats => _session.Stats is not null;
+    public bool ShowVideoStats => _session.ShowVideoStats;
     public string FpsText => StreamText.FormatFps(_session.Stats?.Fps);
     public string LossText => StreamText.FormatLoss(_session.Stats?.LossPct);
     public IBrush LossBrush => StreamText.LossTone(_session.Stats?.LossPct ?? 0) switch
@@ -118,12 +120,16 @@ public sealed class StreamViewModel : ObservableObject
             if (_connected) Call("set volume", e => e.SetVolume(value / 100f));
             Raise(nameof(VolumeText));
             Raise(nameof(MuteTip));
-            Raise(nameof(MuteLabel));
+            Raise(nameof(MuteIcon));
         }
     }
     public string VolumeText => $"{_volumePct}%";
     public string MuteTip => _volumePct == 0 ? "Unmute" : "Mute";
-    public string MuteLabel => _volumePct == 0 ? "🔇" : "🔊";
+    public string MuteIcon => VolumeIcon(_volumePct);
+    /// <summary>1.x's rule: off at 0, low under 50, high otherwise.</summary>
+    public static string VolumeIcon(int pct) => pct == 0 ? "volume-off" : pct < 50 ? "volume-low" : "volume-high";
+    public string HideVideoIcon => _session.VideoHidden ? "eye" : "eye-off";
+    public string FullscreenIcon => _fullscreen ? "fullscreen-exit" : "fullscreen";
     public bool ShowHideVideo => !_session.AudioOnly;
     public bool VideoHidden => _session.VideoHidden;
     public string HideVideoLabel => _session.VideoHidden ? "Show Video" : "Hide Video";
@@ -157,6 +163,7 @@ public sealed class StreamViewModel : ObservableObject
         {
             if (!SetField(ref _fullscreen, value)) return;
             Raise(nameof(FullscreenLabel));
+            Raise(nameof(FullscreenIcon));
             Raise(nameof(FullscreenTip));
         }
     }
@@ -373,14 +380,4 @@ public sealed class StreamViewModel : ObservableObject
     }
 
     private string Stat(Func<StreamStats, string> f) => _session.Stats is { } s ? f(s) : "—";
-
-    private static string Step(string name, StepState s) => s switch
-    {
-        StepState.Done => $"✓ {name}",
-        StepState.Active => $"● {name}",
-        StepState.NotApplicable => $"{name} n/a",
-        _ => $"○ {name}",
-    };
-
-    private static double StepOpacity(StepState s) => s is StepState.Done or StepState.Active ? 1 : 0.45;
 }

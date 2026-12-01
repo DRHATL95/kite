@@ -2,6 +2,9 @@ namespace Kite.Core.Consoles;
 
 public enum PowerTone { Success, Danger, Warn }
 
+/// <summary>Which console illustration to draw (1.x's ConsoleModelKey).</summary>
+public enum ConsoleModel { Generic, SeriesX, SeriesS, One, OneS, OneX }
+
 /// <summary>Console display rules, ported from the 1.x consoleArt.ts / ConsoleList.svelte.</summary>
 public static class ConsolePresentation
 {
@@ -13,6 +16,17 @@ public static class ConsolePresentation
         "XboxOneS" => "Xbox One S",
         "XboxOneX" => "Xbox One X",
         _ => consoleType,
+    };
+
+    /// <summary>xHome sends no image, only the type: pick the art from it, generic for anything unknown.</summary>
+    public static ConsoleModel Model(string consoleType) => consoleType switch
+    {
+        "XboxSeriesX" => ConsoleModel.SeriesX,
+        "XboxSeriesS" => ConsoleModel.SeriesS,
+        "XboxOne" => ConsoleModel.One,
+        "XboxOneS" => ConsoleModel.OneS,
+        "XboxOneX" => ConsoleModel.OneX,
+        _ => ConsoleModel.Generic,
     };
 
     public static string PowerBadge(string powerState) =>

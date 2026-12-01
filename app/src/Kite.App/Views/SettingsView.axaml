@@ -125,7 +125,7 @@
         <Button Classes="icon" Width="32" Height="32" Command="{Binding CloseCommand}" ToolTip.Tip="Back" AutomationProperties.Name="Back">
           <Viewbox Width="16" Height="16">
             <Canvas Width="20" Height="20">
-              <Path Data="M16 10 H4 M9 5 L4 10 L9 15" Stroke="{Binding $parent[ContentPresenter].Foreground}" StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Miter" />
+              <Path Data="M16 10 H4 M9 5 L4 10 L9 15" Stroke="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ContentPresenter, Tree=Visual}}" StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Miter" />
             </Canvas>
           </Viewbox>
         </Button>
