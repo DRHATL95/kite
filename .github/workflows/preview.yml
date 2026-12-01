@@ -90,7 +90,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.v.outputs.version }}
-        run: dotnet publish app/src/Kite.App -c Release -r win-x64 -p:Version="$VERSION" -o preview/publish
+        run: dotnet publish app/src/Kite.App -c Release -r win-x64 -warnaserror -p:Version="$VERSION" -o preview/publish
       - name: Pack (Velopack)
         shell: bash
         env:
@@ -147,7 +147,7 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
           FFMPEG_DIR: /opt/kite-ffmpeg
           PKG_CONFIG_PATH: /opt/kite-ffmpeg/lib/pkgconfig
-        run: dotnet publish app/src/Kite.App -c Release -r linux-x64 -p:Version="$VERSION" -o preview/publish
+        run: dotnet publish app/src/Kite.App -c Release -r linux-x64 -warnaserror -p:Version="$VERSION" -o preview/publish
       # pack-preview.sh also fails when liblibkite.so links no FFmpeg from inside publishDir.
       - name: Pack (Velopack AppImage)
         env:
