@@ -51,6 +51,27 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void First_save_after_corrupt_own_file_backs_it_up()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, "{not json");
+        var original = File.ReadAllBytes(Own);
+        File.WriteAllText(Own + ".unreadable", "older backup");
+        var backups = new List<string>();
+        var store = new SettingsStore(Own, Legacy) { OnBackedUp = backups.Add };
+        Assert.Equal(SettingsSource.OwnUnreadable, store.Load().Source);
+
+        Assert.True(store.Save(new KiteSettings { Theme = "paper" }));
+        Assert.Equal(original, File.ReadAllBytes(Own + ".unreadable"));
+        Assert.Equal("paper", store.Load().Settings.Theme);
+        Assert.Equal([Own + ".unreadable"], backups);
+
+        Assert.True(store.Save(new KiteSettings { Theme = "ember" }));
+        Assert.Equal(original, File.ReadAllBytes(Own + ".unreadable"));
+        Assert.Single(backups);
+    }
+
+    [Fact]
     public void Load_reports_source()
     {
         var store = new SettingsStore(Own, Legacy);

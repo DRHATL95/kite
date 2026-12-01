@@ -15,6 +15,7 @@ internal static class Program
     static readonly SettingsStore Store = new(AppPaths.SettingsFile, AppPaths.LegacyFile)
     {
         OnIoError = (op, e) => Log.Error($"settings {op} failed", e),
+        OnBackedUp = path => Log.Info($"unreadable settings file backed up to {path}"),
     };
 
     /// <summary>Applies <paramref name="change"/>, normalizes, saves (a failure is logged) and makes it current.</summary>
@@ -47,6 +48,8 @@ internal static class Program
         catch (Exception e) { Log.Error("engine logging unavailable", e); }
 
         Log.Info($"startup, settings: {source}");
+        if (source == SettingsSource.LegacyUnreadable)
+            Log.Info("1.x settings unreadable; the import is abandoned once settings are first saved");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
