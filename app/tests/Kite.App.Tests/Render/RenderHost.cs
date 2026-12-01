@@ -27,8 +27,22 @@ public static class RenderHost
     // One session for the whole test run: Avalonia allows a single application per process.
     private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(RenderApp)));
 
-    /// <summary>Runs <paramref name="work"/> on the session's UI thread; an exception it throws is rethrown here.</summary>
-    public static T Run<T>(Func<T> work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
+    [ThreadStatic] private static bool _onSession;
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on the session's UI thread; an exception it throws is rethrown here.
+    /// Called from inside a Run it just runs the work, so a whole test body can be one Run around RenderPng calls.
+    /// </summary>
+    public static T Run<T>(Func<T> work)
+    {
+        if (_onSession) return work();
+        return Session.Value.Dispatch(() =>
+        {
+            _onSession = true;
+            try { return work(); }
+            finally { _onSession = false; }
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
 
     public static void Run(Action work) => Run(() =>
     {

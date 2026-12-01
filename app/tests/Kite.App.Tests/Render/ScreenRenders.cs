@@ -29,37 +29,43 @@ public sealed class ScreenRenders
         ["settings-diagnostics"] = (() => new SettingsView(), () => Fixtures.Settings("diagnostics")),
     };
 
-    public static TheoryData<string, string> Cases()
+    // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes; later tasks
+    // add the sizes they need (the smallest window, 1920x1080) as extra rows.
+    public static TheoryData<string, string, int, int> Cases()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, int, int>();
         foreach (var name in Screens.Keys)
             foreach (var theme in new[] { "midnight", "paper" })
-                data.Add(name, theme);
+                data.Add(name, theme, RenderHost.DefaultWidth, RenderHost.DefaultHeight);
+        data.Add("console-list", "midnight", 800, 560);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void Render(string name, string theme)
+    public void Render(string name, string theme, int width, int height) => RenderHost.Run(() =>
     {
+        // All on the session thread: the fixture, the view and the blank baseline create Avalonia objects.
         var (view, data) = Screens[name];
-        var png = RenderHost.RenderPng(view, data(), theme);
+        var png = RenderHost.RenderPng(view, data(), theme, width, height);
 
         using var bitmap = SKBitmap.Decode(png);
         Assert.NotNull(bitmap);
-        Assert.Equal((RenderHost.DefaultWidth, RenderHost.DefaultHeight), (bitmap.Width, bitmap.Height));
+        Assert.Equal((width, height), (bitmap.Width, bitmap.Height));
 
         // The backdrop alone is a gradient, so "not one colour" proves nothing: the view must have drawn over it.
-        // Count what differs from a blank render of the same theme, and require more than one colour in it.
-        using var blank = SKBitmap.Decode(RenderHost.RenderPng(() => new Panel(), new object(), theme));
+        // Count what differs from a blank render of the same theme and size, and require more than one colour in it.
+        using var blank = SKBitmap.Decode(RenderHost.RenderPng(() => new Panel(), new object(), theme, width, height));
+        Assert.Equal((width, height), (blank.Width, blank.Height));
         var drawn = bitmap.Pixels.Zip(blank.Pixels).Where(p => p.First != p.Second).Select(p => p.First).ToList();
-        Assert.True(drawn.Count > bitmap.Pixels.Length / 100, $"{name}-{theme}: the view drew almost nothing ({drawn.Count} pixels)");
-        Assert.True(drawn.Distinct().Count() > 1, $"{name}-{theme}: the view is one solid colour");
+        Assert.True(drawn.Count > bitmap.Pixels.Length / 100, $"{name}-{theme} {width}x{height}: the view drew almost nothing ({drawn.Count} pixels)");
+        Assert.True(drawn.Distinct().Count() > 1, $"{name}-{theme} {width}x{height}: the view is one solid colour");
 
         if (Environment.GetEnvironmentVariable("KITE_RENDER_OUT") is { Length: > 0 } dir)
         {
             Directory.CreateDirectory(dir);
-            File.WriteAllBytes(Path.Combine(dir, $"{name}-{theme}.png"), png);
+            var size = (width, height) == (RenderHost.DefaultWidth, RenderHost.DefaultHeight) ? "" : $"-{width}x{height}";
+            File.WriteAllBytes(Path.Combine(dir, $"{name}-{theme}{size}.png"), png);
         }
-    }
+    });
 }
