@@ -13,7 +13,7 @@
   -->
   <Target Name="CopyNativeKite" AfterTargets="Build">
     <ItemGroup>
-      <_NativeKiteFile Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
+      <_NativeKiteFile Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.so.*;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
     </ItemGroup>
     <Copy SourceFiles="@(_NativeKiteFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Warning Text="artifacts/libkite.dll not found - did the Kite.Engine native build run? Native-dependent code will fail with DllNotFoundException."
@@ -27,7 +27,7 @@
   -->
   <Target Name="AddNativeKiteToPublishOutput" BeforeTargets="ComputeFilesToPublish">
     <ItemGroup>
-      <_NativeKitePublish Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
+      <_NativeKitePublish Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.so.*;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
       <ResolvedFileToPublish Include="@(_NativeKitePublish)">
         <RelativePath>%(Filename)%(Extension)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

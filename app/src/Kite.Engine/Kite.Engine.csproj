@@ -16,12 +16,14 @@
     <MakeDir Directories="$(KiteArtifacts)" />
     <!-- Clear previously staged DLLs so a renamed FFmpeg DLL (e.g. avcodec-61 -> -62) cannot linger. -->
     <ItemGroup>
-      <_KiteStale Include="$(KiteArtifacts)*.dll;$(KiteArtifacts)*.so;$(KiteArtifacts)*.dylib" />
+      <_KiteStale Include="$(KiteArtifacts)*.dll;$(KiteArtifacts)*.so;$(KiteArtifacts)*.so.*;$(KiteArtifacts)*.dylib" />
     </ItemGroup>
     <Delete Files="@(_KiteStale)" />
     <ItemGroup>
       <_KiteNative Include="$(KiteRepoRoot)target\release\libkite.dll;$(KiteRepoRoot)target\release\liblibkite.so;$(KiteRepoRoot)target\release\liblibkite.dylib" />
       <_KiteNative Include="$(FFMPEG_DIR)\bin\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
+      <!-- ponytail: copies both the SONAME file and the full-version file, so FFmpeg is about 2x; fine for a decoder-only build. -->
+      <_KiteNative Include="$(FFMPEG_DIR)/lib/*.so.*" Condition="'$(OS)' != 'Windows_NT' and '$(FFMPEG_DIR)' != ''" />
     </ItemGroup>
     <Copy SourceFiles="@(_KiteNative)" DestinationFolder="$(KiteArtifacts)" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
   </Target>
