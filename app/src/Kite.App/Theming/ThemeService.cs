@@ -120,6 +120,21 @@ public static class ThemeService
         };
         d["AtmosphereGlow"] = TopGlow(C("Glow"));
         d["AtmosphereGlowBad"] = TopGlow(Color.FromArgb(0x12, C("Bad").R, C("Bad").G, C("Bad").B)); // rgba(Bad, .07)
+        // Stream screens: the connecting splash's 240 px disc (Accent to clear, closest-side) and the audio-only screen's glow (60% x 50% at 50% 45%, Accent .07 to clear at 70%).
+        d["AccentDisc"] = new RadialGradientBrush
+        {
+            RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(C("Accent"), 0), new GradientStop(Color.FromArgb(0, C("Accent").R, C("Accent").G, C("Accent").B), 1) },
+        };
+        d["AtmosphereAudio"] = new RadialGradientBrush
+        {
+            Center = new RelativePoint(0.5, 0.45, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.5, 0.45, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.6, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.FromArgb(0x12, C("Accent").R, C("Accent").G, C("Accent").B), 0), new GradientStop(Color.FromArgb(0, C("Accent").R, C("Accent").G, C("Accent").B), 0.7) },
+        };
 
         d["StageStripes"] = Stripes(C("StageA"), C("StageB"), 8);
         d["StageStripesSmall"] = Stripes(C("StageA"), C("StageB"), 6);

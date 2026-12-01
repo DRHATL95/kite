@@ -7,10 +7,10 @@ using Avalonia.Styling;
 
 namespace Kite.App.Theming;
 
-/// <summary>The README's entrance: opacity 0 to 1 and translateY 6 to 0 over 380 ms ease-out, <c>index</c> x 40 ms late (at most 10 steps). Reduced motion: the fade alone.</summary>
+/// <summary>The README's entrance: opacity 0 to 1 and translateY 6 to 0 over <c>ms</c> (380 by default) ease-out, <c>index</c> x 40 ms late (at most 10 steps). Reduced motion: the fade alone.</summary>
 internal static class Entrance
 {
-    public static void Run(Control target, int index)
+    public static void Run(Control target, int index, int ms = 380)
     {
         var rise = !Motion.Reduced;
         if (rise) target.RenderTransform = new TranslateTransform();
@@ -22,7 +22,7 @@ internal static class Entrance
         }
         var animation = new Animation
         {
-            Duration = TimeSpan.FromMilliseconds(380),
+            Duration = TimeSpan.FromMilliseconds(ms),
             Delay = TimeSpan.FromMilliseconds(Math.Min(index, 10) * 40),
             Easing = new CubicEaseOut(),
             FillMode = FillMode.Backward,

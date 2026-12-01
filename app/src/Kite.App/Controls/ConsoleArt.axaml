@@ -4,6 +4,7 @@
      (on / standby / off); the glow loops only when the window is not in reduced motion. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Kite.App.Controls"
              x:Class="Kite.App.Controls.ConsoleArt"
              IsHitTestVisible="False" Focusable="False">
   <UserControl.Styles>
@@ -23,10 +24,19 @@
     <Style Selector="Panel.off Path.ledring"><Setter Property="Stroke" Value="{DynamicResource ConsoleLedOff}" /></Style>
     <Style Selector="Panel.off Path.glow"><Setter Property="IsVisible" Value="False" /></Style>
 
-    <!-- On pulses 1 > .55 > 1 over 3.2 s, Standby breathes .85 > .45 > .85 over 4.8 s; Off does not move. -->
-    <Style Selector="Window:not(.reduced-motion) Panel.on Path.glow">
+    <!-- On pulses 1 > .55 > 1 over 3.2 s (1.6 s with the "fast" class: the connecting splash), Standby breathes .85 > .45 > .85 over 4.8 s; Off does not move. -->
+    <Style Selector="Window:not(.reduced-motion) c|ConsoleArt:not(.fast) Panel.on Path.glow">
       <Style.Animations>
         <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) c|ConsoleArt.fast Panel.on Path.glow">
+      <Style.Animations>
+        <Animation Duration="0:0:1.6" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
           <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
           <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>

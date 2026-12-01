@@ -198,6 +198,17 @@ public static class Fixtures
         return vm;
     }
 
+    /// <summary>Audio only with the diagnostics pill opened: the FPS and Loss tiles drop out.</summary>
+    public static StreamViewModel AudioOnlyHud()
+    {
+        var vm = NewStream(new KiteSettings { AudioOnly = true, ShowDiagnosticsHud = true });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        vm.OnEvent(new KiteEvent(KiteEventKind.Stats, null, 0, KiteEndReason.None,
+            new KiteStats(18000, 60, 0, 120000, 0.4f, 3.2f, 24, 2, 0, 1920, 1080)));
+        vm.ToggleHud();
+        return vm;
+    }
+
     /// <param name="page">A <see cref="SettingsNav"/> id: general, stream, controller, about or diagnostics.</param>
     public static SettingsViewModel Settings(string page)
     {

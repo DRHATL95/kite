@@ -35,6 +35,7 @@ public sealed class ScreenRenders
         ["connecting"] = (() => new StreamView(), Fixtures.Connecting),
         ["stream-hud"] = (() => new StreamView(), Fixtures.StreamHud),
         ["audio-only"] = (() => new StreamView(), Fixtures.AudioOnly),
+        ["audio-only-hud"] = (() => new StreamView(), Fixtures.AudioOnlyHud),
         ["settings-general"] = (() => new SettingsView(), () => Fixtures.Settings("general")),
         ["settings-stream"] = (() => new SettingsView(), () => Fixtures.Settings("stream")),
         ["settings-controller"] = (() => new SettingsView(), () => Fixtures.Settings("controller")),
