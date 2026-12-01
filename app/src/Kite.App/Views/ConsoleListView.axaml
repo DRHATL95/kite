@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.ConsoleListView">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.ConsoleListView">
   <DockPanel Margin="24">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
       <!-- 1.x's quiet ghost gear: its "settings" icon, a hexagon around a ring. -->
@@ -46,6 +46,7 @@
             <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="16" Margin="0,0,0,8">
               <DockPanel>
                 <Button Classes="primary" DockPanel.Dock="Right" Content="Play" Command="{Binding Play}" VerticalAlignment="Center" />
+                <controls:ConsoleArt DockPanel.Dock="Left" Model="{Binding Model}" Width="44" Height="44" Opacity="{Binding ArtOpacity}" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <StackPanel Spacing="2">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="{StaticResource TextLg}" />

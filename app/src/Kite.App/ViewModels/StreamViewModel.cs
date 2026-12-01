@@ -68,6 +68,7 @@ public sealed class StreamViewModel : ObservableObject
     public bool ShowSplash => _session.ShowSplash;
     public string Title => _session.Title;
     public string Subtitle => _session.Subtitle;
+    public ConsoleModel Model => ConsolePresentation.Model(_console.ConsoleType);
     public string SessionStep => Step("session", _session.SessionStep);
     public string HandshakeStep => Step("handshake", _session.HandshakeStep);
     public string VideoStep => Step("video", _session.VideoStep);

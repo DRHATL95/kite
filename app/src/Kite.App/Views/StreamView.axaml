@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
   <Grid x:Name="Root" RowDefinitions="Auto,*,Auto">
     <!-- No video: the theme, not black, behind every row, incl. the bar's row while the bar is hidden. -->
     <Border Grid.RowSpan="3" Background="{DynamicResource Bg}" IsVisible="{Binding !ShowVideo}" />
@@ -33,6 +33,7 @@
       <!-- Connecting splash -->
       <Border IsVisible="{Binding ShowSplash}" Background="{DynamicResource Bg}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Width="360">
+          <controls:ConsoleArt Model="{Binding Model}" Width="96" Height="96" HorizontalAlignment="Center" Margin="0,0,0,24" />
           <TextBlock Classes="display" Text="{Binding Title}" FontSize="{StaticResource TextXl}" HorizontalAlignment="Center" />
           <TextBlock Classes="dim" Text="{Binding Subtitle}" HorizontalAlignment="Center" />
           <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">

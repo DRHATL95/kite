@@ -1,0 +1,39 @@
+<!-- 1.x's ConsoleArt.svelte: a flat console silhouette per model on a 64×64 box. Bodies keep the
+     product colours; the power ring and dot are Accent, so they follow the theme. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Kite.App.Controls.ConsoleArt"
+             IsHitTestVisible="False" Focusable="False">
+  <Viewbox>
+    <Panel Width="64" Height="64">
+      <Canvas x:Name="SeriesX">
+        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="23,5,18,54" RadiusX="4" RadiusY="4" /></Path.Data></Path>
+        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"><Path.Data><EllipseGeometry Center="32,14" RadiusX="6" RadiusY="6" /></Path.Data></Path>
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="32,14" RadiusX="2.3" RadiusY="2.3" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="SeriesS">
+        <Path Fill="{DynamicResource ConsoleLight}" Stroke="{DynamicResource ConsoleEdgeLight}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="14,17,36,30" RadiusX="4" RadiusY="4" /></Path.Data></Path>
+        <Path Fill="{DynamicResource ConsoleDark}"><Path.Data><EllipseGeometry Center="24,32" RadiusX="7" RadiusY="7" /></Path.Data></Path>
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="44,42" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="One">
+        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Data="M32 22 V42" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1" />
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="OneS">
+        <Path Fill="{DynamicResource ConsoleLight}" Stroke="{DynamicResource ConsoleEdgeLight}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="OneX">
+        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,23,50,18" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Data="M40 27 H52 M40 31 H52 M40 35 H52" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1" />
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="Generic">
+        <Path Fill="{DynamicResource Surface2}" Stroke="{DynamicResource Border}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="12,22,40,20" RadiusX="4" RadiusY="4" /></Path.Data></Path>
+        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="20,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+    </Panel>
+  </Viewbox>
+</UserControl>

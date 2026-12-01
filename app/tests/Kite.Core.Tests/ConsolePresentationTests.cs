@@ -15,6 +15,18 @@ public sealed class ConsolePresentationTests
         Assert.Equal(label, ConsolePresentation.TypeLabel(type));
 
     [Theory]
+    [InlineData("XboxSeriesX", ConsoleModel.SeriesX)]
+    [InlineData("XboxSeriesS", ConsoleModel.SeriesS)]
+    [InlineData("XboxOne", ConsoleModel.One)]
+    [InlineData("XboxOneS", ConsoleModel.OneS)]
+    [InlineData("XboxOneX", ConsoleModel.OneX)]
+    [InlineData("Xbox360", ConsoleModel.Generic)]
+    [InlineData("", ConsoleModel.Generic)]
+    [InlineData("xboxseriesx", ConsoleModel.Generic)] // 1.x's lookup is case-sensitive too
+    public void Art_model_matches_1x(string type, ConsoleModel model) =>
+        Assert.Equal(model, ConsolePresentation.Model(type));
+
+    [Theory]
     [InlineData("ON", "ON", "ready to stream", PowerTone.Success)]
     [InlineData("on", "ON", "ready to stream", PowerTone.Success)]
     [InlineData("Off", "OFFLINE", "offline", PowerTone.Danger)]
