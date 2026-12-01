@@ -127,9 +127,9 @@ public sealed class StreamViewModel : ObservableObject
     public string MuteTip => _volumePct == 0 ? "Unmute" : "Mute";
     public string MuteIcon => VolumeIcon(_volumePct);
     /// <summary>1.x's rule: off at 0, low under 50, high otherwise.</summary>
-    public static string VolumeIcon(int pct) => pct == 0 ? "volume-off" : pct < 50 ? "volume-low" : "volume-high";
-    public string HideVideoIcon => _session.VideoHidden ? "eye" : "eye-off";
-    public string FullscreenIcon => _fullscreen ? "fullscreen-exit" : "fullscreen";
+    public static string VolumeIcon(int pct) => pct == 0 ? "speaker-x-duotone" : pct < 50 ? "speaker-low-duotone" : "speaker-high-duotone";
+    public string HideVideoIcon => _session.VideoHidden ? "eye-duotone" : "eye-slash-duotone";
+    public string FullscreenIcon => _fullscreen ? "corners-in-duotone" : "corners-out-duotone";
     public bool ShowHideVideo => !_session.AudioOnly;
     public bool VideoHidden => _session.VideoHidden;
     public string HideVideoLabel => _session.VideoHidden ? "Show Video" : "Hide Video";
