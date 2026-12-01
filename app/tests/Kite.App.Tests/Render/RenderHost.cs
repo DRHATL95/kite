@@ -64,6 +64,13 @@ public static class RenderHost
             window.Show();
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            // Entrance animations run on wall-clock time: let them finish (the longest, a staggered row, ends at ~0.6 s) so the frame is the settled screen.
+            for (var i = 0; i < 35; i++)
+            {
+                Thread.Sleep(20);
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
             using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame rendered");
             using var ms = new MemoryStream();
             frame.Save(ms, new PngBitmapEncoderOptions());

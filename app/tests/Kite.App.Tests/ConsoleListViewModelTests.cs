@@ -86,4 +86,14 @@ public sealed class ConsoleListViewModelTests
         Assert.False(vm.ShowList);
         Assert.False(vm.IsRefreshing);
     }
+
+    [Fact]
+    public void A_refresh_in_flight_keeps_the_same_rows()
+    {
+        var vm = Fixtures.ConsoleListBannerRefreshing();
+        var (hero, others) = (vm.HeroConsole, vm.OtherConsoles);
+        vm.DismissBannerCommand.Execute(null); // runs Refresh() with the same console list
+        Assert.Same(hero, vm.HeroConsole);
+        Assert.Same(others, vm.OtherConsoles);
+    }
 }

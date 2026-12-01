@@ -21,6 +21,14 @@ public sealed class ScreenRenders
         ["waiting"] = (() => new WaitingView(), Fixtures.Waiting),
         ["signin-failed"] = (() => new SignInFailedView(), Fixtures.SignInFailed),
         ["console-list"] = (() => new ConsoleListView(), Fixtures.ConsoleListDefault),
+        ["console-list-one"] = (() => new ConsoleListView(), Fixtures.ConsoleListOne),
+        ["console-list-six"] = (() => new ConsoleListView(), Fixtures.ConsoleListSix),
+        ["console-list-longname"] = (() => new ConsoleListView(), Fixtures.ConsoleListLongName),
+        ["console-list-alloff"] = (() => new ConsoleListView(), Fixtures.ConsoleListAllOff),
+        ["console-list-loading"] = (() => new ConsoleListView(), Fixtures.ConsoleListLoading),
+        ["console-list-empty"] = (() => new ConsoleListView(), () => Fixtures.ConsoleList()),
+        ["console-list-error"] = (() => new ConsoleListView(), Fixtures.ConsoleListError),
+        ["console-list-banner"] = (() => new ConsoleListView(), Fixtures.ConsoleListBannerRefreshing),
         ["connecting"] = (() => new StreamView(), Fixtures.Connecting),
         ["stream-hud"] = (() => new StreamView(), Fixtures.StreamHud),
         ["audio-only"] = (() => new StreamView(), Fixtures.AudioOnly),
@@ -61,6 +69,10 @@ public sealed class ScreenRenders
             foreach (var theme in new[] { "midnight", "paper" })
                 data.Add(name, theme, RenderHost.DefaultWidth, RenderHost.DefaultHeight);
         data.Add("console-list", "midnight", 800, 560);
+        data.Add("console-list", "midnight", 1920, 1080);
+        data.Add("console-list", "paper", 800, 560);
+        data.Add("console-list-six", "midnight", 800, 560);
+        data.Add("console-list-longname", "midnight", 800, 560);
         return data;
     }
 

@@ -1,0 +1,19 @@
+<!-- The Kite mark (README header / login / about): a dark rounded tile, the four-facet kite in Accent / AccentLight and its tail. Size it with Width/Height. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Kite.App.Controls.KiteMark"
+             IsHitTestVisible="False" Focusable="False">
+  <Viewbox>
+    <Canvas Width="1024" Height="1024">
+      <Rectangle Canvas.Left="6" Canvas.Top="6" Width="1012" Height="1012" RadiusX="230" RadiusY="230" Fill="#0E1116" Stroke="#1AFFFFFF" StrokeThickness="8" />
+      <Path Data="M512 162 L313 377 L512 377 Z" Fill="{DynamicResource Accent}" />
+      <Path Data="M512 162 L711 377 L512 377 Z" Fill="{DynamicResource AccentLight}" />
+      <Path Data="M313 377 L512 711 L512 377 Z" Fill="{DynamicResource AccentLight}" />
+      <Path Data="M711 377 L512 711 L512 377 Z" Fill="{DynamicResource Accent}" />
+      <Path Data="M512 162 L512 711 M313 377 L711 377" Stroke="#0E1116" StrokeThickness="14" StrokeLineCap="Round" />
+      <Path Data="M512 711 C 550 798 609 808 604 879 C 598 948 555 959 582 1002" Stroke="{DynamicResource AccentLight}" StrokeThickness="18" StrokeLineCap="Round" />
+      <Path Data="M604 829 l22 27 l-22 27 l-22 -27 z" Fill="{DynamicResource Accent}" />
+      <Path Data="M575 948 l19 24 l-19 24 l-19 -24 z" Fill="{DynamicResource Accent}" />
+    </Canvas>
+  </Viewbox>
+</UserControl>

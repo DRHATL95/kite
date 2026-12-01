@@ -124,6 +124,26 @@ public static class ThemeService
         d["StageStripes"] = Stripes(C("StageA"), C("StageB"), 8);
         d["StageStripesSmall"] = Stripes(C("StageA"), C("StageB"), 6);
         d["StageHero"] = HeroStage(C("StageA"), C("StageB"), C("Bg"), C("Surface"), C("Accent"));
+        // 3a list: a console row's thumbnail stage (StageB down to the hero stage's end colour) and the refresh sweep's band.
+        d["StageThumb"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(C("StageB"), 0), new GradientStop(Lerp(C("Bg"), C("Surface"), 0.16), 1) },
+        };
+        // A row's Play label: AccentLight (the 3a design) where it reads on Surface2, else Accent (Paper's AccentLight is too pale there).
+        d["RowPlayLabel"] = new SolidColorBrush(Contrast(C("AccentLight"), C("Surface2")) >= 4.5 ? C("AccentLight") : C("Accent"));
+        d["SweepBand"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0, C("Accent").R, C("Accent").G, C("Accent").B), 0),
+                new GradientStop(Color.FromArgb(0x14, C("Accent").R, C("Accent").G, C("Accent").B), 0.5), // Accent 8%
+                new GradientStop(Color.FromArgb(0, C("Accent").R, C("Accent").G, C("Accent").B), 1),
+            },
+        };
         return d;
     }
 
@@ -149,10 +169,24 @@ public static class ThemeService
         };
     }
 
+    static Color Lerp(Color x, Color y, double t) => Color.FromRgb((byte)Math.Round(x.R + (y.R - x.R) * t), (byte)Math.Round(x.G + (y.G - x.G) * t), (byte)Math.Round(x.B + (y.B - x.B) * t));
+
+    static double Luminance(Color c)
+    {
+        static double Channel(byte v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+        return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+    }
+
+    /// <summary>WCAG contrast ratio.</summary>
+    static double Contrast(Color a, Color b)
+    {
+        var (x, y) = (Luminance(a), Luminance(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
     /// <summary>The 3a hero stage as one brush: vertical StageB→StageA (70%)→a darker end, a faint accent glow and a floor band over the bottom 34%.</summary>
     static DrawingBrush HeroStage(Color stageA, Color stageB, Color bg, Color surface, Color accent)
     {
-        static Color Lerp(Color x, Color y, double t) => Color.FromRgb((byte)Math.Round(x.R + (y.R - x.R) * t), (byte)Math.Round(x.G + (y.G - x.G) * t), (byte)Math.Round(x.B + (y.B - x.B) * t));
         var end = Lerp(bg, surface, 0.16); // Midnight's #090d14 is Bg 16% toward Surface
         var white = Color.FromRgb(255, 255, 255);
         Color Clear(Color c) => Color.FromArgb(0, c.R, c.G, c.B);

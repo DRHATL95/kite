@@ -146,6 +146,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
+    private IReadOnlyList<XboxConsole>? _consolesSource;
     private bool _swallowClipError;
 
     private void OnEngineEvent(KiteEvent e)
@@ -289,9 +290,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
-        Consoles = _flow.Consoles.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
-        HeroConsole = Consoles.FirstOrDefault(c => c.Tone == PowerTone.Success) ?? Consoles.FirstOrDefault();
-        OtherConsoles = Consoles.Where(c => c != HeroConsole).ToList();
+        if (!ReferenceEquals(_consolesSource, _flow.Consoles)) // a refresh in flight keeps the rows (and their entrance) as they are
+        {
+            _consolesSource = _flow.Consoles;
+            Consoles = _consolesSource.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+            HeroConsole = Consoles.FirstOrDefault(c => c.Tone == PowerTone.Success) ?? Consoles.FirstOrDefault();
+            OtherConsoles = Consoles.Where(c => c != HeroConsole).ToList();
+        }
         if (!IsConsoles) _settingsOpen = false; // e.g. an unsolicited sign-out: don't reopen after the next sign-in
         Raise(string.Empty); // every property
         _signIn.RaiseCanExecuteChanged();
