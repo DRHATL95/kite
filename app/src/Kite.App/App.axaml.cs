@@ -52,6 +52,8 @@ public partial class App : Application
                 window.Activate();
             }
 
+            Program.Instance?.Listen(() => Dispatcher.UIThread.Post(Show));
+
             var show = new NativeMenuItem($"Show {AppPaths.DisplayName}");
             show.Click += (_, _) => Show();
             var quit = new NativeMenuItem("Quit");

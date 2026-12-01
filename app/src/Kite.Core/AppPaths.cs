@@ -7,6 +7,8 @@ public static class AppPaths
     const string LegacyFolder = "io.github.drhatl95.kite";
     // Preview phase: keeps 2.0 data apart from 1.x. Drop the suffix at general release.
     const string DataFolder = "io.github.drhatl95.kite.preview";
+    /// <summary>Names the single-instance mutex and pipe (see <see cref="SingleInstance"/>).</summary>
+    public const string InstanceName = DataFolder;
 
     static string BaseDir(OSPlatform os, Func<Environment.SpecialFolder, string> folder) =>
         folder(os == OSPlatform.Windows

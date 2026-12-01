@@ -9,6 +9,9 @@ namespace Kite.App;
 internal static class Program
 {
     public static FileLog Log { get; } = new(AppPaths.LogDir);
+
+    /// <summary>The running copy's claim on being the only one; <c>App</c> listens on it for "show yourself".</summary>
+    public static SingleInstance? Instance { get; private set; }
     public static KiteSettings Settings { get; private set; } = new();
 
     // The one settings file handle: every save goes through UpdateSettings.
@@ -29,6 +32,17 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Task 3: VelopackApp.Build().Run() goes here, before anything else (it may exit or restart the process for update hooks).
+
+        using var instance = SingleInstance.TryAcquire(AppPaths.InstanceName);
+        if (instance is null)
+        {
+            SingleInstance.SignalExisting(AppPaths.InstanceName, TimeSpan.FromSeconds(2));
+            Log.Info("already running; asked it to show");
+            return;
+        }
+        Instance = instance;
+
         // First, so no app line is written unredacted while libkite is loadable. Any probe
         // failure (library missing, bad image, missing entry point, ...) means "redaction unavailable".
         try

@@ -77,7 +77,7 @@ public sealed class SettingsViewModel : ObservableObject
             () => S.ClipSeconds == n, () => Save(s => s with { ClipSeconds = n })))];
         RemapGroups = [.. RemapCatalog.Groups.Select(g => new RemapGroupViewModel(g,
             [.. RemapCatalog.Outputs.Where(o => o.Group == g).Select(o => new RemapRowViewModel(o, this))]))];
-        Version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        Version = typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             is { } v ? $"Version {v}" : "Version unavailable";
         SetAudioOutputs(null);
     }

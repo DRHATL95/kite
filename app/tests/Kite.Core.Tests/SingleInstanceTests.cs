@@ -1,0 +1,81 @@
+namespace Kite.Core.Tests;
+
+public sealed class SingleInstanceTests
+{
+    static string NewName() => "kite-test-" + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public void Second_acquire_fails_while_first_is_held()
+    {
+        var name = NewName();
+        var held = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        SingleInstance? first = null;
+        // Mutex ownership is per thread: the holder acquires, waits, and disposes on its own thread.
+        var holder = new Thread(() =>
+        {
+            first = SingleInstance.TryAcquire(name);
+            held.Set();
+            release.Wait();
+            first?.Dispose();
+        });
+        holder.Start();
+        try
+        {
+            Assert.True(held.Wait(TimeSpan.FromSeconds(5)));
+            Assert.NotNull(first);
+            Assert.Null(SingleInstance.TryAcquire(name));
+        }
+        finally
+        {
+            release.Set();
+            holder.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public void Acquire_succeeds_after_dispose()
+    {
+        var name = NewName();
+        var first = SingleInstance.TryAcquire(name);
+        Assert.NotNull(first);
+        first.Dispose();
+
+        using var second = SingleInstance.TryAcquire(name);
+        Assert.NotNull(second);
+    }
+
+    [Fact]
+    public void Abandoned_mutex_counts_as_acquired()
+    {
+        var name = NewName();
+        SingleInstance? orphan = null;
+        var t = new Thread(() => orphan = SingleInstance.TryAcquire(name)); // exits without releasing
+        t.Start();
+        Assert.True(t.Join(TimeSpan.FromSeconds(5)));
+        Assert.NotNull(orphan); // kept alive so its handle can't be finalized before the check
+
+        using var next = SingleInstance.TryAcquire(name);
+        Assert.NotNull(next);
+        GC.KeepAlive(orphan);
+    }
+
+    [Fact]
+    public void Signal_reaches_listener()
+    {
+        var name = NewName();
+        using var instance = SingleInstance.TryAcquire(name);
+        Assert.NotNull(instance);
+        using var activated = new ManualResetEventSlim();
+        instance.Listen(activated.Set);
+
+        Assert.True(SingleInstance.SignalExisting(name, TimeSpan.FromSeconds(2)));
+        Assert.True(activated.Wait(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void Signal_without_listener_returns_false()
+    {
+        Assert.False(SingleInstance.SignalExisting(NewName(), TimeSpan.FromMilliseconds(200)));
+    }
+}

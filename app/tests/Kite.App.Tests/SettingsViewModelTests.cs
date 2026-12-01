@@ -27,6 +27,16 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void About_version_is_the_app_version()
+    {
+        var version = new Harness().Vm.Version;
+
+        Assert.StartsWith("Version 2.", version);
+        Assert.DoesNotContain("+", version);
+        Assert.NotEqual("Version 1.0.0", version);
+    }
+
+    [Fact]
     public void Each_toggle_saves_through_the_store()
     {
         var h = new Harness();

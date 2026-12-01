@@ -3,10 +3,11 @@
         xmlns:vm="using:Kite.App.ViewModels"
         xmlns:views="using:Kite.App.Views"
         xmlns:controls="using:Kite.App.Controls"
+        xmlns:core="using:Kite.Core"
         x:Class="Kite.App.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/kite.ico"
-        Title="Kite Preview" Width="1280" Height="720">
+        Title="{x:Static core:AppPaths.DisplayName}" Width="1280" Height="720">
   <Panel>
     <!-- 1.x's atmosphere: Bg→Bg2 wash, the 34 px grid, the top glow. Off while streaming. -->
     <Border Background="{DynamicResource AtmosphereWash}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
