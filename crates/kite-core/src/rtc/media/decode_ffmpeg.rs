@@ -1,11 +1,13 @@
 //! H.264 (Annex-B) decoder over ffmpeg-the-third, emitting CPU-side frames.
 //!
 //! On Windows it decodes on the GPU through D3D11VA and copies each frame back as
-//! NV12 (spike 2 of Phase 0); everywhere else, or when that is unavailable, it
-//! decodes in software to I420. `KITE_HW_DECODE=0` forces software. VA-API/NVDEC
-//! and zero-copy output are later work.
+//! NV12 (spike 2 of Phase 0). Elsewhere it tries CUDA (NVDEC) the same way, but only
+//! once the host has called [`allow_hardware_decode`]. Otherwise, or when the device
+//! is unavailable, it decodes in software to I420. `KITE_HW_DECODE=0` forces
+//! software. VA-API and zero-copy output are later work.
 
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ffmpeg::ffi;
 use ffmpeg::format::Pixel;
@@ -14,15 +16,37 @@ use ffmpeg_the_third as ffmpeg;
 use crate::rtc::media::{AccessUnit, DecodedFrame, FramePixels, PixelFormat, VideoDecoder};
 use crate::rtc::{Result, RtcError};
 
+/// This platform's hardware device, its surface format, and its name for logs.
+#[cfg(windows)]
+const HW: (ffi::AVHWDeviceType, ffi::AVPixelFormat, &str) = (
+    ffi::AVHWDeviceType::D3D11VA,
+    ffi::AVPixelFormat::D3D11,
+    "D3D11VA",
+);
+#[cfg(not(windows))]
+const HW: (ffi::AVHWDeviceType, ffi::AVPixelFormat, &str) =
+    (ffi::AVHWDeviceType::CUDA, ffi::AVPixelFormat::CUDA, "CUDA");
+
+/// The host draws NV12, so hardware decode may be tried off Windows.
+// shortcut: process-wide flag because the 1.x GTK renderer draws I420 only and
+// shares this decoder; drop it with the Tauri app in Phase 5.
+static NV12_HOST: AtomicBool = AtomicBool::new(false);
+
+/// Let decoders created from now on use the GPU off Windows (Windows always may).
+/// Only a host whose renderer draws NV12 may call this.
+pub fn allow_hardware_decode() {
+    NV12_HOST.store(true, Ordering::Relaxed);
+}
+
 pub struct FfmpegDecoder {
     decoder: ffmpeg::decoder::Video,
-    /// A D3D11VA device is attached; frames may still come back in software.
+    /// A hardware device is attached; frames may still come back in software.
     hardware: bool,
     /// Fell back to software mid-stream: it shows nothing until a keyframe.
     wants_keyframe: bool,
 }
 
-/// Take the D3D11 surface format when the decoder offers it, else its default
+/// Take the hardware surface format when the decoder offers it, else its default
 /// (software) choice.
 unsafe extern "C" fn get_format(
     ctx: *mut ffi::AVCodecContext,
@@ -32,21 +56,26 @@ unsafe extern "C" fn get_format(
     unsafe {
         let mut p = fmts;
         while *p != ffi::AVPixelFormat::NONE {
-            if *p == ffi::AVPixelFormat::D3D11 {
+            if *p == HW.1 {
                 return *p;
             }
             p = p.add(1);
         }
-        tracing::warn!("video decode: D3D11VA not offered for this stream, software");
+        tracing::warn!(
+            "video decode: {} not offered for this stream, software",
+            HW.2
+        );
         ffi::avcodec_default_get_format(ctx, fmts)
     }
 }
 
 impl FfmpegDecoder {
-    /// Build an H.264 decoder: hardware on Windows unless `KITE_HW_DECODE=0`,
-    /// software otherwise or when the hardware one cannot be opened.
+    /// Build an H.264 decoder: hardware on Windows, or where the host allowed it,
+    /// unless `KITE_HW_DECODE=0`; software otherwise or when the hardware one
+    /// cannot be opened.
     pub fn new_h264() -> Result<Self> {
-        let want = cfg!(windows) && std::env::var("KITE_HW_DECODE").as_deref() != Ok("0");
+        let want = (cfg!(windows) || NV12_HOST.load(Ordering::Relaxed))
+            && std::env::var("KITE_HW_DECODE").as_deref() != Ok("0");
         Self::with_hardware(want)
     }
 
@@ -54,10 +83,10 @@ impl FfmpegDecoder {
         if want {
             match Self::open(true) {
                 Ok(dec) => {
-                    tracing::info!("video decode: D3D11VA");
+                    tracing::info!("video decode: {}", HW.2);
                     return Ok(dec);
                 }
-                Err(e) => tracing::warn!("video decode: no D3D11VA ({e}), software"),
+                Err(e) => tracing::warn!("video decode: no {} ({e}), software", HW.2),
             }
         } else {
             tracing::info!("video decode: software");
@@ -75,15 +104,10 @@ impl FfmpegDecoder {
             // SAFETY: `ctx` is freshly allocated and not yet opened; it takes the
             // device reference and frees it with itself.
             unsafe {
-                let r = ffi::av_hwdevice_ctx_create(
-                    &mut dev,
-                    ffi::AVHWDeviceType::D3D11VA,
-                    ptr::null(),
-                    ptr::null_mut(),
-                    0,
-                );
+                let r =
+                    ffi::av_hwdevice_ctx_create(&mut dev, HW.0, ptr::null(), ptr::null_mut(), 0);
                 if r < 0 {
-                    return Err(RtcError::Decode(format!("D3D11VA device: error {r}")));
+                    return Err(RtcError::Decode(format!("{} device: error {r}", HW.2)));
                 }
                 (*ctx.as_mut_ptr()).hw_device_ctx = dev;
                 (*ctx.as_mut_ptr()).get_format = Some(get_format);
@@ -124,9 +148,9 @@ impl VideoDecoder for FfmpegDecoder {
     fn poll(&mut self) -> Option<DecodedFrame> {
         let mut frame = ffmpeg::frame::Video::empty();
         self.decoder.receive_frame(&mut frame).ok()?;
-        if frame.format() == Pixel::D3D11 {
+        if frame.format() == Pixel::from(HW.1) {
             let mut cpu = ffmpeg::frame::Video::empty();
-            // SAFETY: both are valid AVFrames, and `frame` holds a D3D11 surface.
+            // SAFETY: both are valid AVFrames, and `frame` holds a hardware surface.
             let r = unsafe { ffi::av_hwframe_transfer_data(cpu.as_mut_ptr(), frame.as_ptr(), 0) };
             if r < 0 {
                 // The GPU went away (driver reset, device removed). Go on in
@@ -134,7 +158,7 @@ impl VideoDecoder for FfmpegDecoder {
                 // not open either, the media watchdog ends the session.
                 if self.hardware {
                     self.hardware = false;
-                    tracing::warn!("video decode: D3D11VA readback failed ({r}), software");
+                    tracing::warn!("video decode: {} readback failed ({r}), software", HW.2);
                     match Self::open(false) {
                         Ok(sw) => {
                             *self = sw;
@@ -252,12 +276,13 @@ mod tests {
         assert_eq!(sizes, vec![320 * 240, 160 * 120, 160 * 120]);
     }
 
-    /// Needs a GPU with H.264 decode, which every Windows machine Kite targets has.
-    #[cfg(windows)]
+    /// Needs a GPU with H.264 decode: every Windows machine Kite targets has one;
+    /// elsewhere an NVIDIA GPU (CI has none), so run it with `--ignored`.
+    #[cfg_attr(not(windows), ignore = "needs an NVIDIA GPU")]
     #[test]
-    fn d3d11va_decode_gives_nv12() {
+    fn hardware_decode_gives_nv12() {
         let dec = FfmpegDecoder::with_hardware(true).expect("decoder");
-        assert!(dec.hardware, "D3D11VA device");
+        assert!(dec.hardware, "{} device", HW.2);
         let f = first_frame(dec);
         assert_eq!((f.width, f.height), (320, 240));
         let FramePixels::Cpu {

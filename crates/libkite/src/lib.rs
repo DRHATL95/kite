@@ -478,6 +478,9 @@ pub extern "C" fn kite_new(callback: KiteEventCallback, user_data: *mut c_void) 
         user_data: user_data as usize,
         closed: Mutex::new(false),
     });
+    // libkite's GL renderer draws NV12, so the GPU may decode on every platform.
+    #[cfg(feature = "native-webrtc")]
+    kite_core::rtc::media::allow_hardware_decode();
     let engine = Engine {
         tasks: runtime.handle().clone(),
         runtime: Mutex::new(Some(runtime)),
