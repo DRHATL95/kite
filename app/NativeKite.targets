@@ -13,11 +13,11 @@
   -->
   <Target Name="CopyNativeKite" AfterTargets="Build">
     <ItemGroup>
-      <_NativeKiteFile Include="$(MSBuildThisFileDirectory)artifacts\*.dll" />
+      <_NativeKiteFile Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
     </ItemGroup>
     <Copy SourceFiles="@(_NativeKiteFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Warning Text="artifacts/libkite.dll not found - did the Kite.Engine native build run? Native-dependent code will fail with DllNotFoundException."
-             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll')" />
+             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.so') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.dylib')" />
   </Target>
 
   <!--
@@ -27,14 +27,14 @@
   -->
   <Target Name="AddNativeKiteToPublishOutput" BeforeTargets="ComputeFilesToPublish">
     <ItemGroup>
-      <_NativeKitePublish Include="$(MSBuildThisFileDirectory)artifacts\*.dll" />
+      <_NativeKitePublish Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
       <ResolvedFileToPublish Include="@(_NativeKitePublish)">
         <RelativePath>%(Filename)%(Extension)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
     <Warning Text="artifacts/libkite.dll not found at publish time - the published app will crash with DllNotFoundException."
-             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll')" />
+             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.so') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.dylib')" />
   </Target>
 
 </Project>
