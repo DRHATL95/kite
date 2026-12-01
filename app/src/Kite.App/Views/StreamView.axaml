@@ -71,14 +71,14 @@
     <!-- Controls bar: docked in row 2, floated over the video in immersive (code-behind moves it) -->
     <Border x:Name="Bar" Grid.Row="2" Background="{DynamicResource Surface}" Padding="12,6" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="{Binding MuteLabel}" Command="{Binding MuteCommand}" ToolTip.Tip="{Binding MuteTip}" />
+        <Button Command="{Binding MuteCommand}" ToolTip.Tip="{Binding MuteTip}" AutomationProperties.Name="{Binding MuteTip}"><controls:Icon Glyph="{Binding MuteIcon}" /></Button>
         <Slider x:Name="Volume" Minimum="0" Maximum="100" Width="120" Value="{Binding VolumePct}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
         <TextBlock Classes="mono" Text="{Binding VolumeText}" VerticalAlignment="Center" Width="40" />
-        <Button Content="{Binding HideVideoLabel}" Command="{Binding ToggleVideoCommand}" IsEnabled="{Binding CanToggleVideo}" ToolTip.Tip="{Binding HideVideoTip}" IsVisible="{Binding ShowHideVideo}" />
-        <Button Content="{Binding ImmersiveLabel}" Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" IsVisible="{Binding ShowImmersive}" />
-        <Button Content="{Binding FullscreenLabel}" Command="{Binding FullscreenCommand}" ToolTip.Tip="{Binding FullscreenTip}" />
-        <Button Content="Clip" Command="{Binding ClipCommand}" ToolTip.Tip="Save the last few seconds as a clip" IsVisible="{Binding ShowClip}" />
-        <Button Content="Disconnect" Command="{Binding DisconnectCommand}" ToolTip.Tip="Disconnect from Xbox" Foreground="{DynamicResource Bad}" />
+        <Button Command="{Binding ToggleVideoCommand}" IsEnabled="{Binding CanToggleVideo}" ToolTip.Tip="{Binding HideVideoTip}" IsVisible="{Binding ShowHideVideo}"><StackPanel Orientation="Horizontal" Spacing="6"><controls:Icon Glyph="{Binding HideVideoIcon}" Size="14" VerticalAlignment="Center" /><TextBlock Text="{Binding HideVideoLabel}" /></StackPanel></Button>
+        <Button Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" IsVisible="{Binding ShowImmersive}"><StackPanel Orientation="Horizontal" Spacing="6"><controls:Icon Glyph="immersive" Size="14" VerticalAlignment="Center" /><TextBlock Text="{Binding ImmersiveLabel}" /></StackPanel></Button>
+        <Button Command="{Binding FullscreenCommand}" ToolTip.Tip="{Binding FullscreenTip}"><StackPanel Orientation="Horizontal" Spacing="6"><controls:Icon Glyph="{Binding FullscreenIcon}" Size="14" VerticalAlignment="Center" /><TextBlock Text="{Binding FullscreenLabel}" /></StackPanel></Button>
+        <Button Command="{Binding ClipCommand}" ToolTip.Tip="Save the last few seconds as a clip" IsVisible="{Binding ShowClip}"><StackPanel Orientation="Horizontal" Spacing="6"><controls:Icon Glyph="clip" Size="14" VerticalAlignment="Center" /><TextBlock Text="Clip" /></StackPanel></Button>
+        <Button Command="{Binding DisconnectCommand}" ToolTip.Tip="Disconnect from Xbox" Foreground="{DynamicResource Bad}"><StackPanel Orientation="Horizontal" Spacing="6"><controls:Icon Glyph="power" Size="14" VerticalAlignment="Center" /><TextBlock Text="Disconnect" /></StackPanel></Button>
       </StackPanel>
     </Border>
   </Grid>

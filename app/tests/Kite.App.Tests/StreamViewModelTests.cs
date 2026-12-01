@@ -156,6 +156,20 @@ public sealed class StreamViewModelTests
         Assert.Equal(40, vm.VolumePct);
     }
 
+    [Theory]
+    [InlineData(0, "volume-off")]
+    [InlineData(1, "volume-low")]
+    [InlineData(49, "volume-low")]
+    [InlineData(50, "volume-high")]
+    [InlineData(100, "volume-high")]
+    public void Volume_icon_follows_the_level(int pct, string icon)
+    {
+        Assert.Equal(icon, StreamViewModel.VolumeIcon(pct));
+        var (vm, _, _) = Live();
+        vm.VolumePct = pct;
+        Assert.Equal(icon, vm.MuteIcon);
+    }
+
     [Fact]
     public void Clip_failure_toast_drops_libkites_prefix()
     {
