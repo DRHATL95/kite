@@ -36,8 +36,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Lives as long as the app, so the picked category is kept between visits.</summary>
     public SettingsViewModel Settings { get; }
 
-    /// <summary>The full-window Settings overlay; opened only from the console list.</summary>
-    public bool SettingsOpen { get => _settingsOpen; private set => SetField(ref _settingsOpen, value); }
+    /// <summary>The full-window Settings overlay; shown only on the console list, and closed by leaving it.</summary>
+    public bool SettingsOpen { get => _settingsOpen && IsConsoles; private set => SetField(ref _settingsOpen, value); }
 
     /// <summary>The current stream; null off the stream screen.</summary>
     public StreamViewModel? Stream { get; private set; }
@@ -273,6 +273,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void Refresh()
     {
         Consoles = _flow.Consoles.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+        if (!IsConsoles) _settingsOpen = false; // e.g. an unsolicited sign-out: don't reopen after the next sign-in
         Raise(string.Empty); // every property
         _signIn.RaiseCanExecuteChanged();
         _tryAgain.RaiseCanExecuteChanged();
