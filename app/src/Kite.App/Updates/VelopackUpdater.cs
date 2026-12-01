@@ -10,9 +10,8 @@ namespace Kite.App.Updates;
 public sealed class VelopackUpdater(Action<Action> post, FileLog log)
 {
     UpdateManager? pendingManager;
-    UpdateInfo? pending;
 
-    /// <summary>False under <c>dotnet run</c> or a portable copy, so the update UI hides.</summary>
+    /// <summary>False when not running from a Velopack install (e.g. under <c>dotnet run</c> or an unpacked build), so the update UI hides. A Velopack Portable.zip is an install and is updatable.</summary>
     public bool IsInstalled
     {
         get
@@ -25,8 +24,8 @@ public sealed class VelopackUpdater(Action<Action> post, FileLog log)
     /// <summary>The newer version on <paramref name="channel"/>'s feed, or null (none, no feed, not installed, or the check failed, which is logged).</summary>
     public async Task<string?> CheckAsync(string channel, bool allowDowngrade)
     {
-        // InstallAsync must only ever apply the result of the most recent check, whatever this one finds.
-        (pendingManager, pending) = (null, null);
+        // InstallAsync must only ever act on the most recent check's feed and options, whatever this one finds.
+        pendingManager = null;
         try
         {
             var os = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? OSPlatform.Windows
@@ -39,7 +38,7 @@ public sealed class VelopackUpdater(Action<Action> post, FileLog log)
 
             var info = await manager.CheckForUpdatesAsync();
             if (info is null) return null;
-            (pendingManager, pending) = (manager, info);
+            pendingManager = manager;
             return info.TargetFullRelease.Version.ToString();
         }
         catch (Exception e)
@@ -49,11 +48,15 @@ public sealed class VelopackUpdater(Action<Action> post, FileLog log)
         }
     }
 
-    /// <summary>Downloads the pending update (progress 0-100 is marshalled through <c>post</c>) and restarts into it. Throws on failure.</summary>
+    /// <summary>
+    /// Re-checks the last check's feed (a later nightly may have pruned the package the banner was built from, so the banner's version
+    /// can differ from what installs), downloads it (progress 0-100 is marshalled through <c>post</c>) and restarts into it. Throws on failure.
+    /// </summary>
     public async Task InstallAsync(Action<int> progress)
     {
-        if (pendingManager is null || pending is null) throw new InvalidOperationException("no update pending");
-        await pendingManager.DownloadUpdatesAsync(pending, p => post(() => progress(p)));
-        pendingManager.ApplyUpdatesAndRestart(pending.TargetFullRelease);
+        var manager = pendingManager ?? throw new InvalidOperationException("no update pending");
+        var pending = await manager.CheckForUpdatesAsync() ?? throw new InvalidOperationException("no update pending");
+        await manager.DownloadUpdatesAsync(pending, p => post(() => progress(p)));
+        manager.ApplyUpdatesAndRestart(pending.TargetFullRelease);
     }
 }
