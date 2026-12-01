@@ -7,7 +7,6 @@ namespace Kite.Core.Settings;
 /// <summary>Maps a Kite 1.x tauri-plugin-store file (flat object of string values) to 2.0 settings.</summary>
 public static class LegacyImport
 {
-    static readonly string[] Themes = ["midnight", "carbon", "synth", "ember", "paper"];
     static readonly string[] Qualities = ["auto", "high", "medium", "low"];
     static readonly string[] ClipQualities = ["low", "med", "high"];
     static readonly int[] ClipLengths = [15, 30, 60];
@@ -66,7 +65,7 @@ public static class LegacyImport
         settings = new KiteSettings
         {
             UpdateChannel = channel,
-            Theme = Get("kite-theme") is { } t && Themes.Contains(t) ? t : d.Theme,
+            Theme = Get("kite-theme") is { } t && SettingsRules.ThemeIds.Contains(t) ? t : d.Theme,
             Volume = volume,
             StreamQuality = Get("kite:stream-quality") is { } sq && Qualities.Contains(sq) ? sq : d.StreamQuality,
             AudioOnly = Get("kite:audio-only") == "true",

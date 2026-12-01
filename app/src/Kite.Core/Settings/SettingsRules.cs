@@ -9,7 +9,7 @@ public static class SettingsRules
     static readonly string[] Channels = ["stable", "nightly"];
 
     /// <summary>Every theme id <see cref="Normalize"/> keeps, in 1.x's picker order.</summary>
-    public static IReadOnlyList<string> ThemeIds => Themes;
+    public static IReadOnlyList<string> ThemeIds { get; } = Array.AsReadOnly(Themes);
 
     static string Pick(string? v, string[] allowed, string fallback) => v is not null && allowed.Contains(v) ? v : fallback;
 
