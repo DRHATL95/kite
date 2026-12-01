@@ -195,7 +195,7 @@
             <ComboBox Classes="control" Width="220" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" AutomationProperties.Name="Audio output" />
             <StackPanel Spacing="4">
               <TextBlock Classes="title" Text="Audio output" />
-              <TextBlock Classes="desc" Text="Send the console's audio to a specific device (e.g. headphones) instead of your system default. Applies immediately while streaming." />
+              <TextBlock Classes="desc" Text="Send the console's audio to a specific device (e.g. headphones) instead of your system default." />
             </StackPanel>
           </DockPanel>
           <DockPanel Classes="row">
@@ -298,7 +298,7 @@
             <Button Classes="control" Content="Export" Command="{Binding OpenLogsCommand}" />
             <StackPanel Spacing="4">
               <TextBlock Classes="title" Text="Export logs" />
-              <TextBlock Classes="desc" Text="Write a redacted log bundle and open its folder." />
+              <TextBlock Classes="desc" Text="Open the folder with Kite's redacted logs." />
             </StackPanel>
           </DockPanel>
         </StackPanel>
