@@ -13,7 +13,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 {
     private readonly KiteEngine? _engine;
     private readonly SignInFlow _flow = new();
-    private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _signOut, _openPage, _copy, _dismissBanner;
+    private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _openPage, _copy, _dismissBanner;
+    private bool _settingsOpen;
     private string _copyLabel = "Copy link";
     private int _copyGen;
 
@@ -29,6 +30,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Set by the app: shows a saved clip in the file manager.</summary>
     public Action<string>? RevealFile { get; set; }
 
+    /// <summary>Lives as long as the app, so the picked category is kept between visits.</summary>
+    public SettingsViewModel Settings { get; }
+
+    /// <summary>The full-window Settings overlay; opened only from the console list.</summary>
+    public bool SettingsOpen { get => _settingsOpen; private set => SetField(ref _settingsOpen, value); }
+
     /// <summary>The current stream; null off the stream screen.</summary>
     public StreamViewModel? Stream { get; private set; }
 
@@ -40,7 +47,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _tryAgain = new(() => Run(_flow.TryAgainClicked()), () => !_flow.IsBusy);
         _back = new(() => Run(_flow.BackToStartClicked()), () => !_flow.IsBusy);
         _refresh = new(() => Run(_flow.RefreshClicked()), () => !_flow.IsBusy);
-        _signOut = new(() => Run(_flow.SignOutClicked()));
         _openPage = new(() => _ = OpenAsync(), () => _flow.SignInUrl is not null);
         _copy = new(() => _ = CopyAsync(), () => _flow.SignInUrl is not null);
         _dismissBanner = new(() =>
@@ -48,6 +54,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _flow.DismissBanner();
             Refresh();
         });
+        Settings = new SettingsViewModel(() => Program.Settings, Program.UpdateSettings, _engine is not null,
+            () => Run(_flow.SignOutClicked()), CloseSettings);
+        OpenSettingsCommand = new RelayCommand(OpenSettings);
         if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
     }
 
@@ -68,7 +77,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // Exactly one of loading / error / empty / list shows on the console screen (error wins).
     public bool ShowError => IsConsoles && HasError;
     public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading;
-    public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0;
+    public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0 && _flow.ShowEmptyConsoles;
     public bool ShowList => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count > 0;
     public string DisplayName => AppPaths.DisplayName;
     public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
@@ -78,7 +87,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand TryAgainCommand => _tryAgain;
     public ICommand BackCommand => _back;
     public ICommand RefreshCommand => _refresh;
-    public ICommand SignOutCommand => _signOut;
+    public ICommand OpenSettingsCommand { get; }
     public ICommand OpenPageCommand => _openPage;
     public ICommand CopyCommand => _copy;
     public ICommand DismissBannerCommand => _dismissBanner;
@@ -151,6 +160,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 case KiteEventKind.SignedIn: cmd = _flow.OnSignedIn(); break;
                 case KiteEventKind.SignedOut: cmd = _flow.OnSignedOut(); break;
                 case KiteEventKind.Consoles: cmd = _flow.OnConsoles(e.Text ?? ""); break;
+                case KiteEventKind.AudioOutputs: Settings.SetAudioOutputs(e.Text); break;
                 case KiteEventKind.Error:
                     Program.Log.Error($"engine error: {e.Text}");
                     cmd = _flow.OnError(e.Text ?? "Something went wrong.");
@@ -198,6 +208,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Program.Log.Error("copying the link failed", ex);
         }
     }
+
+    private void OpenSettings()
+    {
+        if (!IsConsoles) return;
+        Settings.Opened();
+        SettingsOpen = true;
+        try { _engine?.ListAudioOutputs(); } // answers with an AudioOutputs event
+        catch (Exception e) { Program.Log.Error("listing audio outputs failed", e); }
+    }
+
+    public void CloseSettings() => SettingsOpen = false;
 
     private void Play(XboxConsole console) => Run(_flow.PlayClicked(console));
 
@@ -253,7 +274,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _tryAgain.RaiseCanExecuteChanged();
         _back.RaiseCanExecuteChanged();
         _refresh.RaiseCanExecuteChanged();
-        _signOut.RaiseCanExecuteChanged();
         _openPage.RaiseCanExecuteChanged();
         _copy.RaiseCanExecuteChanged();
     }

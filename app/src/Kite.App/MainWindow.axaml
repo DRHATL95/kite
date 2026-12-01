@@ -14,7 +14,11 @@
     <views:LoginView IsVisible="{Binding IsLogin}" />
     <views:WaitingView IsVisible="{Binding IsWaiting}" />
     <views:SignInFailedView IsVisible="{Binding IsFailed}" />
-    <views:ConsoleListView IsVisible="{Binding IsConsoles}" />
+    <!-- Disabled under Settings, so focus can't reach the list behind the overlay. -->
+    <views:ConsoleListView IsVisible="{Binding IsConsoles}" IsEnabled="{Binding !SettingsOpen}" />
+    <Panel IsVisible="{Binding SettingsOpen}">
+      <views:SettingsView DataContext="{Binding Settings}" />
+    </Panel>
     <!-- Stream-scoped: the view (and its GL context) exists only while Stream is set; detaching runs OnOpenGlDeinit. -->
     <ContentControl Content="{Binding Stream}">
       <ContentControl.DataTemplates>

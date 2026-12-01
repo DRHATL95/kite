@@ -80,6 +80,13 @@ public partial class MainWindow : Window
         try
         {
             if (!down) _appKeysDown.Remove(e.PhysicalKey);
+            // Settings is never open over a stream; its Esc only closes it.
+            if (down && e.Key == Key.Escape && _vm is { SettingsOpen: true })
+            {
+                _vm.CloseSettings();
+                e.Handled = true;
+                return;
+            }
             if (StreamShown() is not { } stream) return;
             var key = e.PhysicalKey.ToString();
             if (KeyMap.IsAppKey(key)) // never forwarded

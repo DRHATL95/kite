@@ -42,6 +42,7 @@ public partial class App : Application
                 : Task.FromException(new InvalidOperationException("no clipboard available"));
             vm.ToggleFullscreen = window.ToggleFullscreen;
             vm.RevealFile = path => _ = RevealAsync(window, path);
+            vm.Settings.OpenLogDir = () => _ = OpenLogDirAsync(window);
             desktop.Exit += (_, _) => vm.Dispose();
 
             void Show()
@@ -73,6 +74,19 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow.DataContext: MainViewModel started })
             started.Start();
+    }
+
+    /// <summary>2.0 writes redacted logs continuously, so "Export" just opens their folder.</summary>
+    private static async Task OpenLogDirAsync(TopLevel top)
+    {
+        try
+        {
+            await top.Launcher.LaunchDirectoryInfoAsync(Directory.CreateDirectory(AppPaths.LogDir));
+        }
+        catch (Exception e)
+        {
+            Program.Log.Error("opening the log folder failed", e);
+        }
     }
 
     /// <summary>Windows: Explorer with the clip selected. Elsewhere the Launcher can only open its folder.</summary>

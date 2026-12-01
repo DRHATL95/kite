@@ -99,6 +99,7 @@ public static class ThemeService
         }
         foreach (var (key, token) in FluentColors) d[key] = C(token);
         foreach (var (key, token) in FluentBrushes) d[key] = new SolidColorBrush(C(token));
+        d["AccentTint"] = new SolidColorBrush(C("Accent"), 0.16); // 1.x's color-mix(accent 16%, transparent): the on chip
 
         // 1.x's body::before: Bg→Bg2 wash, a top Glow and the 34 px GridLine grid (no grain).
         d["AtmosphereWash"] = new LinearGradientBrush
