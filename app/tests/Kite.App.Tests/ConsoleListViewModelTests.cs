@@ -96,4 +96,22 @@ public sealed class ConsoleListViewModelTests
         Assert.Same(hero, vm.HeroConsole);
         Assert.Same(others, vm.OtherConsoles);
     }
+
+    [Fact]
+    public void A_new_list_replaces_the_rows_with_fresh_state()
+    {
+        var flow = Fixtures.ConsoleFlow(("A", "XboxSeriesX", "On", false), ("B", "XboxSeriesX", "On", false));
+        var vm = Fixtures.ForFlow(flow);
+        var (hero, others) = (vm.HeroConsole!, vm.OtherConsoles);
+        Assert.True(hero.Play.CanExecute(null));
+        flow.RefreshClicked();
+        flow.OnConsoles(Fixtures.ConsolesJson(("A", "XboxSeriesX", "Off", false), ("B", "XboxSeriesX", "On", false)));
+        vm.DismissBannerCommand.Execute(null); // runs Refresh() with the new list
+        Assert.NotSame(hero, vm.HeroConsole);
+        Assert.NotSame(others, vm.OtherConsoles);
+        Assert.Equal("B", vm.HeroConsole!.DeviceName); // the only console still On
+        var a = vm.OtherConsoles.Single();
+        Assert.Equal(PowerTone.Danger, a.Tone);
+        Assert.False(a.Play.CanExecute(null));
+    }
 }

@@ -13,7 +13,7 @@ namespace Kite.App.Views;
 public partial class ConsoleListView : UserControl
 {
     private MainViewModel? _vm;
-    private bool _refreshing;
+    private bool _refreshing, _moving;
 
     public ConsoleListView()
     {
@@ -36,7 +36,7 @@ public partial class ConsoleListView : UserControl
     {
         if (_vm is null || _vm.IsRefreshing == _refreshing) return;
         _refreshing = _vm.IsRefreshing;
-        if (_refreshing) Dispatcher.UIThread.Post(Sweep, DispatcherPriority.Background); // after layout: the list may only just have become visible
+        if (_refreshing) Dispatcher.UIThread.Post(() => _ = RefreshMotion(), DispatcherPriority.Background); // after layout: the list may only just have become visible
     }
 
     /// <summary>opacity 0 to 1 and translateY 6 to 0 over 380 ms ease-out, <paramref name="index"/> x 40 ms late (at most 10 steps). Reduced motion: the fade alone.</summary>
@@ -61,25 +61,44 @@ public partial class ConsoleListView : UserControl
         _ = animation.RunAsync(target);
     }
 
-    /// <summary>An Accent 8% band, 30% of the body wide, crosses it left to right in 1.1 s. Not under reduced motion.</summary>
-    private async void Sweep()
+    /// <summary>
+    /// The refresh motion, both over 1.1 s and each run to its end even if the refresh finishes sooner: the icon turns once,
+    /// and an Accent 8% band, 30% of the body wide, crosses the body left to right. Not under reduced motion.
+    /// A failure is logged, never thrown: this runs from a posted callback.
+    /// </summary>
+    private async Task RefreshMotion()
     {
-        if (Motion.Reduced || Body.Bounds.Width <= 0) return;
-        var width = Body.Bounds.Width;
-        SweepBand.Width = width * 0.3;
-        SweepHost.IsVisible = true;
-        var animation = new Animation
+        if (Motion.Reduced || _moving || Body.Bounds.Width <= 0) return;
+        _moving = true;
+        try
         {
-            Duration = TimeSpan.FromMilliseconds(1100),
-            Easing = new CubicEaseInOut(),
-            FillMode = FillMode.Forward,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(TranslateTransform.XProperty, -width * 0.3) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(TranslateTransform.XProperty, width) } },
-            },
-        };
-        try { await animation.RunAsync(SweepBand); }
-        finally { SweepHost.IsVisible = false; }
+            var width = Body.Bounds.Width;
+            SweepBand.Width = width * 0.3;
+            SweepHost.IsVisible = true;
+            await Task.WhenAll(
+                Turn(RefreshIcon, new Setter(RotateTransform.AngleProperty, 0.0), new Setter(RotateTransform.AngleProperty, 360.0)),
+                Turn(SweepBand, new Setter(TranslateTransform.XProperty, -width * 0.3), new Setter(TranslateTransform.XProperty, width)));
+        }
+        catch (Exception e)
+        {
+            Program.Log.Error("console list refresh motion failed", e);
+        }
+        finally
+        {
+            SweepHost.IsVisible = false;
+            _moving = false;
+        }
     }
+
+    private static Task Turn(Animatable target, Setter from, Setter to) => new Animation
+    {
+        Duration = TimeSpan.FromMilliseconds(1100),
+        Easing = new CubicEaseInOut(),
+        FillMode = FillMode.Forward,
+        Children =
+        {
+            new KeyFrame { Cue = new Cue(0), Setters = { from } },
+            new KeyFrame { Cue = new Cue(1), Setters = { to } },
+        },
+    }.RunAsync(target);
 }

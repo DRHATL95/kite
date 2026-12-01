@@ -50,10 +50,10 @@ public static class RenderHost
         return 0;
     });
 
-    public static byte[] RenderPng(Func<Control> view, object dataContext, string theme = "midnight", int width = DefaultWidth, int height = DefaultHeight) =>
-        Run(() => Render(view, dataContext, theme, width, height));
+    public static byte[] RenderPng(Func<Control> view, object dataContext, string theme = "midnight", int width = DefaultWidth, int height = DefaultHeight, bool settle = true) =>
+        Run(() => Render(view, dataContext, theme, width, height, settle));
 
-    private static byte[] Render(Func<Control> view, object dataContext, string theme, int width, int height)
+    private static byte[] Render(Func<Control> view, object dataContext, string theme, int width, int height, bool settle)
     {
         ThemeService.Apply(theme);
         // MainWindow's backdrop (Bg→Bg2 wash, top glow) under the view, which brings its own DataContext from the window.
@@ -65,7 +65,7 @@ public static class RenderHost
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             // Entrance animations run on wall-clock time: let them finish (the longest, a staggered row, ends at ~0.6 s) so the frame is the settled screen.
-            for (var i = 0; i < 35; i++)
+            for (var i = 0; settle && i < 35; i++)
             {
                 Thread.Sleep(20);
                 Dispatcher.UIThread.RunJobs();

@@ -27,6 +27,7 @@ public sealed class SignInFlow
     /// <summary>False while a sign-out is pending, so the empty state doesn't flash over the list being cleared.</summary>
     public bool ShowEmptyConsoles => _pending != Pending.SignOut;
     public bool ConsolesLoading => _pending == Pending.Consoles;
+    // Contract: the flow replaces this list (a new instance per OnConsoles / sign-out), never mutates it; MainViewModel.Refresh() reuses its rows by reference.
     public IReadOnlyList<XboxConsole> Consoles { get; private set; } = [];
     public bool ConsolesLoaded { get; private set; }
     public XboxConsole? StreamTarget { get; private set; }

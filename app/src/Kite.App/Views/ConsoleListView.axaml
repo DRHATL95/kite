@@ -19,6 +19,11 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     </Style>
+    <!-- Busy (Refresh while a refresh runs): keep the round Surface2 fill, dim the icon. -->
+    <Style Selector="Button.round:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
 
     <!-- The hero Play: 50 x 132, radius 14, Accent fill (the app's primary), OnAccent label. -->
     <Style Selector="Button.hero">
@@ -109,16 +114,6 @@
         </Animation>
       </Style.Animations>
     </Style>
-
-    <!-- Refresh: the icon turns once over 1.1 s while IsRefreshing. -->
-    <Style Selector="Window:not(.reduced-motion) controls|Icon.refreshing">
-      <Style.Animations>
-        <Animation Duration="0:0:1.1" Easing="CubicEaseInOut">
-          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-        </Animation>
-      </Style.Animations>
-    </Style>
   </UserControl.Styles>
 
   <Panel>
@@ -133,7 +128,7 @@
           <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
           <TextBlock Classes="mono dim" Text="signed in" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
           <Button Classes="round" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
-            <controls:Icon Classes.refreshing="{Binding IsRefreshing}" Glyph="arrows-clockwise-duotone" Size="20" RenderTransformOrigin="50%,50%">
+            <controls:Icon x:Name="RefreshIcon" Glyph="arrows-clockwise-duotone" Size="20" RenderTransformOrigin="50%,50%">
               <controls:Icon.RenderTransform><RotateTransform /></controls:Icon.RenderTransform>
             </controls:Icon>
           </Button>
@@ -199,7 +194,7 @@
                     <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <TextBlock Classes="mono dim" Text="{Binding StatusLine}" FontSize="11" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
-                  <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="Play">
+                  <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <controls:Icon Glyph="play-fill" Size="16" VerticalAlignment="Center" />
                       <TextBlock Classes="display" Text="Play" FontSize="16" VerticalAlignment="Center" />
@@ -240,7 +235,7 @@
                             <TextBlock Grid.Column="2" Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
                           </Grid>
                         </StackPanel>
-                        <Button Grid.Column="2" Classes="rowplay" Command="{Binding Play}" VerticalAlignment="Center" AutomationProperties.Name="Play">
+                        <Button Grid.Column="2" Classes="rowplay" Command="{Binding Play}" VerticalAlignment="Center" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
                           <StackPanel Orientation="Horizontal" Spacing="8">
                             <controls:Icon Glyph="play-fill" Size="13" VerticalAlignment="Center" />
                             <TextBlock Classes="display" Text="Play" FontSize="13" VerticalAlignment="Center" />

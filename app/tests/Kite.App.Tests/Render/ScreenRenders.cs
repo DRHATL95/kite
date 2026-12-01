@@ -90,7 +90,7 @@ public sealed class ScreenRenders
 
         // The backdrop alone is a gradient, so "not one colour" proves nothing: the view must have drawn over it.
         // Count what differs from a blank render of the same theme and size, and require more than one colour in it.
-        using var blank = SKBitmap.Decode(RenderHost.RenderPng(() => new Panel(), new object(), theme, width, height));
+        using var blank = SKBitmap.Decode(RenderHost.RenderPng(() => new Panel(), new object(), theme, width, height, settle: false)); // nothing to animate
         Assert.Equal((width, height), (blank.Width, blank.Height));
         var drawn = bitmap.Pixels.Zip(blank.Pixels).Where(p => p.First != p.Second).Select(p => p.First).ToList();
         Assert.True(drawn.Count > bitmap.Pixels.Length / 100, $"{name}-{theme} {width}x{height}: the view drew almost nothing ({drawn.Count} pixels)");

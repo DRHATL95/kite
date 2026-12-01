@@ -63,7 +63,13 @@ public static class Fixtures
         var flow = new SignInFlow();
         flow.Start();
         flow.OnSignedIn();
-        flow.OnConsoles(JsonSerializer.Serialize(consoles.Select((c, i) => new
+        flow.OnConsoles(ConsolesJson(consoles));
+        return flow;
+    }
+
+    /// <summary>The engine's console list payload.</summary>
+    public static string ConsolesJson(params (string name, string type, string power, bool devKit)[] consoles) =>
+        JsonSerializer.Serialize(consoles.Select((c, i) => new
         {
             serverId = $"F{i + 1}",
             deviceName = c.name,
@@ -71,9 +77,7 @@ public static class Fixtures
             powerState = c.power,
             isDevKit = c.devKit,
             playPath = $"/p/{i + 1}",
-        })));
-        return flow;
-    }
+        }));
 
     /// <summary>Signed in, the first list still loading.</summary>
     public static MainViewModel ConsoleListLoading()
