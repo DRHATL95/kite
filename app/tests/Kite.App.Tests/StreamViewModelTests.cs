@@ -50,6 +50,7 @@ public sealed class StreamViewModelTests
 
     private static StreamViewModel New(FakeEngine engine, KiteSettings? settings = null, List<(string?, bool)>? ends = null)
     {
+        LastToast = null; // [ThreadStatic] outlives the test: never read an earlier test's toast
         var vm = new StreamViewModel(engine, Den, settings ?? new KiteSettings(), _ => { }, (_, _) => { })
         {
             Finished = (m, failed) => ends?.Add((m, failed)),
