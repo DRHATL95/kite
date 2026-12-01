@@ -1,0 +1,129 @@
+using System.Text.Json;
+using Kite.App.ViewModels;
+using Kite.Core.Consoles;
+using Kite.Core.Settings;
+using Kite.Core.SignIn;
+using Kite.Core.Stream;
+using Kite.Engine;
+
+namespace Kite.App.Tests.Render;
+
+/// <summary>View models in each screen's state, built through the same public calls the app makes. All data is made up.</summary>
+public static class Fixtures
+{
+    private sealed class NoEngine : IStreamEngine
+    {
+        public void Connect(string serverId, StreamOptions o) { }
+        public void Disconnect() { }
+        public void SetVolume(float v) { }
+        public void SetVideoEnabled(bool on) { }
+        public void SaveClip(string dir) { }
+        public void SetControllerMapping(string? json) { }
+        public bool Key(string w3cCode, bool down) => true;
+        public void ReleaseKeys() { }
+    }
+
+    private static readonly XboxConsole Den = new("F1", "Living Room", "XboxSeriesX", "On", false, "/p/1");
+
+    private static UpdateViewModel NoUpdates() =>
+        new(false, () => "stable", (_, _) => Task.FromResult<string?>(null), _ => Task.CompletedTask);
+
+    private static MainViewModel ForFlow(SignInFlow flow) => new(null, NoUpdates(), flow);
+
+    private static SignInFlow AtLogin()
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnSignedOut(); // the startup check found no session
+        return flow;
+    }
+
+    public static MainViewModel Login() => ForFlow(AtLogin());
+
+    public static MainViewModel Waiting()
+    {
+        var flow = AtLogin();
+        flow.SignInClicked();
+        flow.OnSignInUrl("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode?user_code=KT4D9X2B");
+        return ForFlow(flow);
+    }
+
+    public static MainViewModel SignInFailed()
+    {
+        var flow = AtLogin();
+        flow.SignInClicked();
+        flow.OnError("Sign-in failed: the sign-in window was closed before it finished.");
+        return ForFlow(flow);
+    }
+
+    public static MainViewModel ConsoleList(params (string name, string type, string power, bool devKit)[] consoles)
+    {
+        var flow = new SignInFlow();
+        flow.Start();
+        flow.OnSignedIn();
+        flow.OnConsoles(JsonSerializer.Serialize(consoles.Select((c, i) => new
+        {
+            serverId = $"F{i + 1}",
+            deviceName = c.name,
+            consoleType = c.type,
+            powerState = c.power,
+            isDevKit = c.devKit,
+            playPath = $"/p/{i + 1}",
+        })));
+        return ForFlow(flow);
+    }
+
+    public static MainViewModel ConsoleListDefault() => ConsoleList(
+        ("Living Room", "XboxSeriesX", "On", false),
+        ("Bedroom", "XboxSeriesS", "Standby", false),
+        ("Office", "XboxOne", "Off", false),
+        ("Dev box", "XboxSeriesX", "On", true));
+
+    private static StreamViewModel NewStream(KiteSettings? settings = null)
+    {
+        var vm = new StreamViewModel(new NoEngine(), Den, settings ?? new KiteSettings(), _ => { }, (_, _) => { });
+        vm.Start();
+        return vm;
+    }
+
+    private static void Raise(StreamViewModel vm, params KiteEventKind[] kinds)
+    {
+        foreach (var kind in kinds) vm.OnEvent(new KiteEvent(kind, null, 0, KiteEndReason.None));
+    }
+
+    /// <summary>The splash, mid-handshake.</summary>
+    public static StreamViewModel Connecting()
+    {
+        var vm = NewStream();
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected);
+        return vm;
+    }
+
+    /// <summary>Streaming, with the diagnostics pill opened.</summary>
+    public static StreamViewModel StreamHud()
+    {
+        var vm = NewStream(new KiteSettings { ShowDiagnosticsHud = true });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        vm.OnEvent(new KiteEvent(KiteEventKind.Stats, null, 0, KiteEndReason.None,
+            new KiteStats(18000, 60, 0, 120000, 0.4f, 3.2f, 24, 2, 0, 1920, 1080)));
+        vm.ToggleHud();
+        return vm;
+    }
+
+    public static StreamViewModel AudioOnly()
+    {
+        var vm = NewStream(new KiteSettings { AudioOnly = true });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        return vm;
+    }
+
+    /// <param name="page">A <see cref="SettingsNav"/> id: general, stream, controller, about or diagnostics.</param>
+    public static SettingsViewModel Settings(string page)
+    {
+        var vm = new SettingsViewModel(() => new KiteSettings(), _ => { }, true, () => { }, () => { }, NoUpdates());
+        vm.Opened();
+        var label = SettingsNav.Categories.Single(c => c.Id == page).Label;
+        vm.Nav.Single(c => c.Label == label).Command.Execute(null);
+        return vm;
+    }
+}

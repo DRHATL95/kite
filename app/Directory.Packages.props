@@ -14,6 +14,15 @@
          The vpk tool (release packaging, Task 5) is pinned to the same version:
          vpk.1.2.161.nupkg SHA-512 NZ9I8Fbwlz4bHPlxvWeGKx3TXCEUf4AdPHhUHidppgM3CKVt1bGAHHrdBjCjY0S1uokpl60vA889wAzO2/ixmw== -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
+    <!-- Avalonia.Headless + Avalonia.Skia 12.2.0 (nuget.org, owner avaloniaui, source AvaloniaUI/Avalonia release/12.2.0), checked 2026-12-01
+         for the test-only render harness: nupkg SHA-512 (base64) match nuget.org's packageHash; repository signatures valid.
+         Avalonia.Headless.12.2.0.nupkg XQY9hsM1Ph4oUA8wuZ7iZEUgzMYtMHagwRjpUMlUks53FzN1MAkzlmLTbNsBTJHAzIU1bzqIpgFPfrmS4N61zA==
+         Avalonia.Skia.12.2.0.nupkg CLXxvkXsTsGXgjzsm0QzTUdrSUVZ3aRLGJ2/035n+kCAWwnEXj0gwxBzPdmb0t8zHBV6Heku1KsKnABe/ViIBg==
+         Transitive, new with Headless: Avalonia.Fonts.Inter.12.2.0.nupkg 4Bdlr/OOncte1tmjBRBXdCR0fv7zSsr4A5wmb8+7cj101eAtpgfrOG4M8wf9BHWiwb74ckMVH5oSsqeBP33JJA==
+         (Avalonia.Skia and the rest were already restored through Avalonia.Desktop.)
+         Avalonia.Headless.XUnit is not used: 12.2.0 depends on xunit.v3, the tests are on xunit 2.9.3. -->
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
