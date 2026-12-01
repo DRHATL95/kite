@@ -97,6 +97,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string DisplayName => AppPaths.DisplayName;
     public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
     public IReadOnlyList<ConsoleItemViewModel> Consoles { get; private set; } = [];
+    public ConsoleItemViewModel? HeroConsole { get; private set; }
+    public IReadOnlyList<ConsoleItemViewModel> OtherConsoles { get; private set; } = [];
+    public bool HasOtherConsoles => OtherConsoles.Count > 0;
+    /// <summary>A refresh while a list is shown.</summary>
+    public bool IsRefreshing => _flow.ConsolesLoading && Consoles.Count > 0;
 
     public ICommand SignInCommand => _signIn;
     public ICommand TryAgainCommand => _tryAgain;
@@ -285,6 +290,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void Refresh()
     {
         Consoles = _flow.Consoles.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+        HeroConsole = Consoles.FirstOrDefault(c => c.Tone == PowerTone.Success) ?? Consoles.FirstOrDefault();
+        OtherConsoles = Consoles.Where(c => c != HeroConsole).ToList();
         if (!IsConsoles) _settingsOpen = false; // e.g. an unsolicited sign-out: don't reopen after the next sign-in
         Raise(string.Empty); // every property
         _signIn.RaiseCanExecuteChanged();
