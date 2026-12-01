@@ -3,6 +3,7 @@ using Kite.Core;
 using Kite.Core.Logging;
 using Kite.Core.Settings;
 using Kite.Engine;
+using Velopack;
 
 namespace Kite.App;
 
@@ -32,7 +33,8 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // Task 3: VelopackApp.Build().Run() goes here, before anything else (it may exit or restart the process for update hooks).
+        // First, before anything else: Velopack's install/update hooks may exit or restart the process.
+        VelopackApp.Build().Run();
 
         using var instance = SingleInstance.TryAcquire(AppPaths.InstanceName);
         if (instance is null)
