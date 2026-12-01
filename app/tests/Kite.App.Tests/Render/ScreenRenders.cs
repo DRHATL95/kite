@@ -77,6 +77,7 @@ public sealed class ScreenRenders
         data.Add("console-list", "paper", 800, 560);
         data.Add("console-list-six", "midnight", 800, 560);
         data.Add("console-list-longname", "midnight", 800, 560);
+        data.Add("connecting", "midnight", 800, 560);
         return data;
     }
 
