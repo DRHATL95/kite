@@ -58,19 +58,17 @@ public sealed class UpdateViewModel : ObservableObject
     public async Task CheckOnLaunch()
     {
         if (!CanUpdate || _installing) return;
-        var v = await Check(_channel(), false);
-        Set(() =>
+        await Check(_channel(), false, v => Set(() =>
         {
             _available = v;
             _upToDate = v is null;
-        });
+        }));
     }
 
     /// <summary>The channel was just switched: offer the new channel's latest, even if lower. Null clears a stale banner.</summary>
     public async Task SwitchChannel(string next)
     {
-        var v = await Check(next, true);
-        if (CanUpdate && !_installing) Set(() => _available = v);
+        await Check(next, true, v => Set(() => _available = v));
     }
 
     /// <summary>Manual check on the current channel, upgrade only.</summary>
@@ -82,17 +80,15 @@ public sealed class UpdateViewModel : ObservableObject
             _checking = true;
             _upToDate = false;
         });
-        string? v = null;
-        try { v = await Check(_channel(), false); }
-        finally
+        try
         {
-            Set(() =>
+            await Check(_channel(), false, v => Set(() =>
             {
-                _checking = false;
                 _available = v;
                 _upToDate = v is null;
-            });
+            }));
         }
+        finally { Set(() => _checking = false); }
     }
 
     /// <summary>Downloads and installs the pending update, then the app restarts. A failure shows on the banner and can be retried.</summary>
@@ -123,13 +119,14 @@ public sealed class UpdateViewModel : ObservableObject
     }
 
     // One check at a time, queued in order, never during an install: the caller's own wait is the serialisation.
-    private async Task<string?> Check(string channel, bool allowDowngrade)
+    // The result is applied before the gate is released, so results land in the order the checks ran.
+    private async Task Check(string channel, bool allowDowngrade, Action<string?> apply)
     {
-        if (!CanUpdate || _installing) return null;
+        if (!CanUpdate || _installing) return;
         _checksInFlight++;
         Set(() => { });
         await _gate.WaitAsync();
-        try { return await _check(channel, allowDowngrade); }
+        try { apply(await _check(channel, allowDowngrade)); }
         finally
         {
             _gate.Release();
