@@ -7,10 +7,10 @@
              x:Class="Kite.App.Views.SettingsView"
              Background="{DynamicResource Bg}">
   <UserControl.Styles>
-    <!-- Hanken Grotesk is variable: weight via FontVariations, never FontWeight. -->
+    <!-- Instrument Sans ships static 400/500/600/700: weight via FontWeight. -->
     <Style Selector="TextBlock.title">
       <Setter Property="FontSize" Value="{StaticResource TextBase}" />
-      <Setter Property="FontVariations" Value="wght=500" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.desc">
@@ -66,7 +66,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Bad}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="FontVariations" Value="wght=600" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <!-- Quiet icon buttons: Back, remap reset. -->
@@ -97,7 +97,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Button.nav.on">
-      <Setter Property="FontVariations" Value="wght=500" />
+      <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
     <Style Selector="TextBlock.group">

@@ -42,7 +42,7 @@
     </Style>
     <Style Selector="RadioButton.chip TextBlock">
       <Setter Property="FontSize" Value="{StaticResource TextSm}" />
-      <Setter Property="FontVariations" Value="wght=500" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>

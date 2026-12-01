@@ -104,10 +104,10 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="Background" Value="{DynamicResource Bg}" />
     </Style>
-    <!-- Display for headings (Instrument Sans is variable: weight via FontVariations), mono for kickers and numbers. -->
+    <!-- Display for headings (Instrument Sans ships static 400/500/600/700: weight via FontWeight), mono for kickers and numbers. -->
     <Style Selector="TextBlock.display">
       <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
-      <Setter Property="FontVariations" Value="wght=600" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
@@ -136,7 +136,7 @@
       <Setter Property="Background" Value="{DynamicResource Accent}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
-      <Setter Property="FontVariations" Value="wght=600" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentPress}" />
