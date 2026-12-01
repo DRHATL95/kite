@@ -2,20 +2,22 @@
 # preview-version.sh [props] -- Kite Preview version, channel and whether to publish, as GITHUB_OUTPUT lines.
 # Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_NAME, GITHUB_RUN_NUMBER and <KiteVersion> from
 # app/Directory.Build.props (or the file given as $1).
-#   tag preview-vX.Y.Z[-pre]  -> version X.Y.Z[-pre]           channel stable   publish true
+#   tag preview-vX.Y.Z-preview.N -> version X.Y.Z-preview.N  channel stable   publish true
 #   pull_request              -> version <KiteVersion>-pr.<n>      channel none     publish false
 #   otherwise                 -> version <KiteVersion>-nightly.<n> channel nightly  publish true
-# Any other tag exits 1: this workflow must never publish under a name it did not derive.
+# Any other tag exits 1: this workflow must never publish under a name it did not derive. In particular a bare
+# X.Y.Z (or any other prerelease) would outrank every later X.Y.Z-preview.N and stall upgrade-only clients.
+# Numeric identifiers follow SemVer: no leading zeros.
 set -euo pipefail
 die() { echo "preview-version: $*" >&2; exit 1; }
 
 props="${1:-$(dirname "${BASH_SOURCE[0]}")/../../app/Directory.Build.props}"
 num='(0|[1-9][0-9]*)'
-semver="$num\.$num\.$num(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?"
+semver="$num\.$num\.$num-preview\.$num"
 
 if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
   tag="${GITHUB_REF_NAME:?}"
-  [[ "$tag" =~ ^preview-v($semver)$ ]] || die "tag '$tag' is not preview-v<major.minor.patch[-prerelease]>"
+  [[ "$tag" =~ ^preview-v($semver)$ ]] || die "tag '$tag' is not preview-v<major.minor.patch>-preview.<n>"
   printf 'version=%s\nchannel=stable\npublish=true\n' "${BASH_REMATCH[1]}"
   exit 0
 fi

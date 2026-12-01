@@ -30,11 +30,15 @@ want stable $'version=2.0.0-preview.3\nchannel=stable\npublish=true' \
 want pr $'version=2.0.0-pr.7\nchannel=none\npublish=false' \
   "$(run pull_request refs/pull/5/merge 5/merge 7)"
 
-# ── Case 4: tags that are not preview-v + 3-part SemVer2 are refused ─────────────
+# ── Case 4: tags that are not preview-vX.Y.Z-preview.N (no leading zeros) are refused; a bare 2.0.0 would outrank every later 2.0.0-preview.N ─────────────
 refuses 'two-part'  push refs/tags/preview-v2.0 preview-v2.0
 refuses 'v tag'     push refs/tags/v2.0.0 v2.0.0
 refuses 'no prefix' push refs/tags/2.0.0 2.0.0
 refuses 'junk'      push 'refs/tags/preview-v2.0.0;id' 'preview-v2.0.0;id'
+refuses 'stable semver'   push refs/tags/preview-v2.0.0 preview-v2.0.0
+refuses 'other prerelease' push refs/tags/preview-v2.0.0-nightly.5 preview-v2.0.0-nightly.5
+refuses 'leading zero'     push refs/tags/preview-v2.0.0-preview.03 preview-v2.0.0-preview.03
+refuses 'dot is literal'   push refs/tags/preview-v2x0x0-previewx3 preview-v2x0x0-previewx3
 
 # ── Case 5: a props file without KiteVersion is refused ──────────────────────────
 printf '<Project/>\n' > "$tmp/empty.props"
