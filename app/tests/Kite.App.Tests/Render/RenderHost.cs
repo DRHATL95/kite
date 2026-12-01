@@ -16,14 +16,28 @@ public static class RenderApp
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 
-/// <summary>Draws one view off-screen, on the window background, and returns it as PNG bytes.</summary>
+/// <summary>
+/// Runs Avalonia work on the one headless session (see <see cref="AvaloniaCollection"/>) and draws a view
+/// off-screen, on the window background, to PNG bytes.
+/// </summary>
 public static class RenderHost
 {
+    public const int DefaultWidth = 1024, DefaultHeight = 680;
+
     // One session for the whole test run: Avalonia allows a single application per process.
     private static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(RenderApp)));
 
-    public static byte[] RenderPng(Func<Control> view, object dataContext, string theme = "midnight", int width = 1024, int height = 680) =>
-        Session.Value.Dispatch(() => Render(view, dataContext, theme, width, height), CancellationToken.None).GetAwaiter().GetResult();
+    /// <summary>Runs <paramref name="work"/> on the session's UI thread; an exception it throws is rethrown here.</summary>
+    public static T Run<T>(Func<T> work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
+
+    public static void Run(Action work) => Run(() =>
+    {
+        work();
+        return 0;
+    });
+
+    public static byte[] RenderPng(Func<Control> view, object dataContext, string theme = "midnight", int width = DefaultWidth, int height = DefaultHeight) =>
+        Run(() => Render(view, dataContext, theme, width, height));
 
     private static byte[] Render(Func<Control> view, object dataContext, string theme, int width, int height)
     {
@@ -31,14 +45,20 @@ public static class RenderHost
         // MainWindow's backdrop (Bg→Bg2 wash, top glow) under the view, which brings its own DataContext from the window.
         var root = new Panel { Children = { Atmosphere("AtmosphereWash"), Atmosphere("AtmosphereGlow"), view() } };
         var window = new Window { Width = width, Height = height, Content = root, DataContext = dataContext };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame rendered");
-        using var ms = new MemoryStream();
-        frame.Save(ms, new PngBitmapEncoderOptions());
-        window.Close();
-        return ms.ToArray();
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("no frame rendered");
+            using var ms = new MemoryStream();
+            frame.Save(ms, new PngBitmapEncoderOptions());
+            return ms.ToArray();
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static Border Atmosphere(string key)

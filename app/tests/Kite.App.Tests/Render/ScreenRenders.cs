@@ -8,6 +8,7 @@ namespace Kite.App.Tests.Render;
 /// Renders each screen headlessly, in two themes, so a change can be looked at without launching the app.
 /// Set KITE_RENDER_OUT to a folder to keep the PNGs as &lt;name&gt;-&lt;theme&gt;.png.
 /// </summary>
+[Collection(AvaloniaCollection.Name)]
 public sealed class ScreenRenders
 {
     // Every named fixture: the view to show and the view model it binds to. The view model is built inside
@@ -46,12 +47,14 @@ public sealed class ScreenRenders
 
         using var bitmap = SKBitmap.Decode(png);
         Assert.NotNull(bitmap);
-        Assert.Equal((1024, 680), (bitmap.Width, bitmap.Height));
-        var sampled = Enumerable.Range(0, 1024 / 8).SelectMany(x => Enumerable.Range(0, 680 / 8).Select(y => bitmap.GetPixel(x * 8, y * 8))).Distinct().Count();
-        Assert.True(sampled > 1, $"{name}-{theme} is one solid colour");
-        // The backdrop alone is a gradient, so "not one colour" is not enough: the view must have drawn on it.
-        var backdrop = RenderHost.RenderPng(() => new Panel(), new object(), theme);
-        Assert.NotEqual(backdrop, png);
+        Assert.Equal((RenderHost.DefaultWidth, RenderHost.DefaultHeight), (bitmap.Width, bitmap.Height));
+
+        // The backdrop alone is a gradient, so "not one colour" proves nothing: the view must have drawn over it.
+        // Count what differs from a blank render of the same theme, and require more than one colour in it.
+        using var blank = SKBitmap.Decode(RenderHost.RenderPng(() => new Panel(), new object(), theme));
+        var drawn = bitmap.Pixels.Zip(blank.Pixels).Where(p => p.First != p.Second).Select(p => p.First).ToList();
+        Assert.True(drawn.Count > bitmap.Pixels.Length / 100, $"{name}-{theme}: the view drew almost nothing ({drawn.Count} pixels)");
+        Assert.True(drawn.Distinct().Count() > 1, $"{name}-{theme}: the view is one solid colour");
 
         if (Environment.GetEnvironmentVariable("KITE_RENDER_OUT") is { Length: > 0 } dir)
         {
