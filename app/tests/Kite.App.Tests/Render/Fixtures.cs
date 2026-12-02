@@ -192,6 +192,14 @@ public static class Fixtures
         return vm;
     }
 
+    /// <summary>Streaming with clipping on: the controls pill gains its Clip button, its widest form.</summary>
+    public static StreamViewModel StreamClip()
+    {
+        var vm = NewStream(new KiteSettings { ClipEnabled = true });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        return vm;
+    }
+
     public static StreamViewModel AudioOnly()
     {
         var vm = NewStream(new KiteSettings { AudioOnly = true });

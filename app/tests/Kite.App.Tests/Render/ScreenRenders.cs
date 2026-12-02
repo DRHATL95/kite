@@ -34,6 +34,7 @@ public sealed class ScreenRenders
         ["console-list-banner"] = (() => new ConsoleListView(), Fixtures.ConsoleListBannerRefreshing),
         ["connecting"] = (() => new StreamView(), Fixtures.Connecting),
         ["stream-hud"] = (() => new StreamView(), Fixtures.StreamHud),
+        ["stream-clip"] = (() => new StreamView(), Fixtures.StreamClip),
         ["audio-only"] = (() => new StreamView(), Fixtures.AudioOnly),
         ["audio-only-hud"] = (() => new StreamView(), Fixtures.AudioOnlyHud),
         ["settings-general"] = (() => new SettingsView(), () => Fixtures.SettingsLikeReadme("general")),
