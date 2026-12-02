@@ -18,6 +18,7 @@
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
+    <Style Selector="Button.flat.install /template/ Border#Ring, Button.flat.later /template/ Border#Ring"><Setter Property="CornerRadius" Value="16" /></Style>
     <Style Selector="Button.flat.later:pointerover, Button.flat.later:pressed">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />

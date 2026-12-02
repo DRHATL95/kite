@@ -21,6 +21,7 @@
         <Setter Property="CornerRadius" Value="{StaticResource R8}" />
         <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
       </Style>
+      <Style Selector="Button.flat.dismiss /template/ Border#Ring"><Setter Property="CornerRadius" Value="12" /></Style>
       <Style Selector="Button.flat.dismiss:pointerover, Button.flat.dismiss:pressed">
         <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
