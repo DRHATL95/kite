@@ -12,14 +12,6 @@
     <sys:Double x:Key="TextXs">11</sys:Double>
     <sys:Double x:Key="TextBase">14</sys:Double>
 
-    <sys:Double x:Key="Space1">4</sys:Double>
-    <sys:Double x:Key="Space2">8</sys:Double>
-    <sys:Double x:Key="Space3">12</sys:Double>
-    <sys:Double x:Key="Space4">16</sys:Double>
-    <sys:Double x:Key="Space5">24</sys:Double>
-    <sys:Double x:Key="Space6">32</sys:Double>
-    <sys:Double x:Key="Space7">48</sys:Double>
-
     <CornerRadius x:Key="RadiusSm">5</CornerRadius>
     <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
