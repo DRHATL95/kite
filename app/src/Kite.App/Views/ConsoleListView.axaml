@@ -152,36 +152,39 @@
         <!-- Hero: the first console that is On (else the first), as a card with its stage on top. The Panel carries
              the visibility so the card's own DataContext (the console) doesn't capture it. -->
         <Panel IsVisible="{Binding ShowList}">
-          <Border x:Name="HeroCard" Classes="card" ClipToBounds="True" DataContext="{Binding HeroConsole}" x:DataType="vm:ConsoleItemViewModel" Opacity="{Binding RowOpacity}">
-            <Grid RowDefinitions="*,Auto">
-              <Panel Background="{DynamicResource StageHero}">
-                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <controls:ConsoleArt Model="{Binding Model}" Tone="{Binding Tone}" Width="270" Height="270" />
-                </Viewbox>
-                <StackPanel Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" Orientation="Horizontal" Spacing="10" Margin="18,16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
-                  <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <Ellipse Classes="dot" Width="7" Height="7" VerticalAlignment="Center" />
-                    <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" VerticalAlignment="Center" />
-                  </StackPanel>
-                  <TextBlock Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" VerticalAlignment="Center" />
-                </StackPanel>
-              </Panel>
-              <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="22,20,22,22">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                  <StackPanel Spacing="2" VerticalAlignment="Bottom">
-                    <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                    <TextBlock Classes="mono dim" Text="{Binding StatusLine}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <controls:Icon Glyph="play-fill" Size="16" VerticalAlignment="Center" />
-                      <TextBlock Classes="display" Text="Play" FontSize="16" VerticalAlignment="Center" />
+          <!-- The wrapper carries the console and its dim (an Off console is 0.6): the entrance animates HeroCard's own Opacity, which a dim set on HeroCard would be overwritten by. -->
+          <Panel DataContext="{Binding HeroConsole}" x:DataType="vm:ConsoleItemViewModel" Opacity="{Binding RowOpacity}">
+            <Border x:Name="HeroCard" Classes="card" ClipToBounds="True">
+              <Grid RowDefinitions="*,Auto">
+                <Panel Background="{DynamicResource StageHero}">
+                  <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controls:ConsoleArt Model="{Binding Model}" Tone="{Binding Tone}" Width="270" Height="270" />
+                  </Viewbox>
+                  <StackPanel Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" Orientation="Horizontal" Spacing="10" Margin="18,16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                      <Ellipse Classes="dot" Width="7" Height="7" VerticalAlignment="Center" />
+                      <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" VerticalAlignment="Center" />
                     </StackPanel>
-                  </Button>
-                </Grid>
-              </Border>
-            </Grid>
-          </Border>
+                    <TextBlock Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Panel>
+                <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="22,20,22,22">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Bottom">
+                      <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                      <TextBlock Classes="mono dim" Text="{Binding StatusLine}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <controls:Icon Glyph="play-fill" Size="16" VerticalAlignment="Center" />
+                        <TextBlock Classes="display" Text="Play" FontSize="16" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </Border>
+              </Grid>
+            </Border>
+          </Panel>
         </Panel>
 
         <!-- The rest: hidden with its kicker when there are none; scrolls when long. -->
