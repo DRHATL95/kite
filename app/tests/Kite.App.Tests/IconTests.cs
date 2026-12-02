@@ -1,7 +1,11 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Kite.App.Controls;
 using Kite.App.Tests.Render;
 using Kite.App.ViewModels;
+using Kite.App.Views;
+using Kite.Core.Controller;
+using Kite.Core.Settings;
 
 namespace Kite.App.Tests;
 
@@ -51,6 +55,11 @@ public sealed partial class IconTests
                 vm.IsFullscreen = fs;
                 used.TryAdd(vm.FullscreenIcon, "StreamViewModel.FullscreenIcon");
             }
+            // SettingsView's converters pick a glyph per nav label and remap group in code.
+            foreach (var c in SettingsNav.Categories)
+                used.TryAdd((string)SettingsView.NavIcon.Convert(c.Label, typeof(string), null, CultureInfo.InvariantCulture)!, "SettingsView.NavIcon");
+            foreach (var g in RemapCatalog.Groups)
+                used.TryAdd((string)SettingsView.GroupIcon.Convert(g, typeof(string), null, CultureInfo.InvariantCulture)!, "SettingsView.GroupIcon");
         });
 
         Assert.True(used.Count >= 7, "expected every icon source to be collected: " + string.Join(", ", used.Keys));
