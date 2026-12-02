@@ -28,20 +28,23 @@
       <Setter Property="RenderTransform" Value="scale(1.12)" />
     </Style>
 
+    <!-- README "05": 34 px pills with a 22 px swatch inset 6 (no ring); active is a 1 px Accent border on Accent .10, inactive a 1 px Border. -->
     <Style Selector="RadioButton.chip">
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="2,2,12,2" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="5,0,13,0" />
     </Style>
     <Style Selector="RadioButton.chip:pointerover">
       <Setter Property="Background" Value="{DynamicResource Surface2}" />
       <Setter Property="BorderBrush" Value="{DynamicResource TextDim}" />
     </Style>
     <Style Selector="RadioButton.chip:checked">
+      <Setter Property="Background" Value="{DynamicResource AccentTint10}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="RadioButton.chip TextBlock">
-      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="VerticalAlignment" Value="Center" />

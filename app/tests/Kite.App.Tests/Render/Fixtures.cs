@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kite.App.ViewModels;
 using Kite.Core.Consoles;
+using Kite.Core.Controller;
 using Kite.Core.Settings;
 using Kite.Core.SignIn;
 using Kite.Core.Stream;
@@ -209,13 +210,51 @@ public static class Fixtures
         return vm;
     }
 
-    /// <param name="page">A <see cref="SettingsNav"/> id: general, stream, controller, about or diagnostics.</param>
-    public static SettingsViewModel Settings(string page)
+    /// <summary>An installed build that has just checked: Settings shows "Check for updates", "You're on the latest stable build."</summary>
+    private static UpdateViewModel UpToDate()
     {
-        var vm = new SettingsViewModel(() => new KiteSettings(), _ => { }, true, () => { }, () => { }, NoUpdates());
+        var update = new UpdateViewModel(true, () => "stable", (_, _) => Task.FromResult<string?>(null), _ => Task.CompletedTask);
+        update.CheckOnLaunch().GetAwaiter().GetResult();
+        return update;
+    }
+
+    /// <param name="page">A <see cref="SettingsNav"/> id: general, stream, controller, about or diagnostics.</param>
+    /// <param name="settings">The saved settings the page reads (defaults when null).</param>
+    public static SettingsViewModel Settings(string page, KiteSettings? settings = null)
+    {
+        var s = settings ?? new KiteSettings();
+        var vm = new SettingsViewModel(() => s, _ => { }, true, () => { }, () => { }, UpToDate());
         vm.Opened();
         var label = SettingsNav.Categories.Single(c => c.Id == page).Label;
         vm.Nav.Single(c => c.Label == label).Command.Execute(null);
         return vm;
+    }
+
+    /// <summary>README 05a-05e's state: tray on, nightly off, clipping on at 30 s, the HUD on, Auto quality.</summary>
+    public static SettingsViewModel SettingsLikeReadme(string page) =>
+        Settings(page, new KiteSettings { MinimizeToTray = true, ClipEnabled = true, ClipSeconds = 30, ShowDiagnosticsHud = true });
+
+    /// <summary>The controller page with A re-bound to B (one overridden row, so Reset all is live).</summary>
+    public static SettingsViewModel SettingsControllerOverridden() =>
+        Settings("controller", new KiteSettings
+        {
+            ControllerMappingJson = RemapMapping.Parse(null).With("a", RemapCatalog.OptionKeyToSource("button:1")).ToJson(),
+        });
+
+    /// <summary>The console list with an update on offer: the banner (as MainWindow docks it) above the list.</summary>
+    public static MainViewModel UpdateBannerShown()
+    {
+        var update = new UpdateViewModel(true, () => "stable", (_, _) => Task.FromResult<string?>("2.0.1"), _ => Task.CompletedTask);
+        update.CheckOnLaunch().GetAwaiter().GetResult();
+        var flow = ConsoleFlow(("Living Room", "XboxSeriesX", "On", false), ("Bedroom", "XboxSeriesS", "Standby", false), ("Office", "XboxOne", "Off", false));
+        return new MainViewModel(null, update, flow);
+    }
+
+    /// <summary>A clip-saved toast with its Reveal action (the delay never finishes, so it stays up).</summary>
+    public static ToastViewModel ToastWithReveal()
+    {
+        var toast = new ToastViewModel(_ => { }, _ => new TaskCompletionSource().Task);
+        toast.Show("Clip saved", "C:/clips/kite-clip.mp4");
+        return toast;
     }
 }

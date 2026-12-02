@@ -1,20 +1,38 @@
-<!-- 1.x's Toast.svelte: bottom centre, accent border (Bad when an error), optional Reveal, "×" Dismiss. -->
+<!-- 1.x's Toast.svelte in the 2.0 tokens: bottom centre, Surface2 with an Accent border (Bad when an error), optional Reveal, an icon Dismiss. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Kite.App.ViewModels"
+             xmlns:controls="using:Kite.App.Controls"
              x:DataType="vm:ToastViewModel"
              x:Class="Kite.App.Controls.ToastHost"
              IsVisible="{Binding IsVisible}" HorizontalAlignment="Center" VerticalAlignment="Bottom">
   <Border Classes.bad="{Binding IsBad}" Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-          CornerRadius="{StaticResource RadiusMd}" Padding="12,8" Margin="0,0,0,72">
+          CornerRadius="{StaticResource R12}" Padding="16,8,8,8" Margin="0,0,0,72">
     <Border.Styles>
       <Style Selector="Border.bad"><Setter Property="BorderBrush" Value="{DynamicResource Bad}" /></Style>
+      <Style Selector="Button.flat.reveal">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      </Style>
+      <Style Selector="Button.flat.dismiss">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="CornerRadius" Value="{StaticResource R8}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      </Style>
+      <Style Selector="Button.flat.dismiss:pointerover, Button.flat.dismiss:pressed">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      </Style>
     </Border.Styles>
     <StackPanel Orientation="Horizontal" Spacing="12">
       <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
       <!-- 1.x's .toast__action: the accent action. -->
-      <Button Classes="primary" Padding="12,4" BorderThickness="0" CornerRadius="{StaticResource RadiusSm}" Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
-      <Button Content="×" Command="{Binding DismissCommand}" ToolTip.Tip="Dismiss" />
+      <Button Classes="flat small reveal" Content="Reveal" IsVisible="{Binding ShowReveal}" Command="{Binding RevealCommand}" />
+      <Button Classes="flat dismiss" Command="{Binding DismissCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+        <controls:Icon Glyph="x-bold" Size="14" />
+      </Button>
     </StackPanel>
   </Border>
 </UserControl>

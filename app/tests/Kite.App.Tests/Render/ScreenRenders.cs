@@ -36,13 +36,24 @@ public sealed class ScreenRenders
         ["stream-hud"] = (() => new StreamView(), Fixtures.StreamHud),
         ["audio-only"] = (() => new StreamView(), Fixtures.AudioOnly),
         ["audio-only-hud"] = (() => new StreamView(), Fixtures.AudioOnlyHud),
-        ["settings-general"] = (() => new SettingsView(), () => Fixtures.Settings("general")),
-        ["settings-stream"] = (() => new SettingsView(), () => Fixtures.Settings("stream")),
-        ["settings-controller"] = (() => new SettingsView(), () => Fixtures.Settings("controller")),
-        ["settings-about"] = (() => new SettingsView(), () => Fixtures.Settings("about")),
-        ["settings-diagnostics"] = (() => new SettingsView(), () => Fixtures.Settings("diagnostics")),
+        ["settings-general"] = (() => new SettingsView(), () => Fixtures.SettingsLikeReadme("general")),
+        ["settings-stream"] = (() => new SettingsView(), () => Fixtures.SettingsLikeReadme("stream")),
+        ["settings-controller"] = (() => new SettingsView(), Fixtures.SettingsControllerOverridden),
+        ["settings-about"] = (() => new SettingsView(), () => Fixtures.SettingsLikeReadme("about")),
+        ["settings-diagnostics"] = (() => new SettingsView(), () => Fixtures.SettingsLikeReadme("diagnostics")),
+        ["update-banner"] = (BannerOverList, Fixtures.UpdateBannerShown),
+        ["toast"] = (() => new ToastHost { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, Fixtures.ToastWithReveal),
         ["model-sheet"] = (ModelSheet, () => new object()),
     };
+
+    // MainWindow docks the update banner above the screen; it shows over the console list.
+    private static DockPanel BannerOverList()
+    {
+        var banner = new UpdateBanner();
+        banner.Bind(Control.DataContextProperty, new Avalonia.Data.Binding("Update"));
+        DockPanel.SetDock(banner, Dock.Top);
+        return new DockPanel { Children = { banner, new ConsoleListView() } };
+    }
 
     // Every model (columns) in every power state (rows: On, Standby, Off) on the themed surface.
     private static Grid ModelSheet()
@@ -78,6 +89,10 @@ public sealed class ScreenRenders
         data.Add("console-list-six", "midnight", 800, 560);
         data.Add("console-list-longname", "midnight", 800, 560);
         data.Add("connecting", "midnight", 800, 560);
+        data.Add("settings-general", "midnight", 800, 560);
+        data.Add("settings-general", "paper", 800, 560);
+        data.Add("settings-controller", "midnight", 800, 560);
+        data.Add("update-banner", "midnight", 800, 560);
         return data;
     }
 

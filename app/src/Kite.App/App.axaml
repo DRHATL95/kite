@@ -143,6 +143,60 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentPress}" />
     </Style>
+    <!-- Flat button: one Border + ContentPresenter, so every state is a plain property setter on the button itself
+         (Fluent's presenter-level hover brushes don't apply). Background, Foreground, radius and size come from the variant. -->
+    <Style Selector="Button.flat">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <!-- Small primary (Check, Export, Install, Reveal): 36 px, radius 11, Accent, 13/600. -->
+    <Style Selector="Button.flat.small">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.flat.small:pointerover, Button.flat.small:pressed">
+      <Setter Property="Background" Value="{DynamicResource AccentPress}" />
+    </Style>
+    <Style Selector="Button.flat.small:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+
+    <!-- 40 px round icon buttons (console list header, Settings back): Surface2, Accent duotone icon, SurfaceHover on hover. -->
+    <Style Selector="Button.round">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- Busy (Refresh while a refresh runs): keep the round Surface2 fill, dim the icon. -->
+    <Style Selector="Button.round:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
     <!-- Large call to action (sign-in screens): full width, radius 14, centred 15 px label. Height is set where it is used. -->
     <Style Selector="Button.cta">
       <Setter Property="HorizontalAlignment" Value="Stretch" />

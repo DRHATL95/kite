@@ -44,7 +44,7 @@ public partial class ThemeSwitcher : UserControl
         Options.HorizontalAlignment = HorizontalAlignment.Left;
         foreach (var t in ThemeService.Themes)
         {
-            var swatch = Swatch(t, 18, dots);
+            var swatch = dots ? Swatch(t, 18, 2, true) : Swatch(t, 22, 0, false); // chips: the README's bare 22 px disc, no ring
             var option = new RadioButton
             {
                 Tag = t.Id,
@@ -77,15 +77,15 @@ public partial class ThemeSwitcher : UserControl
     }
 
     // 1.x's conic disc: accent, surface, bg in thirds from 12 o'clock, inside the (inactive: clear) double ring.
-    private static Control Swatch(ThemeDef t, double size, bool hairline) => new Border
+    private static Control Swatch(ThemeDef t, double size, double ring, bool hairline) => new Border
     {
         Classes = { "ring-outer" },
-        BorderThickness = new Thickness(2),
+        BorderThickness = new Thickness(ring),
         CornerRadius = new CornerRadius(999),
         Child = new Border
         {
             Classes = { "ring-inner" },
-            BorderThickness = new Thickness(2),
+            BorderThickness = new Thickness(ring),
             CornerRadius = new CornerRadius(999),
             Child = new Ellipse
             {

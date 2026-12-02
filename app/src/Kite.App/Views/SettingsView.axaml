@@ -1,316 +1,474 @@
-<!-- 1.x's SettingsView.svelte: full-window settings, a 200 px category nav and one category at a time. -->
+<!-- Settings, Kite Redesign README "05": a header, a 210 px category nav and one Surface pane per category. Row entrances and
+     the page switch live in SettingsView.axaml.cs; the toggle's slide is under Window:not(.reduced-motion). Copy is 1.x's, unchanged. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Kite.App.ViewModels"
+             xmlns:views="using:Kite.App.Views"
              xmlns:controls="using:Kite.App.Controls"
              x:DataType="vm:SettingsViewModel"
              x:Class="Kite.App.Views.SettingsView"
-             Background="{DynamicResource Bg}">
+             Background="{DynamicResource AtmosphereWash}">
   <UserControl.Styles>
-    <!-- Instrument Sans ships static 400/500/600/700: weight via FontWeight. -->
+    <!-- Row text. Instrument Sans ships static 400/500/600/700: weight via FontWeight. -->
     <Style Selector="TextBlock.title">
-      <Setter Property="FontSize" Value="{StaticResource TextBase}" />
+      <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.desc">
-      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
-      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="LineHeight" Value="19.5" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <Style Selector="DockPanel.row">
-      <Setter Property="LastChildFill" Value="True" />
-    </Style>
-    <Style Selector="DockPanel.row > :is(Control).control">
-      <Setter Property="DockPanel.Dock" Value="Right" />
+    <!-- The title + description column keeps 1.x's 640 px reading width. -->
+    <Style Selector="StackPanel.txt">
+      <Setter Property="Spacing" Value="4" />
+      <Setter Property="MaxWidth" Value="640" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="16,0,0,0" />
     </Style>
 
-    <Style Selector="ToggleSwitch">
-      <Setter Property="OnContent" Value="{x:Null}" />
-      <Setter Property="OffContent" Value="{x:Null}" />
-      <Setter Property="MinWidth" Value="0" />
+    <!-- A row: 18 px above and below, a 1 px Divider line above every row but the first. -->
+    <Style Selector="Border.row">
+      <Setter Property="Padding" Value="0,18" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Divider}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="Border.row:nth-child(1)">
+      <Setter Property="BorderThickness" Value="0" />
     </Style>
 
-    <!-- 1.x's .clip-chip -->
-    <Style Selector="Button.chip">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
-      <Setter Property="Padding" Value="12,4" />
-      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
+    <!-- Toggle: 40 x 24 track (Border, Accent when on), 18 px Text thumb inset 3, sliding 16 px over 200 ms. -->
+    <Style Selector="ToggleButton.switch">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Track" CornerRadius="12">
+            <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0" Fill="{DynamicResource Text}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
     </Style>
-    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Surface2}" />
-    </Style>
-    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentTint}" />
+    <Style Selector="ToggleButton.switch /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource Border}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     </Style>
-    <Style Selector="Button.chip:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
+    <Style Selector="ToggleButton.switch /template/ Ellipse#Thumb">
+      <Setter Property="RenderTransform" Value="translate(0px, 0px)" />
     </Style>
-    <Style Selector="Button.chip:disabled">
-      <Setter Property="Opacity" Value="0.45" />
+    <Style Selector="ToggleButton.switch:checked /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="ToggleButton.switch:checked /template/ Ellipse#Thumb">
+      <Setter Property="RenderTransform" Value="translate(16px, 0px)" />
+    </Style>
+    <Style Selector="ToggleButton.switch:focus-visible /template/ Border#Track">
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton.switch:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+    <Style Selector="Window:not(.reduced-motion) ToggleButton.switch /template/ Border#Track">
+      <Setter Property="Transitions"><Transitions><BrushTransition Property="Background" Duration="0:0:0.2" /></Transitions></Setter>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) ToggleButton.switch /template/ Ellipse#Thumb">
+      <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" /></Transitions></Setter>
     </Style>
 
-    <!-- 1.x's danger Button: red outline and text. -->
-    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
+    <!-- Segmented chips (stream quality, clip length): a radius-12 Surface2 track, 30 px radius-9 items. Selected: Accent / OnAccent. -->
+    <Style Selector="Border.seg">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="CornerRadius" Value="{StaticResource R12}" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.danger">
-      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
-      <Setter Property="Background" Value="Transparent" />
+    <Style Selector="Button.flat.chip">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R9}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-
-    <!-- Quiet icon buttons: Back, remap reset. -->
-    <Style Selector="Button.icon">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Style Selector="Button.flat.chip.clip">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Bold" />
     </Style>
-    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.flat.chip:pointerover"><Setter Property="Foreground" Value="{DynamicResource Text}" /></Style>
+    <Style Selector="Button.flat.chip.on, Button.flat.chip.on:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    </Style>
+    <Style Selector="Button.flat.chip:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+
+    <!-- Danger (Sign out): Bad at .12, .22 on hover. -->
+    <Style Selector="Button.flat.small.danger">
+      <Setter Property="Background" Value="{DynamicResource BadTint12}" />
+      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+    </Style>
+    <Style Selector="Button.flat.small.danger:pointerover, Button.flat.small.danger:pressed">
+      <Setter Property="Background" Value="{DynamicResource BadTint22}" />
+    </Style>
+
+    <!-- Reset all: 34 px, radius 11, Surface2; TextFaint when there is nothing to reset. -->
+    <Style Selector="Button.flat.resetall">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
       <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Button.flat.resetall:pointerover"><Setter Property="Background" Value="{DynamicResource SurfaceHover}" /></Style>
+    <Style Selector="Button.flat.resetall:disabled"><Setter Property="Foreground" Value="{DynamicResource TextFaint}" /></Style>
 
-    <!-- Category nav -->
-    <Style Selector="Button.nav">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    <!-- Remap row reset: 30 px, radius 8, Accent icon. -->
+    <Style Selector="Button.flat.rowreset">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="CornerRadius" Value="{StaticResource R8}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.flat.rowreset:pointerover"><Setter Property="Background" Value="{DynamicResource SurfaceHover}" /></Style>
+
+    <!-- Category nav: 44 px, radius 12, an 18 px icon and 14 px text 12 apart. Active: Surface2, Text 600, Accent icon. -->
+    <Style Selector="Button.flat.nav">
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R12}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Padding" Value="12,8" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="Medium" />
     </Style>
-    <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.nav.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.flat.nav controls|Icon"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextFaint}" /></Style>
+    <Style Selector="Button.flat.nav:pointerover">
       <Setter Property="Background" Value="{DynamicResource Surface2}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
-    <Style Selector="Button.nav.on">
-      <Setter Property="FontWeight" Value="Medium" />
+    <Style Selector="Button.flat.nav.on, Button.flat.nav.on:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.flat.nav.on controls|Icon"><Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}" /></Style>
+
+    <!-- Remap row: 40 px, radius 11; an overridden row takes an Accent .06 fill and an Accent value. -->
+    <Style Selector="Border.remaprow">
+      <Setter Property="Height" Value="40" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Padding" Value="12,0,4,0" />
+    </Style>
+    <Style Selector="Border.remaprow.over"><Setter Property="Background" Value="{DynamicResource AccentTint06}" /></Style>
+    <Style Selector="TextBlock.group">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="LetterSpacing" Value="1.2" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <Style Selector="TextBlock.group">
-      <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
-      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="LetterSpacing" Value="0.5" />
-      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
-      <Setter Property="Margin" Value="0,12,0,0" />
+    <!-- Dropdown: 30 px, radius 8, Surface2, 13 px value, a TextFaint caret. The list keeps the stock items; headers stay disabled. -->
+    <Style Selector="ComboBox.dd">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="10,0,0,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R8}" />
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="ComboBox">
+          <Panel>
+            <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+            <Grid ColumnDefinitions="*,Auto" Margin="{TemplateBinding Padding}">
+              <ContentControl x:Name="Value" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center" />
+              <controls:Icon Grid.Column="1" Glyph="caret-down-regular" Size="12" Margin="6,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False" TextElement.Foreground="{DynamicResource TextFaint}" />
+            </Grid>
+            <Popup Name="PART_Popup" WindowManagerAddShadowHint="False" IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                   MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                   PlacementTarget="Box" IsLightDismissEnabled="True" InheritsTransform="True">
+              <Border Background="{DynamicResource ComboBoxDropDownBackground}" BorderBrush="{DynamicResource ComboBoxDropDownBorderBrush}" BorderThickness="1" Padding="4" CornerRadius="{StaticResource R11}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsScrollChainingEnabled="False">
+                  <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </ScrollViewer>
+              </Border>
+            </Popup>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
     </Style>
+    <Style Selector="ComboBox.dd:pointerover /template/ Border#Box"><Setter Property="Background" Value="{DynamicResource SurfaceHover}" /></Style>
+    <Style Selector="ComboBox.dd.over"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
   </UserControl.Styles>
 
   <UserControl.Resources>
     <DataTemplate x:Key="Chips" x:DataType="vm:ChipViewModel">
-      <Button Classes="chip" Classes.on="{Binding IsOn}" Content="{Binding Label}" Command="{Binding Command}" />
+      <Button Classes="flat chip" Classes.on="{Binding IsOn}" Content="{Binding Label}" Command="{Binding Command}" />
     </DataTemplate>
-    <ItemsPanelTemplate x:Key="ChipRow">
-      <StackPanel Orientation="Horizontal" Spacing="4" />
-    </ItemsPanelTemplate>
+    <DataTemplate x:Key="ClipChips" x:DataType="vm:ChipViewModel">
+      <Button Classes="flat chip clip" Classes.on="{Binding IsOn}" Content="{Binding Label}" Command="{Binding Command}" />
+    </DataTemplate>
   </UserControl.Resources>
 
   <DockPanel>
-    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="16,12">
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <Button Classes="icon" Width="32" Height="32" Command="{Binding CloseCommand}" ToolTip.Tip="Back" AutomationProperties.Name="Back">
-          <Viewbox Width="16" Height="16">
-            <Canvas Width="20" Height="20">
-              <Path Data="M16 10 H4 M9 5 L4 10 L9 15" Stroke="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ContentPresenter, Tree=Visual}}" StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Miter" />
-            </Canvas>
-          </Viewbox>
-        </Button>
-        <TextBlock Classes="display" Text="Settings" FontSize="{StaticResource TextLg}" LetterSpacing="0.7" VerticalAlignment="Center" />
-      </StackPanel>
-    </Border>
+    <!-- Header: a 40 px round back button and the 24/600 title, no border line. -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="28,20">
+      <Button Classes="round" Command="{Binding CloseCommand}" ToolTip.Tip="Back" AutomationProperties.Name="Back">
+        <controls:Icon Glyph="arrow-left-duotone" Size="18" />
+      </Button>
+      <TextBlock Classes="display" Text="Settings" FontSize="24" LetterSpacing="-0.48" VerticalAlignment="Center" />
+    </StackPanel>
 
-    <Border DockPanel.Dock="Left" Width="200" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Padding="12">
+    <Grid ColumnDefinitions="210,*" ColumnSpacing="16" Margin="28,0,28,28">
       <ItemsControl ItemsSource="{Binding Nav}" AutomationProperties.Name="Settings categories">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ChipViewModel">
-            <Button Classes="nav" Classes.on="{Binding IsOn}" Content="{Binding Label}" Command="{Binding Command}" />
+            <Button Classes="flat nav" Classes.on="{Binding IsOn}" Command="{Binding Command}" AutomationProperties.Name="{Binding Label}">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <controls:Icon Glyph="{Binding Label, Converter={x:Static views:SettingsView.NavIcon}}" Size="18" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-    </Border>
 
-    <ScrollViewer>
-      <Panel Margin="24" MaxWidth="{Binding ContentMaxWidth}" HorizontalAlignment="Stretch">
+      <!-- Content pane: radius 20, Surface, 1 px Border, scrolls; 24 px of side padding is the content's margin so the scrollbar sits on the pane edge. -->
+      <Border Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R20}" ClipToBounds="True">
+        <ScrollViewer>
+          <Panel Margin="24,8">
 
-        <!-- General -->
-        <StackPanel Spacing="16" IsVisible="{Binding IsGeneral}">
-          <StackPanel Spacing="12">
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Theme" />
-              <TextBlock Classes="desc" Text="Switches instantly and is remembered." />
-            </StackPanel>
-            <controls:ThemeSwitcher Variant="chips" />
-          </StackPanel>
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding MinimizeToTray}" AutomationProperties.Name="Keep running in the tray when closed" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Keep running in the tray when closed" />
-              <TextBlock Classes="desc" Text="Closing the window hides Kite to the system tray instead of quitting — handy for audio-only. Restore it from the tray icon; use Quit Kite to exit." />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding NightlyBuilds}" AutomationProperties.Name="Nightly builds" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Nightly builds" />
-              <TextBlock Classes="desc" Text="Get pre-release updates ahead of stable. Off = stable releases only." />
-            </StackPanel>
-          </DockPanel>
-          <!-- 1.x's "Check for updates": only on an installed build. -->
-          <DockPanel Classes="row" IsVisible="{Binding Update.CanUpdate}">
-            <Button Classes="control" Content="{Binding Update.CheckLabel}" Command="{Binding Update.CheckCommand}" AutomationProperties.Name="Check for updates" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Check for updates" />
-              <TextBlock Classes="desc" Text="{Binding Update.CheckDescription}" />
-            </StackPanel>
-          </DockPanel>
-        </StackPanel>
-
-        <!-- Stream -->
-        <StackPanel Spacing="16" IsVisible="{Binding IsStream}">
-          <DockPanel Classes="row">
-            <ItemsControl Classes="control" ItemsSource="{Binding QualityChips}" ItemTemplate="{StaticResource Chips}" ItemsPanel="{StaticResource ChipRow}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Stream quality" />
-              <TextBlock Classes="desc" Text="Target resolution + max bitrate for the stream. Auto adapts to your network; Low (720p) saves bandwidth. Applies on the next connect." />
-              <TextBlock Classes="desc" Text="Stream quality applies to video — unavailable in audio-only mode." IsVisible="{Binding AudioOnly}" />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding AudioOnly}" AutomationProperties.Name="Audio-only mode" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Audio-only mode" />
-              <TextBlock Classes="desc" Text="Stream sound and input without video — Xbox sends no picture, saving bandwidth and CPU. Applies on the next connect." />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row" IsVisible="{Binding ShowAudioOutput}">
-            <controls:WheelSafeComboBox Classes="control" Width="220" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" AutomationProperties.Name="Audio output" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Audio output" />
-              <TextBlock Classes="desc" Text="Send the console's audio to a specific device (e.g. headphones) instead of your system default." />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding ClipEnabled}" IsEnabled="{Binding CanToggleClip}" AutomationProperties.Name="Save recent gameplay" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Save recent gameplay" />
-              <TextBlock Classes="desc" Text="Buffers the last few seconds while you play so you can save the moment that just happened. Off by default; only runs while enabled." />
-              <TextBlock Classes="desc" Text="Clipping needs video — unavailable in audio-only mode." IsVisible="{Binding AudioOnly}" />
-            </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row" IsVisible="{Binding ShowClipOptions}">
-            <ItemsControl Classes="control" ItemsSource="{Binding ClipLengthChips}" ItemTemplate="{StaticResource Chips}" ItemsPanel="{StaticResource ChipRow}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Clip length" />
-              <TextBlock Classes="desc" Text="How many seconds to keep buffered." />
-            </StackPanel>
-          </DockPanel>
-          <!-- 1.x's clip "Quality" row is hidden: nothing in 2.0 reads it yet; KiteSettings.ClipQuality still round-trips. -->
-        </StackPanel>
-
-        <!-- Controller -->
-        <StackPanel Spacing="8" IsVisible="{Binding IsController}">
-          <DockPanel Classes="row">
-            <Button Classes="chip control" Content="Reset all" Command="{Binding ResetAllCommand}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Controller remapping" />
-              <TextBlock Classes="desc" Text="Rebind any physical control to any Xbox output. Applies on the next connect." />
-            </StackPanel>
-          </DockPanel>
-          <ItemsControl ItemsSource="{Binding RemapGroups}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:RemapGroupViewModel">
-                <StackPanel Spacing="8">
-                  <TextBlock Classes="group" Text="{Binding Heading}" />
-                  <ItemsControl ItemsSource="{Binding Rows}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><controls:AutoFitPanel /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:RemapRowViewModel">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontSize="{StaticResource TextSm}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                          <Button DockPanel.Dock="Right" Classes="icon" Width="30" Height="30" Margin="8,0,0,0" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                                  Content="⟳" Command="{Binding ResetCommand}" IsVisible="{Binding IsOverridden}" ToolTip.Tip="Reset to default"
-                                  AutomationProperties.Name="{Binding Label, StringFormat='Reset {0} to default'}" />
-                          <controls:WheelSafeComboBox HorizontalAlignment="Stretch" FontSize="{StaticResource TextSm}" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
-                            <controls:WheelSafeComboBox.Styles>
-                              <Style Selector="ComboBoxItem" x:DataType="vm:RemapOption">
-                                <Setter Property="IsEnabled" Value="{Binding IsChoice}" />
-                              </Style>
-                            </controls:WheelSafeComboBox.Styles>
-                            <controls:WheelSafeComboBox.ItemTemplate>
-                              <DataTemplate x:DataType="vm:RemapOption">
-                                <TextBlock Text="{Binding Label}" Classes.dim="{Binding IsHeader}" />
-                              </DataTemplate>
-                            </controls:WheelSafeComboBox.ItemTemplate>
-                          </controls:WheelSafeComboBox>
-                        </DockPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+            <!-- General -->
+            <StackPanel x:Name="GeneralPage" IsVisible="{Binding IsGeneral}">
+              <Border Classes="row">
+                <StackPanel Spacing="14">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Theme" />
+                    <TextBlock Classes="desc" Text="Switches instantly and is remembered." />
+                  </StackPanel>
+                  <controls:ThemeSwitcher Variant="chips" />
                 </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Keep running in the tray when closed" />
+                    <TextBlock Classes="desc" Text="Closing the window hides Kite to the system tray instead of quitting — handy for audio-only. Restore it from the tray icon; use Quit Kite to exit." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding MinimizeToTray}" AutomationProperties.Name="Keep running in the tray when closed" />
+                </Grid>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Nightly builds" />
+                    <TextBlock Classes="desc" Text="Get pre-release updates ahead of stable. Off = stable releases only." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding NightlyBuilds}" AutomationProperties.Name="Nightly builds" />
+                </Grid>
+              </Border>
+              <!-- 1.x's "Check for updates": only on an installed build. -->
+              <Border Classes="row" IsVisible="{Binding Update.CanUpdate}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Check for updates" />
+                    <TextBlock Classes="desc" Text="{Binding Update.CheckDescription}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="flat small" VerticalAlignment="Center" Content="{Binding Update.CheckLabel}" Command="{Binding Update.CheckCommand}" AutomationProperties.Name="Check for updates" />
+                </Grid>
+              </Border>
+            </StackPanel>
 
-        <!-- About -->
-        <StackPanel Spacing="16" IsVisible="{Binding IsAbout}">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="title" Text="Kite" />
-            <TextBlock Classes="desc" Text="{Binding Version}" />
-          </StackPanel>
-          <DockPanel Classes="row">
-            <Button Classes="danger control" Content="{Binding SignOutLabel}" Command="{Binding SignOutCommand}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Sign out" />
-              <TextBlock Classes="desc" Text="Clears your saved Microsoft login from this device. You'll need to sign in again next time." />
+            <!-- Stream -->
+            <StackPanel x:Name="StreamPage" IsVisible="{Binding IsStream}">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Stream quality" />
+                    <TextBlock Classes="desc" Text="Target resolution + max bitrate for the stream. Auto adapts to your network; Low (720p) saves bandwidth. Applies on the next connect." />
+                    <TextBlock Classes="desc" Text="Stream quality applies to video — unavailable in audio-only mode." IsVisible="{Binding AudioOnly}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes="seg">
+                    <ItemsControl ItemsSource="{Binding QualityChips}" ItemTemplate="{StaticResource Chips}" AutomationProperties.Name="Stream quality">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </Border>
+                </Grid>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Audio-only mode" />
+                    <TextBlock Classes="desc" Text="Stream sound and input without video — Xbox sends no picture, saving bandwidth and CPU. Applies on the next connect." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding AudioOnly}" AutomationProperties.Name="Audio-only mode" />
+                </Grid>
+              </Border>
+              <Border Classes="row" IsVisible="{Binding ShowAudioOutput}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Audio output" />
+                    <TextBlock Classes="desc" Text="Send the console's audio to a specific device (e.g. headphones) instead of your system default." />
+                  </StackPanel>
+                  <controls:WheelSafeComboBox Grid.Column="1" Classes="dd" Width="220" ItemsSource="{Binding AudioOutputs}" SelectedItem="{Binding AudioOutput}" AutomationProperties.Name="Audio output" />
+                </Grid>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Save recent gameplay" />
+                    <TextBlock Classes="desc" Text="Buffers the last few seconds while you play so you can save the moment that just happened. Off by default; only runs while enabled." />
+                    <TextBlock Classes="desc" Text="Clipping needs video — unavailable in audio-only mode." IsVisible="{Binding AudioOnly}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding ClipEnabled}" IsEnabled="{Binding CanToggleClip}" AutomationProperties.Name="Save recent gameplay" />
+                </Grid>
+              </Border>
+              <Border Classes="row" IsVisible="{Binding ShowClipOptions}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Clip length" />
+                    <TextBlock Classes="desc" Text="How many seconds to keep buffered." />
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes="seg">
+                    <ItemsControl ItemsSource="{Binding ClipLengthChips}" ItemTemplate="{StaticResource ClipChips}" AutomationProperties.Name="Clip length">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </Border>
+                </Grid>
+              </Border>
+              <!-- 1.x's clip "Quality" row is hidden: nothing in 2.0 reads it yet; KiteSettings.ClipQuality still round-trips. -->
             </StackPanel>
-          </DockPanel>
-        </StackPanel>
 
-        <!-- Diagnostics -->
-        <StackPanel Spacing="16" IsVisible="{Binding IsDiagnostics}">
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding ShowDiagnosticsHud}" AutomationProperties.Name="Show diagnostics HUD" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Show diagnostics HUD" />
-              <TextBlock Classes="desc" Text="Overlay a live diagnostics panel (video / network / packet stats + logs) on the stream, via the corner HUD button or the ` key. On by default for nightly builds, off for stable." />
+            <!-- Controller -->
+            <StackPanel x:Name="ControllerPage" IsVisible="{Binding IsController}">
+              <Grid x:Name="RemapHeader" ColumnDefinitions="*,Auto" Margin="0,18,0,10">
+                <StackPanel Classes="txt">
+                  <TextBlock Classes="title" Text="Controller remapping" />
+                  <TextBlock Classes="desc" Text="Rebind any physical control to any Xbox output. Applies on the next connect." />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="flat resetall" Margin="24,0,0,0" VerticalAlignment="Center" Command="{Binding ResetAllCommand}" AutomationProperties.Name="Reset all">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:Icon Glyph="arrow-counter-clockwise-duotone" Size="15" VerticalAlignment="Center" />
+                    <TextBlock Text="Reset all" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <ItemsControl x:Name="RemapList" ItemsSource="{Binding RemapGroups}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RemapGroupViewModel">
+                    <StackPanel Spacing="8" Margin="0,12,0,6">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Glyph="{Binding Name, Converter={x:Static views:SettingsView.GroupIcon}}" Size="14" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource AccentLight}" />
+                        <TextBlock Classes="group" Text="{Binding Heading}" />
+                      </StackPanel>
+                      <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><controls:AutoFitPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:RemapRowViewModel">
+                            <Border Classes="remaprow" Classes.over="{Binding IsOverridden}">
+                              <Grid ColumnDefinitions="112,*,Auto">
+                                <TextBlock Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <controls:WheelSafeComboBox Grid.Column="1" Classes="dd" Classes.over="{Binding IsOverridden}" Margin="8,0,0,0" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
+                                  <controls:WheelSafeComboBox.Styles>
+                                    <Style Selector="ComboBoxItem" x:DataType="vm:RemapOption">
+                                      <Setter Property="IsEnabled" Value="{Binding IsChoice}" />
+                                    </Style>
+                                  </controls:WheelSafeComboBox.Styles>
+                                  <controls:WheelSafeComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RemapOption">
+                                      <TextBlock Text="{Binding Label}" Classes.dim="{Binding IsHeader}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                  </controls:WheelSafeComboBox.ItemTemplate>
+                                </controls:WheelSafeComboBox>
+                                <Button Grid.Column="2" Classes="flat rowreset" Margin="8,0,0,0" Command="{Binding ResetCommand}" IsVisible="{Binding IsOverridden}" ToolTip.Tip="Reset to default"
+                                        AutomationProperties.Name="{Binding Label, StringFormat='Reset {0} to default'}">
+                                  <controls:Icon Glyph="arrow-counter-clockwise-duotone" Size="15" />
+                                </Button>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row">
-            <ToggleSwitch Classes="control" IsChecked="{Binding LogVerbose}" AutomationProperties.Name="Verbose logging" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Verbose logging" />
-              <TextBlock Classes="desc" Text="Capture full protocol detail (SDP/ICE/stats) to reproduce a bug. Off keeps logs lean. Logs are redacted of secrets and stored locally. Applies the next time Kite starts." />
+
+            <!-- About -->
+            <StackPanel x:Name="AboutPage" IsVisible="{Binding IsAbout}">
+              <Border Classes="row">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <controls:KiteMark Width="40" Height="40" />
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Kite" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock Classes="mono dim" Text="{Binding Version}" FontSize="11" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Sign out" />
+                    <TextBlock Classes="desc" Text="Clears your saved Microsoft login from this device. You'll need to sign in again next time." />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="flat small danger" VerticalAlignment="Center" Content="{Binding SignOutLabel}" Command="{Binding SignOutCommand}" />
+                </Grid>
+              </Border>
             </StackPanel>
-          </DockPanel>
-          <DockPanel Classes="row">
-            <Button Classes="control" Content="Export" Command="{Binding OpenLogsCommand}" />
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="Export logs" />
-              <TextBlock Classes="desc" Text="Open the folder with Kite's redacted logs." />
+
+            <!-- Diagnostics -->
+            <StackPanel x:Name="DiagnosticsPage" IsVisible="{Binding IsDiagnostics}">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Show diagnostics HUD" />
+                    <TextBlock Classes="desc" Text="Overlay a live diagnostics panel (video / network / packet stats + logs) on the stream, via the corner HUD button or the ` key. On by default for nightly builds, off for stable." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding ShowDiagnosticsHud}" AutomationProperties.Name="Show diagnostics HUD" />
+                </Grid>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Verbose logging" />
+                    <TextBlock Classes="desc" Text="Capture full protocol detail (SDP/ICE/stats) to reproduce a bug. Off keeps logs lean. Logs are redacted of secrets and stored locally. Applies the next time Kite starts." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding LogVerbose}" AutomationProperties.Name="Verbose logging" />
+                </Grid>
+              </Border>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Export logs" />
+                    <TextBlock Classes="desc" Text="Open the folder with Kite's redacted logs." />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="flat small" VerticalAlignment="Center" Command="{Binding OpenLogsCommand}" AutomationProperties.Name="Export logs">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <controls:Icon Glyph="folder-open-bold" Size="16" VerticalAlignment="Center" />
+                      <TextBlock Text="Export" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Border>
             </StackPanel>
-          </DockPanel>
-        </StackPanel>
-      </Panel>
-    </ScrollViewer>
+          </Panel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
   </DockPanel>
 </UserControl>

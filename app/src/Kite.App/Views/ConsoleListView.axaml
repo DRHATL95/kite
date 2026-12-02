@@ -3,28 +3,6 @@
      refresh sweep live in ConsoleListView.axaml.cs; the loops and the lift sit under Window:not(.reduced-motion). -->
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" xmlns:core="using:Kite.Core.Consoles" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.ConsoleListView">
   <UserControl.Styles>
-    <!-- 40 px round header buttons: Surface2, Accent duotone icon, SurfaceHover on hover. -->
-    <Style Selector="Button.round">
-      <Setter Property="Width" Value="40" />
-      <Setter Property="Height" Value="40" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
-      <Setter Property="Background" Value="{DynamicResource Surface2}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
-    </Style>
-    <!-- Busy (Refresh while a refresh runs): keep the round Surface2 fill, dim the icon. -->
-    <Style Selector="Button.round:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Surface2}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
-    </Style>
-
     <!-- The hero Play: 50 x 132, radius 14, Accent fill (the app's primary), OnAccent label. -->
     <Style Selector="Button.hero">
       <Setter Property="Width" Value="132" />
