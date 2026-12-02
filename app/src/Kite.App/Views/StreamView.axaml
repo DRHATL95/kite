@@ -283,7 +283,7 @@
         </UniformGrid>
       </StackPanel>
     </Border>
-    <Button Classes="hud" Classes.on="{Binding HudOpen}" Content="HUD" IsVisible="{Binding ShowHudPill}" Command="{Binding HudCommand}" Margin="0,0,16,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+    <Button x:Name="HudButton" Classes="hud" Classes.on="{Binding HudOpen}" Content="HUD" IsVisible="{Binding ShowHudPill}" Command="{Binding HudCommand}" Margin="0,0,16,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
     <!-- Controls pill: floating, centred 18 px up from the bottom. It hides after the pointer rests while streaming (ControlsOpacity). -->
     <Border x:Name="Bar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="6" Background="{DynamicResource ChromePill}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R16}" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">

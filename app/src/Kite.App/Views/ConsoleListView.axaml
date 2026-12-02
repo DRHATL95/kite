@@ -201,12 +201,13 @@
                           <controls:ConsoleArt Model="{Binding Model}" Tone="{Binding Tone}" Width="66" Height="66" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
-                          <DockPanel HorizontalAlignment="Left">
-                            <Border DockPanel.Dock="Right" IsVisible="{Binding IsDevKit}" Margin="8,0,0,0" Padding="7,2" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource AccentTint14}" VerticalAlignment="Center">
+                          <!-- The badge wraps under the name when the column is too narrow for both, so the name is never trimmed to make room for it. -->
+                          <WrapPanel>
+                            <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="16" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <Border IsVisible="{Binding IsDevKit}" Padding="7,2" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource AccentTint14}" VerticalAlignment="Center">
                               <TextBlock Classes="mono" Text="DEV KIT" FontSize="9" LetterSpacing="0.72" Foreground="{DynamicResource Accent}" />
                             </Border>
-                            <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="16" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                          </DockPanel>
+                          </WrapPanel>
                           <Grid Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
                             <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" />
                             <TextBlock Grid.Column="1" Classes="mono" Text="/" FontSize="11" Foreground="#3a4558" />

@@ -75,24 +75,20 @@ public sealed class ScreenRenders
         return grid;
     }
 
-    // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes; later tasks
-    // add the sizes they need (the smallest window, 1920x1080) as extra rows.
+    // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes, and at
+    // 800x560 in midnight; a few add the other sizes they need (1920x1080, paper at 800x560).
     public static TheoryData<string, string, int, int> Cases()
     {
         var data = new TheoryData<string, string, int, int>();
         foreach (var name in Screens.Keys)
             foreach (var theme in new[] { "midnight", "paper" })
                 data.Add(name, theme, RenderHost.DefaultWidth, RenderHost.DefaultHeight);
-        data.Add("console-list", "midnight", 800, 560);
+        // The smallest window we design for: every screen, midnight.
+        foreach (var name in Screens.Keys)
+            data.Add(name, "midnight", 800, 560);
         data.Add("console-list", "midnight", 1920, 1080);
         data.Add("console-list", "paper", 800, 560);
-        data.Add("console-list-six", "midnight", 800, 560);
-        data.Add("console-list-longname", "midnight", 800, 560);
-        data.Add("connecting", "midnight", 800, 560);
-        data.Add("settings-general", "midnight", 800, 560);
         data.Add("settings-general", "paper", 800, 560);
-        data.Add("settings-controller", "midnight", 800, 560);
-        data.Add("update-banner", "midnight", 800, 560);
         return data;
     }
 
