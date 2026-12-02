@@ -173,11 +173,14 @@ public sealed class SettingsChromeTests
     private static Color Token(Control v, string key) => Solid((IBrush?)v.FindResource(key));
 
     // Tab-focuses the control `pick` finds on a shown page, and returns what `read` makes of it and its template's focus ring (hidden until focused).
-    private static T Focused<T>(string theme, string page, Func<SettingsView, Control> pick, Func<SettingsView, Control, Border, T> read, string? shot = null) => RenderHost.Run(() =>
+    private static T Focused<T>(string theme, string page, Func<SettingsView, Control> pick, Func<SettingsView, Control, Border, T> read, string? shot = null) =>
+        FocusedIn(theme, () => new SettingsView(), () => Render.Fixtures.SettingsLikeReadme(page), v => pick((SettingsView)v), (v, t, r) => read((SettingsView)v, t, r), shot);
+
+    private static T FocusedIn<T>(string theme, Func<Control> make, Func<object> data, Func<Control, Control> pick, Func<Control, Control, Border, T> read, string? shot = null) => RenderHost.Run(() =>
     {
         Kite.App.Theming.ThemeService.Apply(theme);
-        var view = new SettingsView();
-        var window = new Window { Width = 1024, Height = 680, Content = view, DataContext = Render.Fixtures.SettingsLikeReadme(page) };
+        var view = make();
+        var window = new Window { Width = 1024, Height = 680, Content = view, DataContext = data() };
         try
         {
             window.Show();
@@ -261,5 +264,33 @@ public sealed class SettingsChromeTests
         var theme = Focused("midnight", "general", v => Shown<RadioButton>(v, b => b.Classes.Contains("chip")).Skip(1).First(), (_, _, r) => Solid(r.BorderBrush), "focus-themechip");
         Assert.NotEqual(default, chip);
         Assert.NotEqual(default, theme);
+    }
+
+    // The remap and audio-output dropdowns (own ComboBox template) and the banner's Install button get the same ring in every theme.
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_remap_dropdown_shows_a_ring_that_contrasts_with_its_row(string theme)
+    {
+        var (ring, pane) = Focused(theme, "controller", v => Shown<ComboBox>(v).First(), (v, _, r) => (Solid(r.BorderBrush), Token(v, "Surface")), "focus-dd-remap");
+        Assert.True(Contrast(ring, pane) >= 3, $"{theme}: ring {ring} on pane {pane} is {Contrast(ring, pane):0.0}:1");
+    }
+
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_audio_output_dropdown_shows_a_ring_that_contrasts_with_its_row(string theme)
+    {
+        var (ring, pane) = Focused(theme, "stream", v => Shown<ComboBox>(v, c => AutomationProperties.GetName(c) == "Audio output").Single(), (v, _, r) => (Solid(r.BorderBrush), Token(v, "Surface")), "focus-dd-audio");
+        Assert.True(Contrast(ring, pane) >= 3, $"{theme}: ring {ring} on pane {pane} is {Contrast(ring, pane):0.0}:1");
+    }
+
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_banner_install_button_shows_a_ring_that_contrasts_with_the_banner(string theme)
+    {
+        var (ring, strip, fill) = FocusedIn(theme, () => new Kite.App.Controls.UpdateBanner(), () => Render.Fixtures.UpdateBannerShown().Update,
+            v => Shown<Button>(v, b => b.Classes.Contains("install")).Single(),
+            (v, b, r) => (Solid(r.BorderBrush), Token(v, "Surface2"), Solid(((Button)b).Background)), "focus-banner-install");
+        Assert.NotEqual(fill, ring);
+        Assert.True(Contrast(ring, strip) >= 3, $"{theme}: ring {ring} on banner {strip} is {Contrast(ring, strip):0.0}:1");
     }
 }
