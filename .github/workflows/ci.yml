@@ -108,13 +108,23 @@ jobs:
             echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
             sudo rm -rf /var/lib/apt/lists/*
           done
-          sudo apt-get $APT_OPTS install -y --no-install-recommends \
-            pkg-config libclang-dev libssl-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev \
-            libavdevice-dev libswscale-dev libswresample-dev \
-            libopus-dev libasound2-dev libudev-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev \
+          pkgs=(
+            pkg-config libclang-dev libssl-dev
+            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev
+            libavdevice-dev libswscale-dev libswresample-dev
+            libopus-dev libasound2-dev libudev-dev
+            libgtk-3-dev libwebkit2gtk-4.1-dev
             libayatana-appindicator3-dev librsvg2-dev
+          )
+          # Download first, bounded and retried: a mirror that trickles stalls apt-get install the same way it
+          # stalls update (93 MB took 20 min on 2026-12-02 against ~1 min normally), and Acquire::*::Timeout never fires.
+          # Partial downloads are kept, so a retry resumes; the install itself then needs no network.
+          for attempt in 1 2 3; do
+            sudo timeout 300 apt-get $APT_OPTS install -y --no-install-recommends --download-only "${pkgs[@]}" && break
+            echo "::warning::apt-get download stalled or failed (attempt $attempt of 3), retrying"
+            [ "$attempt" = 3 ] && exit 1
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends "${pkgs[@]}"
       # Same generate_context!() constraint as the rust job: ui/dist must exist
       # before cargo touches the crate.
       - name: Build frontend (embedded by Tauri)
@@ -160,13 +170,23 @@ jobs:
             echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
             sudo rm -rf /var/lib/apt/lists/*
           done
-          sudo apt-get $APT_OPTS install -y --no-install-recommends \
-            pkg-config libclang-dev libssl-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev \
-            libavdevice-dev libswscale-dev libswresample-dev \
-            libopus-dev libasound2-dev libudev-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev \
+          pkgs=(
+            pkg-config libclang-dev libssl-dev
+            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev
+            libavdevice-dev libswscale-dev libswresample-dev
+            libopus-dev libasound2-dev libudev-dev
+            libgtk-3-dev libwebkit2gtk-4.1-dev
             libayatana-appindicator3-dev librsvg2-dev
+          )
+          # Download first, bounded and retried: a mirror that trickles stalls apt-get install the same way it
+          # stalls update (93 MB took 20 min on 2026-12-02 against ~1 min normally), and Acquire::*::Timeout never fires.
+          # Partial downloads are kept, so a retry resumes; the install itself then needs no network.
+          for attempt in 1 2 3; do
+            sudo timeout 300 apt-get $APT_OPTS install -y --no-install-recommends --download-only "${pkgs[@]}" && break
+            echo "::warning::apt-get download stalled or failed (attempt $attempt of 3), retrying"
+            [ "$attempt" = 3 ] && exit 1
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends "${pkgs[@]}"
       - name: dotnet build
         run: dotnet build app/Kite.slnx
       - name: dotnet test
