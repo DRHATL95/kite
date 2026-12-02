@@ -77,21 +77,21 @@ public sealed class ScreenRenders
         return grid;
     }
 
-    // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes, and at
-    // 800x560 in midnight; a few add the other sizes they need (1920x1080, paper at 800x560).
+    // Rows are (screen, theme, width, height). Every screen runs at the default size in both themes, and at the window minimum
+    // (MinimumWindowTests.MinWidth x MinHeight) in midnight; a few add the other sizes they need (1920x1080, paper at the minimum).
     public static TheoryData<string, string, int, int> Cases()
     {
         var data = new TheoryData<string, string, int, int>();
         foreach (var name in Screens.Keys)
             foreach (var theme in new[] { "midnight", "paper" })
                 data.Add(name, theme, RenderHost.DefaultWidth, RenderHost.DefaultHeight);
-        // The smallest window we design for: every screen, midnight.
+        // The smallest window MainWindow allows: every screen, midnight.
         foreach (var name in Screens.Keys)
-            data.Add(name, "midnight", 800, 560);
+            data.Add(name, "midnight", MinimumWindowTests.MinWidth, MinimumWindowTests.MinHeight);
         data.Add("console-list", "midnight", 1920, 1080);
         data.Add("console-list-one", "midnight", 1920, 1080); // one console: the card stays centred and 534 px wide
-        data.Add("console-list", "paper", 800, 560);
-        data.Add("settings-general", "paper", 800, 560);
+        data.Add("console-list", "paper", MinimumWindowTests.MinWidth, MinimumWindowTests.MinHeight);
+        data.Add("settings-general", "paper", MinimumWindowTests.MinWidth, MinimumWindowTests.MinHeight);
         return data;
     }
 

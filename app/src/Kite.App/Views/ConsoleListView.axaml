@@ -144,7 +144,12 @@
         </DockPanel>
       </Border>
 
-      <Grid x:Name="Body" Grid.Row="2" ColumnDefinitions="1.3*,*" ColumnSpacing="16" Classes.solo="{Binding !HasOtherConsoles}">
+      <!-- The right column never drops below 380 px, so a row's name and "STANDBY / Xbox Series X" stay whole (thumbnail 68 + Play 84 + gaps and padding = 208 px, leaving 170 for the text); the hero column takes the squeeze. -->
+      <Grid x:Name="Body" Grid.Row="2" ColumnSpacing="16" Classes.solo="{Binding !HasOtherConsoles}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.3*" />
+          <ColumnDefinition Width="*" MinWidth="380" />
+        </Grid.ColumnDefinitions>
         <!-- Loading, error and empty sit in the hero area (README: a 56 px Surface2 icon above the text). -->
         <Border Classes="card" IsVisible="{Binding ShowLoading}">
           <TextBlock Classes="dim" Text="Loading consoles…" HorizontalAlignment="Center" VerticalAlignment="Center" />

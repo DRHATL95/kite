@@ -7,7 +7,7 @@
         x:Class="Kite.App.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/kite.ico"
-        Title="{x:Static core:AppPaths.DisplayName}" Width="1280" Height="720">
+        Title="{x:Static core:AppPaths.DisplayName}" Width="1280" Height="720" MinWidth="880" MinHeight="600">
   <DockPanel>
     <!-- Above every screen except the stream, so the video never shifts mid-game. -->
     <Border DockPanel.Dock="Top" IsVisible="{Binding !IsStream}">

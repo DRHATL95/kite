@@ -57,7 +57,7 @@ public sealed class StreamChromeTests
     // (the splash reserves no room for the pill any more, so it shrinks to fit short windows).
     [Theory]
     [InlineData("connecting", 1024, 680)]
-    [InlineData("connecting", 800, 560)]
+    [InlineData("connecting", MinimumWindowTests.MinWidth, MinimumWindowTests.MinHeight)]
     [InlineData("reconnecting", 1024, 680)]
     public void The_splash_shows_no_strip_or_pill_and_Cancel_stays_reachable(string fixture, int width, int height)
     {
