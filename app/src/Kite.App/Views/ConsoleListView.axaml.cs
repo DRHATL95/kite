@@ -19,6 +19,7 @@ public partial class ConsoleListView : UserControl
     public ConsoleListView()
     {
         InitializeComponent();
+        Loops.WhileVisible(this);
         // The README's entrance: the hero at once, each row 40 ms later by index (capped at 10 steps).
         HeroCard.DataContextChanged += (_, _) => { if (HeroCard.DataContext is not null) Entrance.Run(HeroCard, 0); };
         OtherList.ContainerPrepared += (_, e) => Entrance.Run(e.Container, e.Index);

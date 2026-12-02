@@ -3,7 +3,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.WaitingView">
   <UserControl.Styles>
     <!-- Pulse 1 > .55 > 1: the band's dots every 1.6 s, 160 ms after each other (d1 first); the waiting dot every 2.4 s. Not under reduced motion. -->
-    <Style Selector="Window:not(.reduced-motion) Ellipse.d1">
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.d1">
       <Style.Animations>
         <Animation Duration="0:0:1.6" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
@@ -12,11 +12,11 @@
         </Animation>
       </Style.Animations>
     </Style>
-    <Style Selector="Window:not(.reduced-motion) Ellipse.d2"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.16" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Ellipse.d3"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.32" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Ellipse.d4"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.48" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Ellipse.d5"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.64" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Ellipse.wait">
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.d2"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.16" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.d3"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.32" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.d4"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.48" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.d5"><Style.Animations><Animation Duration="0:0:1.6" Delay="0:0:0.64" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.wait">
       <Style.Animations>
         <Animation Duration="0:0:2.4" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>

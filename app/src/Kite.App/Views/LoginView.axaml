@@ -10,7 +10,7 @@
   </UserControl.Resources>
   <UserControl.Styles>
     <!-- The kicker's dot pulses 1 > .55 > 1 over 3.2 s, not under reduced motion. -->
-    <Style Selector="Window:not(.reduced-motion) Ellipse.pulse">
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.pulse">
       <Style.Animations>
         <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>

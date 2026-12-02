@@ -4,7 +4,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
   <UserControl.Styles>
     <!-- Connecting: the glow breathes .10 > .20 and .92 > 1.04 over 3.6 s, the bar's segment sweeps across over 1.8 s. At rest (reduced motion) the glow sits at .15 and the segment in the middle. -->
-    <Style Selector="Window:not(.reduced-motion) Ellipse.glowdisc">
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.glowdisc">
       <Style.Animations>
         <Animation Duration="0:0:3.6" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.1" /><Setter Property="ScaleTransform.ScaleX" Value="0.92" /><Setter Property="ScaleTransform.ScaleY" Value="0.92" /></KeyFrame>
@@ -13,7 +13,7 @@
         </Animation>
       </Style.Animations>
     </Style>
-    <Style Selector="Window:not(.reduced-motion) Border.sweep">
+    <Style Selector="Window:not(.reduced-motion) .live Border.sweep">
       <Style.Animations>
         <Animation Duration="0:0:1.8" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="TranslateTransform.X" Value="-104" /></KeyFrame>
@@ -41,7 +41,7 @@
     </Style>
 
     <!-- Audio meter: five 3 x 14 bars scale .35 > 1 > .35 over 1.4 s, each at its own phase (the design starts them part-way in; here they start late, holding the .35 rest scale until then). -->
-    <Style Selector="Window:not(.reduced-motion) Border.eq.p1">
+    <Style Selector="Window:not(.reduced-motion) .live Border.eq.p1">
       <Style.Animations>
         <Animation Duration="0:0:1.4" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
@@ -50,13 +50,13 @@
         </Animation>
       </Style.Animations>
     </Style>
-    <Style Selector="Window:not(.reduced-motion) Border.eq.p2"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.3" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Border.eq.p3"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.7" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Border.eq.p4"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.15" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) Border.eq.p5"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.5" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Border.eq.p2"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.3" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Border.eq.p3"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.7" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Border.eq.p4"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.15" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .live Border.eq.p5"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.5" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
 
     <!-- The HUD's "live" dot pulses 1 > .55 > 1 every 2.4 s. -->
-    <Style Selector="Window:not(.reduced-motion) Ellipse.livedot">
+    <Style Selector="Window:not(.reduced-motion) .live Ellipse.livedot">
       <Style.Animations>
         <Animation Duration="0:0:2.4" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
@@ -194,7 +194,7 @@
     <views:VideoControl x:Name="Video" IsVisible="{Binding ShowVideo}" />
 
     <!-- 04b Audio only: Bg wash and a centred Accent 7% glow, the Series X art (On), the meter. -->
-    <Border IsVisible="{Binding ShowAudioPanel}" Background="{DynamicResource AtmosphereWash}">
+    <Border x:Name="AudioPanel" IsVisible="{Binding ShowAudioPanel}" Background="{DynamicResource AtmosphereWash}">
       <Border Background="{DynamicResource AtmosphereAudio}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,0,0,40">
           <controls:ConsoleArt Model="{Binding Model}" Width="200" Height="200" HorizontalAlignment="Center" Margin="0,0,0,8" />
@@ -215,7 +215,7 @@
     </Border>
 
     <!-- 03 Connecting splash -->
-    <Border IsVisible="{Binding ShowSplash}" Background="{DynamicResource AtmosphereWash}">
+    <Border x:Name="SplashPanel" IsVisible="{Binding ShowSplash}" Background="{DynamicResource AtmosphereWash}">
       <!-- Margin 76 top and bottom reserves the controls pill (18 + ~50 px) so Cancel is never under it; the content shrinks to fit short windows. -->
       <Viewbox StretchDirection="DownOnly" Margin="0,76">
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">

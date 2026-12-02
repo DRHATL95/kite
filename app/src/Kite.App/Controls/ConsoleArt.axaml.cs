@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Kite.App.Theming;
 using Kite.Core.Consoles;
 
 namespace Kite.App.Controls;
@@ -29,6 +30,7 @@ public partial class ConsoleArt : UserControl
     public ConsoleArt()
     {
         InitializeComponent();
+        Loops.WhileVisible(this);
         Show();
         ShowTone();
     }

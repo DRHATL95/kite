@@ -8,6 +8,7 @@ public partial class LoginView : UserControl
     public LoginView()
     {
         InitializeComponent();
+        Loops.WhileVisible(this);
         // The README's entrance, 40 ms apart, each time the screen comes into view.
         Entrance.WhenShown(this, () =>
         {

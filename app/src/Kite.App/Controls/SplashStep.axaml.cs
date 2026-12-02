@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Kite.App.Theming;
 using Kite.Core.Stream;
 
 namespace Kite.App.Controls;
@@ -12,6 +13,7 @@ public partial class SplashStep : UserControl
     public SplashStep()
     {
         InitializeComponent();
+        Loops.WhileVisible(this);
         Apply(State);
     }
 

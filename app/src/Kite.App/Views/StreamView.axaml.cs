@@ -27,6 +27,7 @@ public partial class StreamView : UserControl
         AddHandler(PointerMovedEvent, (_, _) => ShowControls(), RoutingStrategies.Tunnel, handledEventsToo: true);
         Volume.AddHandler(PointerReleasedEvent, (_, _) => _vm?.SaveVolume(), RoutingStrategies.Tunnel, handledEventsToo: true);
         Entrance.WhenShown(HudPanel, () => Entrance.Run(HudPanel, 0, 260));
+        foreach (var panel in new Control[] { SplashPanel, AudioPanel, HudPanel }) Loops.WhileVisible(panel); // their loops run only while shown
         // The HUD pill sits beside the controls pill; in a window too narrow for both it rides above it.
         Bar.SizeChanged += (_, _) => PlaceHud();
         HudButton.SizeChanged += (_, _) => PlaceHud();
