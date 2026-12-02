@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kite.App.Tests.Render;
@@ -151,5 +152,114 @@ public sealed class SettingsChromeTests
         });
         Assert.True(justOpened < 1, $"the last row is already fully shown ({justOpened}) right as Settings opens");
         Assert.Equal(1, settled);
+    }
+
+    // ---- keyboard focus: a Tab-focused control shows a ring that contrasts with what it sits on ----
+
+    private static double Luminance(Color c)
+    {
+        static double L(byte v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+        return 0.2126 * L(c.R) + 0.7152 * L(c.G) + 0.0722 * L(c.B);
+    }
+
+    private static double Contrast(Color a, Color b)
+    {
+        double x = Luminance(a), y = Luminance(b);
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+    }
+
+    private static Color Solid(IBrush? brush) => Assert.IsType<SolidColorBrush>(brush).Color;
+
+    private static Color Token(Control v, string key) => Solid((IBrush?)v.FindResource(key));
+
+    // Tab-focuses the control `pick` finds on a shown page, and returns what `read` makes of it and its template's focus ring (hidden until focused).
+    private static T Focused<T>(string theme, string page, Func<SettingsView, Control> pick, Func<SettingsView, Control, Border, T> read, string? shot = null) => RenderHost.Run(() =>
+    {
+        Kite.App.Theming.ThemeService.Apply(theme);
+        var view = new SettingsView();
+        var window = new Window { Width = 1024, Height = 680, Content = view, DataContext = Render.Fixtures.SettingsLikeReadme(page) };
+        try
+        {
+            window.Show();
+            for (var i = 0; i < 40; i++) { Thread.Sleep(20); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+            var target = pick(view);
+            var ring = target.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Ring");
+            Assert.False(ring.IsVisible, "the ring shows before the control has keyboard focus");
+            target.Focus(Avalonia.Input.NavigationMethod.Tab);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Assert.True(ring.IsVisible, "no focus ring after Tab focus");
+            // The ring is drawn 2 px outside the control: no clipping ancestor (ItemsControl, UserControl...) may cut it.
+            var origin = ring.TranslatePoint(new Point(0, 0), window)!.Value;
+            var ringRect = new Rect(origin, ring.Bounds.Size);
+            foreach (var a in ring.GetVisualAncestors().OfType<Visual>().Where(a => a.ClipToBounds && a != window))
+                Assert.True(new Rect(a.TranslatePoint(new Point(0, 0), window)!.Value, a.Bounds.Size).Contains(ringRect), $"{a.GetType().Name} clips the focus ring of {target.GetType().Name}");
+            var result = read(view, target, ring);
+            if (shot is not null && Environment.GetEnvironmentVariable("KITE_RENDER_OUT") is { Length: > 0 } dir)
+            {
+                for (var i = 0; i < 5; i++) { Thread.Sleep(20); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+                using var frame = window.CaptureRenderedFrame()!;
+                Directory.CreateDirectory(dir);
+                var file = Path.Combine(dir, $"{shot}-{theme}.png");
+                frame.Save(file, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                // An 8x nearest-neighbour crop around the control (12 px margin), so the ring can be read.
+                var p = target.TranslatePoint(new Point(0, 0), window)!.Value;
+                using var full = SkiaSharp.SKBitmap.Decode(file);
+                var (x, y) = ((int)p.X - 12, (int)p.Y - 12);
+                var (w, h) = ((int)target.Bounds.Width + 24, (int)target.Bounds.Height + 24);
+                using var zoom = new SkiaSharp.SKBitmap(w * 8, h * 8);
+                using (var canvas = new SkiaSharp.SKCanvas(zoom))
+                    canvas.DrawImage(SkiaSharp.SKImage.FromBitmap(full), new SkiaSharp.SKRect(x, y, x + w, y + h), new SkiaSharp.SKRect(0, 0, w * 8, h * 8), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Nearest), null);
+                using var data = SkiaSharp.SKImage.FromBitmap(zoom).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                File.WriteAllBytes(Path.ChangeExtension(file, null) + "-zoom.png", data.ToArray());
+            }
+            return result;
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    public static TheoryData<string> Themes() => new() { "midnight", "carbon", "synth", "ember", "paper" };
+
+    // The ring sits 2 px outside the control, on the pane (Surface): it must contrast with that (WCAG non-text 3:1) in every theme, and differ from the control's own fill.
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_on_toggle_ring_contrasts_with_its_track(string theme)
+    {
+        var (ring, track, pane) = Focused(theme, "general", v => Shown<ToggleButton>(v, t => t.Classes.Contains("switch") && t.IsChecked == true).First(),
+            (v, t, r) => (Solid(r.BorderBrush), Solid(t.GetVisualDescendants().OfType<Border>().First(b => b.Name == "Track").Background), Token(v, "Surface")), "focus-toggle-on");
+        Assert.NotEqual(track, ring);
+        Assert.True(Contrast(ring, pane) >= 3, $"{theme}: ring {ring} on pane {pane} is {Contrast(ring, pane):0.0}:1");
+    }
+
+    // A flat button filled with Accent (Check) gets a ring that is not Accent; the nav item and a segmented chip get one too.
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_flat_button_ring_contrasts_with_its_fill(string theme)
+    {
+        var (ring, fill, pane) = Focused(theme, "general", v => Shown<Button>(v, b => b.Classes.Contains("small")).First(),
+            (v, b, r) => (Solid(r.BorderBrush), Solid(((Button)b).Background), Token(v, "Surface")), "focus-flat-small");
+        Assert.NotEqual(fill, ring);
+        Assert.True(Contrast(ring, pane) >= 3, $"{theme}: ring {ring} on pane {pane} is {Contrast(ring, pane):0.0}:1");
+    }
+
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Focused_nav_item_shows_a_ring_that_contrasts_with_the_window(string theme)
+    {
+        var (ring, bg) = Focused(theme, "general", v => Shown<Button>(v, b => b.Classes.Contains("nav")).Skip(1).First(),
+            (v, _, r) => (Solid(r.BorderBrush), Token(v, "Bg")), "focus-nav");
+        Assert.True(Contrast(ring, bg) >= 3, $"{theme}: ring {ring} on window {bg} is {Contrast(ring, bg):0.0}:1");
+    }
+
+    [Fact]
+    public void Focused_segmented_chip_and_theme_chip_show_a_ring()
+    {
+        var chip = Focused("midnight", "stream", v => Shown<Button>(v, b => b.Classes.Contains("chip")).Skip(1).First(), (_, _, r) => Solid(r.BorderBrush), "focus-chip");
+        var theme = Focused("midnight", "general", v => Shown<RadioButton>(v, b => b.Classes.Contains("chip")).Skip(1).First(), (_, _, r) => Solid(r.BorderBrush), "focus-themechip");
+        Assert.NotEqual(default, chip);
+        Assert.NotEqual(default, theme);
     }
 }

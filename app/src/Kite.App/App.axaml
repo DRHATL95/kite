@@ -151,16 +151,29 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <!-- Keyboard focus is the template's own Ring (below): the adorner layer clips a ring drawn outside the control, and Fluent's Accent ring would vanish on an Accent fill. -->
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
-            <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-          </Border>
+          <Panel>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2" />
+          </Panel>
         </ControlTemplate>
       </Setter>
     </Style>
+    <!-- Focus ring (Tab / arrow keys only): 2 px, Text, 2 px outside the button; Text contrasts with the surface under it in every theme. Variants set the radius (their own + 4). -->
+    <Style Selector="Button.flat /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+      <Setter Property="CornerRadius" Value="15" />
+    </Style>
+    <Style Selector="Button.flat:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
     <!-- Small primary (Check, Export, Install, Reveal): 36 px, radius 11, Accent, 13/600. -->
     <Style Selector="Button.flat.small">
       <Setter Property="Height" Value="36" />

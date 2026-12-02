@@ -46,14 +46,25 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border x:Name="Track" CornerRadius="12">
-            <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0" Fill="{DynamicResource Text}" />
-          </Border>
+          <Panel>
+            <Border x:Name="Track" CornerRadius="12">
+              <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0" Fill="{DynamicResource Text}" />
+            </Border>
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2" CornerRadius="16" />
+          </Panel>
         </ControlTemplate>
       </Setter>
     </Style>
+    <!-- Keyboard focus (Tab / arrow keys): a 2 px Text ring 2 px outside the track. It sits on the pane, so it contrasts with it in every theme whether the track is Border (off) or Accent (on). -->
+    <Style Selector="ToggleButton.switch /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ToggleButton.switch:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
     <Style Selector="ToggleButton.switch /template/ Border#Track">
       <Setter Property="Background" Value="{DynamicResource Border}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -66,9 +77,6 @@
     </Style>
     <Style Selector="ToggleButton.switch:checked /template/ Ellipse#Thumb">
       <Setter Property="RenderTransform" Value="translate(16px, 0px)" />
-    </Style>
-    <Style Selector="ToggleButton.switch:focus-visible /template/ Border#Track">
-      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="ToggleButton.switch:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
     <Style Selector="Window:not(.reduced-motion) ToggleButton.switch /template/ Border#Track">
@@ -147,6 +155,10 @@
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
+    <!-- Focus-ring radii: each variant's own + 4. -->
+    <Style Selector="Button.flat.chip /template/ Border#Ring"><Setter Property="CornerRadius" Value="13" /></Style>
+    <Style Selector="Button.flat.nav /template/ Border#Ring"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="Button.flat.rowreset /template/ Border#Ring"><Setter Property="CornerRadius" Value="12" /></Style>
     <Style Selector="Button.flat.nav controls|Icon"><Setter Property="TextElement.Foreground" Value="{DynamicResource TextFaint}" /></Style>
     <Style Selector="Button.flat.nav:pointerover">
       <Setter Property="Background" Value="{DynamicResource Surface2}" />
@@ -229,7 +241,7 @@
     </StackPanel>
 
     <Grid ColumnDefinitions="210,*" ColumnSpacing="16" Margin="28,0,28,28">
-      <ItemsControl ItemsSource="{Binding Nav}" AutomationProperties.Name="Settings categories">
+      <ItemsControl ItemsSource="{Binding Nav}" AutomationProperties.Name="Settings categories" ClipToBounds="False">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
@@ -301,7 +313,7 @@
                     <TextBlock Classes="desc" Text="Stream quality applies to video — unavailable in audio-only mode." IsVisible="{Binding AudioOnly}" />
                   </StackPanel>
                   <Border Grid.Column="1" Classes="seg">
-                    <ItemsControl ItemsSource="{Binding QualityChips}" ItemTemplate="{StaticResource Chips}" AutomationProperties.Name="Stream quality">
+                    <ItemsControl ClipToBounds="False" ItemsSource="{Binding QualityChips}" ItemTemplate="{StaticResource Chips}" AutomationProperties.Name="Stream quality">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
                   </Border>
@@ -342,7 +354,7 @@
                     <TextBlock Classes="desc" Text="How many seconds to keep buffered." />
                   </StackPanel>
                   <Border Grid.Column="1" Classes="seg">
-                    <ItemsControl ItemsSource="{Binding ClipLengthChips}" ItemTemplate="{StaticResource ClipChips}" AutomationProperties.Name="Clip length">
+                    <ItemsControl ClipToBounds="False" ItemsSource="{Binding ClipLengthChips}" ItemTemplate="{StaticResource ClipChips}" AutomationProperties.Name="Clip length">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
                   </Border>
