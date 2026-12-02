@@ -8,6 +8,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using System.Diagnostics;
 using Kite.App.Theming;
+using Kite.App.Updates;
 using Kite.App.ViewModels;
 using Kite.App.Views;
 using Kite.Core;
@@ -33,7 +34,10 @@ public partial class App : Application
             try { engine = new KiteEngine { Log = msg => Program.Log.Error(msg) }; }
             catch (Exception e) { Program.Log.Error("engine unavailable", e); }
             VideoControl.Engine = engine;
-            var vm = new MainViewModel(engine);
+            var updater = new VelopackUpdater(action => Dispatcher.UIThread.Post(action), Program.Log);
+            var update = new UpdateViewModel(updater.IsInstalled, () => Program.Settings.UpdateChannel, updater.CheckAsync,
+                updater.InstallAsync, (message, e) => Program.Log.Error(message, e));
+            var vm = new MainViewModel(engine, update);
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
             vm.OpenUrl = url => window.Launcher.LaunchUriAsync(new Uri(url));
@@ -51,6 +55,8 @@ public partial class App : Application
                 if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
                 window.Activate();
             }
+
+            Program.Instance?.Listen(() => Dispatcher.UIThread.Post(Show));
 
             var show = new NativeMenuItem($"Show {AppPaths.DisplayName}");
             show.Click += (_, _) => Show();
@@ -73,7 +79,12 @@ public partial class App : Application
         }
         base.OnFrameworkInitializationCompleted();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow.DataContext: MainViewModel started })
+        {
             started.Start();
+            // After the window is up; the check is silent when nothing is found.
+            if (started.Update.CanUpdate)
+                Dispatcher.UIThread.Post(() => _ = started.Update.CheckOnLaunch(), DispatcherPriority.Background);
+        }
     }
 
     /// <summary>2.0 writes redacted logs continuously, so "Export" just opens their folder.</summary>

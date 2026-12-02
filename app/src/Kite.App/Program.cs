@@ -3,17 +3,22 @@ using Kite.Core;
 using Kite.Core.Logging;
 using Kite.Core.Settings;
 using Kite.Engine;
+using Velopack;
 
 namespace Kite.App;
 
 internal static class Program
 {
     public static FileLog Log { get; } = new(AppPaths.LogDir);
+
+    /// <summary>The running copy's claim on being the only one; <c>App</c> listens on it for "show yourself".</summary>
+    public static SingleInstance? Instance { get; private set; }
     public static KiteSettings Settings { get; private set; } = new();
 
     // The one settings file handle: every save goes through UpdateSettings.
     static readonly SettingsStore Store = new(AppPaths.SettingsFile, AppPaths.LegacyFile)
     {
+        DefaultChannel = AppPaths.DefaultUpdateChannel,
         OnIoError = (op, e) => Log.Error($"settings {op} failed", e),
         OnBackedUp = path => Log.Info($"unreadable settings file backed up to {path}"),
     };
@@ -29,6 +34,18 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // First, before anything else: Velopack's install/update hooks may exit or restart the process.
+        VelopackApp.Build().Run();
+
+        using var instance = SingleInstance.TryAcquire(AppPaths.InstanceName);
+        if (instance is null)
+        {
+            var reached = SingleInstance.SignalExisting(AppPaths.InstanceName, TimeSpan.FromSeconds(2));
+            Log.Info(reached ? "already running; asked it to show" : "already running; could not reach it");
+            return;
+        }
+        Instance = instance;
+
         // First, so no app line is written unredacted while libkite is loadable. Any probe
         // failure (library missing, bad image, missing entry point, ...) means "redaction unavailable".
         try

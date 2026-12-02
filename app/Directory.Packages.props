@@ -8,6 +8,12 @@
     <PackageVersion Include="Avalonia" Version="12.2.0" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <!-- Velopack 1.2.161 (nuget.org, owner caesay, source velopack/velopack tag 1.2.161), checked 2026-12-01:
+         nupkg SHA-512 (base64) 8NAw46NKBFk1rU8wQK4zL1h6Ii7XO6XYEkWyKO2hmGfBUjQ3nUiLcWVi5/IqMUqAcqwjKo1FJf2SZQ/rlulWVQ==
+         matches nuget.org's packageHash; repository signature valid.
+         The vpk tool (release packaging, Task 5) is pinned to the same version:
+         vpk.1.2.161.nupkg SHA-512 NZ9I8Fbwlz4bHPlxvWeGKx3TXCEUf4AdPHhUHidppgM3CKVt1bGAHHrdBjCjY0S1uokpl60vA889wAzO2/ixmw== -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

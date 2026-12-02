@@ -7,6 +7,8 @@ public static class AppPaths
     const string LegacyFolder = "io.github.drhatl95.kite";
     // Preview phase: keeps 2.0 data apart from 1.x. Drop the suffix at general release.
     const string DataFolder = "io.github.drhatl95.kite.preview";
+    /// <summary>Names the single-instance mutex and pipe (see <see cref="SingleInstance"/>).</summary>
+    public const string InstanceName = DataFolder;
 
     static string BaseDir(OSPlatform os, Func<Environment.SpecialFolder, string> folder) =>
         folder(os == OSPlatform.Windows
@@ -25,6 +27,9 @@ public static class AppPaths
 
     /// <summary>Window title and tray tooltip. Drop " Preview" with <see cref="DataFolder"/>'s suffix at general release.</summary>
     public const string DisplayName = "Kite Preview";
+
+    /// <summary>Preview builds follow nightly until general release; an explicit "stable" saved in the Preview's own settings is kept.</summary>
+    public const string DefaultUpdateChannel = "nightly";
 
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string LogDir => Path.Combine(DataDir, "logs");

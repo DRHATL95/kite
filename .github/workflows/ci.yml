@@ -16,14 +16,21 @@ on:
 permissions:
   contents: read
 
+# This workflow only runs on pull_request, so every run is a PR run: a new push to the
+# PR cancels the superseded run instead of letting it burn runner minutes (the windows
+# jobs are 8-19 min each). Not shared with preview.yml, which deliberately never cancels.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     name: frontend (check + vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - name: Install deps
@@ -43,14 +50,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
         with:
+          toolchain: stable
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # cargo embeds ui/dist via generate_context!() at compile time, so the
       # frontend must be built before `cargo test` or the macro can't find it.
       - name: Build frontend (embedded by Tauri)
@@ -75,14 +83,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
         with:
+          toolchain: stable
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # ffmpeg-sys-the-third links the system FFmpeg (bindgen -> libclang) and
       # supports FFmpeg 5.1-9.0, so the distro package is fine on both 24.04
       # (6.1) and 26.04 (8.0). opus -> audiopus_sys and cpal -> alsa-sys resolve
@@ -106,13 +115,23 @@ jobs:
             echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
             sudo rm -rf /var/lib/apt/lists/*
           done
-          sudo apt-get $APT_OPTS install -y --no-install-recommends \
-            pkg-config libclang-dev libssl-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev \
-            libavdevice-dev libswscale-dev libswresample-dev \
-            libopus-dev libasound2-dev libudev-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev \
+          pkgs=(
+            pkg-config libclang-dev libssl-dev
+            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev
+            libavdevice-dev libswscale-dev libswresample-dev
+            libopus-dev libasound2-dev libudev-dev
+            libgtk-3-dev libwebkit2gtk-4.1-dev
             libayatana-appindicator3-dev librsvg2-dev
+          )
+          # Download first, bounded and retried: a mirror that trickles stalls apt-get install the same way it
+          # stalls update (93 MB took 20 min on 2026-12-02 against ~1 min normally), and Acquire::*::Timeout never fires.
+          # Partial downloads are kept, so a retry resumes; the install itself then needs no network.
+          for attempt in 1 2 3; do
+            sudo timeout 300 apt-get $APT_OPTS install -y --no-install-recommends --download-only "${pkgs[@]}" && break
+            echo "::warning::apt-get download stalled or failed (attempt $attempt of 3), retrying"
+            [ "$attempt" = 3 ] && exit 1
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends "${pkgs[@]}"
       # Same generate_context!() constraint as the rust job: ui/dist must exist
       # before cargo touches the crate.
       - name: Build frontend (embedded by Tauri)
@@ -140,10 +159,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       # Same packages and dead-mirror workaround as rust-native-webrtc above.
@@ -156,44 +177,76 @@ jobs:
             echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
             sudo rm -rf /var/lib/apt/lists/*
           done
-          sudo apt-get $APT_OPTS install -y --no-install-recommends \
-            pkg-config libclang-dev libssl-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev \
-            libavdevice-dev libswscale-dev libswresample-dev \
-            libopus-dev libasound2-dev libudev-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev \
+          pkgs=(
+            pkg-config libclang-dev libssl-dev
+            libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev
+            libavdevice-dev libswscale-dev libswresample-dev
+            libopus-dev libasound2-dev libudev-dev
+            libgtk-3-dev libwebkit2gtk-4.1-dev
             libayatana-appindicator3-dev librsvg2-dev
+          )
+          # Download first, bounded and retried: a mirror that trickles stalls apt-get install the same way it
+          # stalls update (93 MB took 20 min on 2026-12-02 against ~1 min normally), and Acquire::*::Timeout never fires.
+          # Partial downloads are kept, so a retry resumes; the install itself then needs no network.
+          for attempt in 1 2 3; do
+            sudo timeout 300 apt-get $APT_OPTS install -y --no-install-recommends --download-only "${pkgs[@]}" && break
+            echo "::warning::apt-get download stalled or failed (attempt $attempt of 3), retrying"
+            [ "$attempt" = 3 ] && exit 1
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends "${pkgs[@]}"
       - name: dotnet build
         run: dotnet build app/Kite.slnx
       - name: dotnet test
         run: dotnet test app/Kite.slnx --no-build
 
-  # Windows has no FFmpeg in CI, so libkite is built without the media stack and
-  # staged by hand (SkipBuildNativeKite skips the FFMPEG_DIR/LIBCLANG_PATH checks).
-  # Every test runs except the two that list audio devices, which need the media
-  # stack and are covered by dotnet-linux.
-  # shortcut: no media stack on Windows; build libkite with native-webrtc here once
-  # the Preview packaging job brings a Windows FFmpeg, and drop the filter.
+  # Windows builds libkite with the media stack too: FFmpeg comes from
+  # scripts/ci/build-ffmpeg-msvc.cmd (LGPL, MSVC, D3D11VA), the build
+  # Preview packaging will reuse, so every test runs, including the audio ones.
+  # MSYS2 is preinstalled at C:\msys64 on windows-latest (the script's default).
   dotnet-windows:
-    name: dotnet (app, windows, no media stack)
+    name: dotnet (app, windows, native-webrtc)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - name: Build and stage libkite (default features)
+      # The build takes ~5 min and its output only changes when the script does (the script
+      # pins the FFmpeg version and tarball SHA-256, so its hash covers both). Same key as
+      # preview.yml's windows job: a push to dev there seeds this cache for every PR into dev.
+      # release.yml deliberately has no such cache: shipped 1.x artifacts are built fresh.
+      - name: Restore FFmpeg (MSVC) cache
+        id: ffmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\kite-ffmpeg
+          key: kite-ffmpeg-msvc-${{ runner.os }}-${{ hashFiles('scripts/ci/build-ffmpeg-msvc.*') }}
+      # The script verifies the tarball's pinned SHA-256. Paths are MSYS-style
+      # (/c/...) because the script runs inside MSYS2.
+      - name: Build FFmpeg (MSVC, LGPL, H.264 decode only)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          mkdir C:\ffmpeg-src
+          curl -fsSL -o C:\ffmpeg-src\ffmpeg-7.1.5.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz || exit /b 1
+          call scripts\ci\build-ffmpeg-msvc.cmd /c/ffmpeg-src/ffmpeg-7.1.5.tar.xz /c/kite-ffmpeg
+      # FFMPEG_DIR/LIBCLANG_PATH feed Kite.Engine's BuildNativeKite step (cargo ->
+      # ffmpeg-sys-the-third -> bindgen). The FFmpeg DLLs go on PATH for the tests.
+      - name: Point the build at FFmpeg and libclang
         shell: bash
         run: |
-          cargo build -p libkite --release
-          mkdir -p app/artifacts
-          cp target/release/libkite.dll app/artifacts/
+          vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')"
+          {
+            echo "FFMPEG_DIR=C:\\kite-ffmpeg"
+            echo "LIBCLANG_PATH=$vs\\VC\\Tools\\LLVM\\x64\\bin"
+          } >> "$GITHUB_ENV"
+          echo 'C:\kite-ffmpeg\bin' >> "$GITHUB_PATH"
       - name: dotnet build
-        run: dotnet build app/Kite.slnx -p:SkipBuildNativeKite=true
+        run: dotnet build app/Kite.slnx
       - name: dotnet test
-        run: >-
-          dotnet test app/Kite.slnx --no-build
-          --filter "FullyQualifiedName!=Kite.Engine.Tests.KiteEngineTests.Lists_audio_outputs&FullyQualifiedName!=Kite.Engine.Tests.KiteEngineTests.Callback_exception_is_caught_and_logged"
+        run: dotnet test app/Kite.slnx --no-build
