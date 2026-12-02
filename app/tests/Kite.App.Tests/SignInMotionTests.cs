@@ -73,10 +73,14 @@ public sealed class SignInMotionTests
         {
             window.Show();
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(view.FindControl<Control>("Card")!.RenderTransform);
+            var card = view.FindControl<Control>("Card")!;
+            Assert.Null(card.RenderTransform);
             view.IsVisible = true;
             Dispatcher.UIThread.RunJobs();
-            Assert.NotNull(view.FindControl<Control>("Card")!.RenderTransform);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            // The fade runs in both modes; the rise (a transform) only without reduced motion, which the host's OS setting can turn on.
+            Assert.True(card.Opacity < 1, $"the card should be entering, opacity {card.Opacity}");
+            Assert.Equal(!Motion.Reduced, card.RenderTransform is not null);
         }
         finally
         {
