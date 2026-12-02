@@ -92,6 +92,20 @@
         </Animation>
       </Style.Animations>
     </Style>
+    <!-- The banner's Dismiss: the update banner's secondary "Later" look (TextDim, SurfaceHover on hover) with the flat button's focus ring. -->
+    <Style Selector="Button.flat.dismissbanner">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R12}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.flat.dismissbanner /template/ Border#Ring"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="Button.flat.dismissbanner:pointerover, Button.flat.dismissbanner:pressed">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
   </UserControl.Styles>
 
   <Panel>
@@ -119,7 +133,7 @@
       <!-- The notice after a stream ends: a Surface card with a Bad border. -->
       <Border Grid.Row="1" IsVisible="{Binding HasBanner}" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Bad}" BorderThickness="1" CornerRadius="{StaticResource R16}" Padding="16,12" Margin="0,0,0,16">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissBannerCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
+          <Button DockPanel.Dock="Right" Classes="flat dismissbanner" Content="Dismiss" Command="{Binding DismissBannerCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
           <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
       </Border>
@@ -171,7 +185,7 @@
                 <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="22,20,22,22">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="2" VerticalAlignment="Bottom">
-                      <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                      <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding DeviceName}" />
                       <TextBlock Classes="mono dim" Text="{Binding StatusLine}" FontSize="11" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
@@ -206,7 +220,7 @@
                         <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                           <!-- The badge wraps under the name when the column is too narrow for both, so the name is never trimmed to make room for it. -->
                           <WrapPanel>
-                            <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="16" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="16" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding DeviceName}" />
                             <Border IsVisible="{Binding IsDevKit}" Padding="7,2" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource AccentTint14}" VerticalAlignment="Center">
                               <TextBlock Classes="mono" Text="DEV KIT" FontSize="9" LetterSpacing="0.72" Foreground="{DynamicResource Accent}" />
                             </Border>
