@@ -32,7 +32,7 @@ public static class ThemeService
     public static IReadOnlyList<string> Tokens { get; } =
         [
             "Bg", "Bg2", "Surface", "Surface2", "SurfaceHover", "Border", "Divider", "Text", "TextBody", "TextDim", "TextFaint",
-            "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
+            "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB", "MetaSeparator",
         ];
 
     // Fluent's own keys, so stock controls take the theme instead of Fluent's blue / white.

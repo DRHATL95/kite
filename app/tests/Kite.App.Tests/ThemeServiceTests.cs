@@ -27,10 +27,10 @@ public sealed class ThemeServiceTests
         Assert.Equal(known, ThemeService.IsKnown(id));
     }
 
-    static readonly string[] Tokens21 =
+    static readonly string[] Tokens22 =
     [
         "Bg", "Bg2", "Surface", "Surface2", "SurfaceHover", "Border", "Divider", "Text", "TextBody", "TextDim", "TextFaint",
-        "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
+        "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB", "MetaSeparator",
     ];
 
     static Color Token(string theme, string token) => (Color)((ResourceDictionary)ThemeService.Palettes[theme]!)[token + "Color"]!;
@@ -56,9 +56,9 @@ public sealed class ThemeServiceTests
     [Fact]
     public void Every_theme_palette_defines_the_21_tokens_as_colours() => RenderHost.Run(() =>
     {
-        Assert.Equal(Tokens21.Order(), ThemeService.Tokens.Order());
-        var expected = Tokens21.Select(t => t + "Color").Order().ToArray();
-        Assert.Equal(21, expected.Length);
+        Assert.Equal(Tokens22.Order(), ThemeService.Tokens.Order());
+        var expected = Tokens22.Select(t => t + "Color").Order().ToArray();
+        Assert.Equal(22, expected.Length);
         foreach (var t in ThemeService.Themes)
         {
             var palette = (ResourceDictionary)ThemeService.Palettes[t.Id]!;
@@ -78,6 +78,7 @@ public sealed class ThemeServiceTests
         Assert.Equal(Color.Parse("#3a4150"), Token("midnight", "ConsoleLedOff"));
         Assert.Equal(Color.Parse("#0b1018"), Token("midnight", "StageA"));
         Assert.Equal(Color.Parse("#0e141e"), Token("midnight", "StageB"));
+        Assert.Equal(Color.Parse("#3a4558"), Token("midnight", "MetaSeparator")); // the " / " between a row's state and type
     });
 
     [Fact]
@@ -92,6 +93,7 @@ public sealed class ThemeServiceTests
             var border = Token(t.Id, "Border");
             var faint = Token(t.Id, "TextFaint");
             Assert.True(new[] { 0.5, 0.45, 0.4, 0.35, 0.3 }.Any(k => Near(faint, Mix(dim, border, k))), $"{t.Id} TextFaint");
+            Assert.True(Near(Token(t.Id, "MetaSeparator"), Mix(border, dim, 0.22)), $"{t.Id} MetaSeparator"); // Border mixed 22% toward TextDim (Midnight's #3a4558 is ~22.5%)
         }
     });
 

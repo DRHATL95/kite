@@ -233,7 +233,7 @@
                           </WrapPanel>
                           <Grid Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
                             <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" />
-                            <TextBlock Grid.Column="1" Classes="mono" Text="/" FontSize="11" Foreground="#3a4558" />
+                            <TextBlock Grid.Column="1" Classes="mono" Text="/" FontSize="11" Foreground="{DynamicResource MetaSeparator}" />
                             <TextBlock Grid.Column="2" Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
                           </Grid>
                         </StackPanel>
