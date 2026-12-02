@@ -43,6 +43,12 @@
       <Setter Property="CornerRadius" Value="{StaticResource R20}" />
     </Style>
 
+    <!-- One console and nothing in the right column: the hero card spans both columns and is centred, no wider than the 1.3 : 1 split gives at 1024 px ((1024 - 64 - 16) x 1.3 / 2.3 = 534). Stretch + MaxWidth centres in Avalonia. -->
+    <Style Selector="Grid.solo > Panel.herohost">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="MaxWidth" Value="534" />
+    </Style>
+
     <!-- A console row: radius 16, the border goes Accent 40% on hover, and (with motion) it lifts 2 px over 200 ms. -->
     <Style Selector="Border.row">
       <Setter Property="Background" Value="{DynamicResource Surface}" />
@@ -138,7 +144,7 @@
         </DockPanel>
       </Border>
 
-      <Grid x:Name="Body" Grid.Row="2" ColumnDefinitions="1.3*,*" ColumnSpacing="16">
+      <Grid x:Name="Body" Grid.Row="2" ColumnDefinitions="1.3*,*" ColumnSpacing="16" Classes.solo="{Binding !HasOtherConsoles}">
         <!-- Loading, error and empty sit in the hero area (README: a 56 px Surface2 icon above the text). -->
         <Border Classes="card" IsVisible="{Binding ShowLoading}">
           <TextBlock Classes="dim" Text="Loading consoles…" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -165,7 +171,7 @@
 
         <!-- Hero: the first console that is On (else the first), as a card with its stage on top. The Panel carries
              the visibility so the card's own DataContext (the console) doesn't capture it. -->
-        <Panel IsVisible="{Binding ShowList}">
+        <Panel Classes="herohost" IsVisible="{Binding ShowList}">
           <!-- The wrapper carries the console and its dim (an Off console is 0.6): the entrance animates HeroCard's own Opacity, which a dim set on HeroCard would be overwritten by. -->
           <Panel DataContext="{Binding HeroConsole}" x:DataType="vm:ConsoleItemViewModel" Opacity="{Binding RowOpacity}">
             <Border x:Name="HeroCard" Classes="card" ClipToBounds="True">

@@ -88,6 +88,7 @@ public sealed class ScreenRenders
         foreach (var name in Screens.Keys)
             data.Add(name, "midnight", 800, 560);
         data.Add("console-list", "midnight", 1920, 1080);
+        data.Add("console-list-one", "midnight", 1920, 1080); // one console: the card stays centred and 534 px wide
         data.Add("console-list", "paper", 800, 560);
         data.Add("settings-general", "paper", 800, 560);
         return data;
