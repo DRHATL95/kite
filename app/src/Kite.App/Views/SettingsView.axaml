@@ -39,7 +39,7 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
 
-    <!-- Toggle: 40 x 24 track (Border, Accent when on), 18 px Text thumb inset 3, sliding 16 px over 200 ms. -->
+    <!-- Toggle: 40 x 24 track (Border, Accent when on), 18 px thumb inset 3 (Text; on a light theme the on-state thumb is OnAccent: SwitchThumbOn), sliding 16 px over 200 ms. -->
     <Style Selector="ToggleButton.switch">
       <Setter Property="Width" Value="40" />
       <Setter Property="Height" Value="24" />
@@ -52,7 +52,7 @@
         <ControlTemplate>
           <Panel>
             <Border x:Name="Track" CornerRadius="12">
-              <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0" Fill="{DynamicResource Text}" />
+              <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0" />
             </Border>
             <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2" CornerRadius="16" />
           </Panel>
@@ -70,12 +70,14 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="ToggleButton.switch /template/ Ellipse#Thumb">
+      <Setter Property="Fill" Value="{DynamicResource Text}" />
       <Setter Property="RenderTransform" Value="translate(0px, 0px)" />
     </Style>
     <Style Selector="ToggleButton.switch:checked /template/ Border#Track">
       <Setter Property="Background" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="ToggleButton.switch:checked /template/ Ellipse#Thumb">
+      <Setter Property="Fill" Value="{DynamicResource SwitchThumbOn}" />
       <Setter Property="RenderTransform" Value="translate(16px, 0px)" />
     </Style>
     <Style Selector="ToggleButton.switch:disabled"><Setter Property="Opacity" Value="0.45" /></Style>

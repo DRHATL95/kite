@@ -152,6 +152,8 @@ public static class ThemeService
         d["RoundFill"] = new SolidColorBrush(C(light ? "Surface" : "Surface2"));
         d["RoundBorder"] = new SolidColorBrush(C("Border"));
         d["RoundBorderThickness"] = new Thickness(light ? 1 : 0);
+        // The on-state toggle thumb: Text (the README's) on a dark theme; on a light one near-black Text is heavy on the Accent track, so the light OnAccent.
+        d["SwitchThumbOn"] = new SolidColorBrush(C(light ? "OnAccent" : "Text"));
         d["SweepBand"] = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),

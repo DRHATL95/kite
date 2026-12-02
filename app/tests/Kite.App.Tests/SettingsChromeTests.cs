@@ -58,6 +58,52 @@ public sealed class SettingsChromeTests
         Assert.Equal(new Point(3, 3), thumbs[1].Item2);
     }
 
+    // The thumb must read against its track (WCAG non-text 3:1): off in every theme, and on a light theme when on, where the on-state thumb is the light
+    // OnAccent: near-black Text was heavy on Paper's red track. The dark themes keep the README's Text thumb on Accent (1.6:1 to 2.6:1: a light thumb on a
+    // bright Accent cannot reach 3:1; only a dark OnAccent knob would, which is a departure from the README).
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void Toggle_thumb_contrasts_with_its_track_off_and_on(string theme)
+    {
+        var rows = RenderHost.Run(() =>
+        {
+            Kite.App.Theming.ThemeService.Apply(theme);
+            var view = new SettingsView();
+            var window = new Window { Width = 1024, Height = 680, Content = view, DataContext = Render.Fixtures.SettingsLikeReadme("general") };
+            try
+            {
+                window.Show();
+                for (var i = 0; i < 40; i++) { Thread.Sleep(20); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+                return Shown<ToggleButton>(view, t => t.Classes.Contains("switch")).Select(t => (
+                    On: t.IsChecked == true,
+                    Thumb: Solid(t.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single().Fill),
+                    Track: Solid(t.GetVisualDescendants().OfType<Border>().First(b => b.Name == "Track").Background))).ToList();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+        Assert.Contains(rows, r => r.On);
+        Assert.Contains(rows, r => !r.On);
+        var built = Kite.App.Theming.ThemeService.Build(theme);
+        foreach (var r in rows.Where(r => !r.On))
+        {
+            Assert.Equal(built["TextColor"], r.Thumb);
+            Assert.True(Contrast(r.Thumb, r.Track) >= 3, $"{theme} off: thumb {r.Thumb} on track {r.Track} is {Contrast(r.Thumb, r.Track):0.0}:1");
+        }
+        foreach (var r in rows.Where(r => r.On))
+        {
+            if (theme == "paper")
+            {
+                Assert.Equal(built["OnAccentColor"], r.Thumb);
+                Assert.True(Contrast(r.Thumb, r.Track) >= 3, $"{theme} on: thumb {r.Thumb} on track {r.Track} is {Contrast(r.Thumb, r.Track):0.0}:1");
+                Assert.True(Luminance(r.Thumb) > Luminance(r.Track), "the on thumb is not lighter than its track");
+            }
+            else Assert.Equal(built["TextColor"], r.Thumb);
+        }
+    }
+
     // README 05: the nav is 210 wide, its items 44 high.
     [Fact]
     public void Nav_is_210_wide_with_44_px_items()

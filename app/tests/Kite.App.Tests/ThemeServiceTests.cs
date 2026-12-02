@@ -112,7 +112,7 @@ public sealed class ThemeServiceTests
             var d = ThemeService.Build(t.Id);
             Assert.False(d.ContainsKey("AtmosphereGrid"));
             Assert.False(d.ContainsKey("GridLine"));
-            foreach (var k in new[] { "AccentTint06", "AccentTint10", "AccentTint12", "AccentTint14", "AccentTint20", "AccentTint40", "BadTint08", "BadTint12", "BadTint22", "ChromeStrip", "ChromePill", "ChromeHud", "StageStripes", "StageStripesSmall", "StageHero", "StageThumb", "SweepBand", "RowPlayLabel", "AtmosphereGlowBad", "RoundFill", "RoundBorder", "RoundBorderThickness" })
+            foreach (var k in new[] { "AccentTint06", "AccentTint10", "AccentTint12", "AccentTint14", "AccentTint20", "AccentTint40", "BadTint08", "BadTint12", "BadTint22", "ChromeStrip", "ChromePill", "ChromeHud", "StageStripes", "StageStripesSmall", "StageHero", "StageThumb", "SweepBand", "RowPlayLabel", "AtmosphereGlowBad", "RoundFill", "RoundBorder", "RoundBorderThickness", "SwitchThumbOn" })
                 Assert.True(d.ContainsKey(k), $"{t.Id} {k}");
             Assert.Equal(0.78, ((ISolidColorBrush)d["ChromeStrip"]!).Opacity, 2);
             Assert.Equal(Token(t.Id, "Surface"), ((ISolidColorBrush)d["ChromeStrip"]!).Color);
