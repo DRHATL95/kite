@@ -27,10 +27,10 @@ public sealed class ThemeServiceTests
         Assert.Equal(known, ThemeService.IsKnown(id));
     }
 
-    static readonly string[] Tokens22 =
+    static readonly string[] Tokens21 =
     [
         "Bg", "Bg2", "Surface", "Surface2", "SurfaceHover", "Border", "Divider", "Text", "TextBody", "TextDim", "TextFaint",
-        "Accent", "AccentLight", "Accent2", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
+        "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
     ];
 
     static Color Token(string theme, string token) => (Color)((ResourceDictionary)ThemeService.Palettes[theme]!)[token + "Color"]!;
@@ -54,11 +54,11 @@ public sealed class ThemeServiceTests
         (byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
 
     [Fact]
-    public void Every_theme_palette_defines_the_22_tokens_as_colours() => RenderHost.Run(() =>
+    public void Every_theme_palette_defines_the_21_tokens_as_colours() => RenderHost.Run(() =>
     {
-        Assert.Equal(Tokens22.Order(), ThemeService.Tokens.Order());
-        var expected = Tokens22.Select(t => t + "Color").Order().ToArray();
-        Assert.Equal(22, expected.Length);
+        Assert.Equal(Tokens21.Order(), ThemeService.Tokens.Order());
+        var expected = Tokens21.Select(t => t + "Color").Order().ToArray();
+        Assert.Equal(21, expected.Length);
         foreach (var t in ThemeService.Themes)
         {
             var palette = (ResourceDictionary)ThemeService.Palettes[t.Id]!;

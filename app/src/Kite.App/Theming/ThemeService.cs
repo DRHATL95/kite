@@ -32,7 +32,7 @@ public static class ThemeService
     public static IReadOnlyList<string> Tokens { get; } =
         [
             "Bg", "Bg2", "Surface", "Surface2", "SurfaceHover", "Border", "Divider", "Text", "TextBody", "TextDim", "TextFaint",
-            "Accent", "AccentLight", "Accent2", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
+            "Accent", "AccentLight", "OnAccent", "AccentPress", "Warn", "Bad", "ConsoleLedOff", "Glow", "StageA", "StageB",
         ];
 
     // Fluent's own keys, so stock controls take the theme instead of Fluent's blue / white.
@@ -102,7 +102,6 @@ public static class ThemeService
         }
         foreach (var (key, token) in FluentColors) d[key] = C(token);
         foreach (var (key, token) in FluentBrushes) d[key] = new SolidColorBrush(C(token));
-        d["AccentTint"] = new SolidColorBrush(C("Accent"), 0.16); // 1.x's color-mix(accent 16%, transparent): the on chip
 
         // 2.0's alpha fills (README "Alpha fills").
         foreach (var a in new[] { 6, 10, 12, 14, 20, 40 }) d[$"AccentTint{a:00}"] = new SolidColorBrush(C("Accent"), a / 100.0);

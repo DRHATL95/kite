@@ -1,4 +1,4 @@
-<!-- The five themes: the 1.x palettes plus the Kite 2.0 tokens. Each palette holds the same 22 colours; ThemeService derives the brushes
+<!-- The five themes: the 1.x palettes plus the Kite 2.0 tokens. Each palette holds the same 21 colours; ThemeService derives the brushes
      and Fluent keys. Midnight is the handoff's table verbatim. The others are derived with its rules (rgba as #AARRGGBB):
        SurfaceHover = Surface2 with HSL lightness +4 points (Paper, a light theme, -4); Divider = SurfaceHover (as in Midnight, where both are #1d2738).
        TextBody     = Text mixed toward TextDim by 35% (Midnight: #e7edf6 -> #808da3 gives #c3ccd9).
@@ -24,7 +24,6 @@
     <Color x:Key="TextFaintColor">#5d6a80</Color>
     <Color x:Key="AccentColor">#36cfe8</Color>
     <Color x:Key="AccentLightColor">#86e2f1</Color>
-    <Color x:Key="Accent2Color">#5b8cff</Color>
     <Color x:Key="OnAccentColor">#04121a</Color>
     <Color x:Key="AccentPressColor">#2398ad</Color>
     <Color x:Key="WarnColor">#e7b84d</Color>
@@ -49,7 +48,6 @@
     <Color x:Key="TextFaintColor">#626862</Color>
     <Color x:Key="AccentColor">#46cf68</Color>
     <Color x:Key="AccentLightColor">#99e5ac</Color>
-    <Color x:Key="Accent2Color">#46cf68</Color>
     <Color x:Key="OnAccentColor">#06120a</Color>
     <Color x:Key="AccentPressColor">#2f8f47</Color>
     <Color x:Key="WarnColor">#e0b341</Color>
@@ -74,7 +72,6 @@
     <Color x:Key="TextFaintColor">#725c99</Color>
     <Color x:Key="AccentColor">#ff48c4</Color>
     <Color x:Key="AccentLightColor">#ff9adf</Color>
-    <Color x:Key="Accent2Color">#36e0ff</Color>
     <Color x:Key="OnAccentColor">#1a0524</Color>
     <Color x:Key="AccentPressColor">#cc3a9d</Color>
     <Color x:Key="WarnColor">#ffcf5c</Color>
@@ -99,7 +96,6 @@
     <Color x:Key="TextFaintColor">#71634d</Color>
     <Color x:Key="AccentColor">#ffa53a</Color>
     <Color x:Key="AccentLightColor">#ffce93</Color>
-    <Color x:Key="Accent2Color">#ffcf6a</Color>
     <Color x:Key="OnAccentColor">#1a0f02</Color>
     <Color x:Key="AccentPressColor">#cc7f24</Color>
     <Color x:Key="WarnColor">#ffd24a</Color>
@@ -124,7 +120,6 @@
     <Color x:Key="TextFaintColor">#948d7d</Color>
     <Color x:Key="AccentColor">#c1452c</Color>
     <Color x:Key="AccentLightColor">#dd998b</Color>
-    <Color x:Key="Accent2Color">#1f6f56</Color>
     <Color x:Key="OnAccentColor">#fdf7f0</Color>
     <Color x:Key="AccentPressColor">#9e3621</Color>
     <Color x:Key="WarnColor">#9a6b0f</Color>

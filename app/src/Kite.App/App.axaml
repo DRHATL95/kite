@@ -10,10 +10,7 @@
     <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#Space Mono, Cascadia Code, Menlo, Consolas</FontFamily>
 
     <sys:Double x:Key="TextXs">11</sys:Double>
-    <sys:Double x:Key="TextSm">12</sys:Double>
     <sys:Double x:Key="TextBase">14</sys:Double>
-    <sys:Double x:Key="TextLg">17</sys:Double>
-    <sys:Double x:Key="TextXl">22</sys:Double>
     <sys:Double x:Key="Text2xl">32</sys:Double>
     <sys:Double x:Key="Text3xl">46</sys:Double>
 
@@ -26,8 +23,6 @@
     <sys:Double x:Key="Space7">48</sys:Double>
 
     <CornerRadius x:Key="RadiusSm">5</CornerRadius>
-    <CornerRadius x:Key="RadiusMd">9</CornerRadius>
-    <CornerRadius x:Key="RadiusLg">14</CornerRadius>
     <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
     <!-- Kite 2.0 radii (README "Radii"). -->
