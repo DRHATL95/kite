@@ -87,6 +87,19 @@ public sealed class StreamChromeTests
         Assert.True(warn, "the attempt text is not Warn");
     }
 
+    // The HUD (its pill and its panel) is chrome too: with the diagnostics HUD enabled it still stays off the splash, and is back once streaming.
+    [Fact]
+    public void The_HUD_pill_and_panel_hide_over_the_splash_and_return_once_streaming()
+    {
+        var (splashPill, splashPanel) = Show(Render.Fixtures.ConnectingHud, 1024, 680, v => (v.FindControl<Control>("HudButton")!.IsEffectivelyVisible, v.FindControl<Control>("HudPanel")!.IsEffectivelyVisible));
+        Assert.False(splashPill, "the HUD pill shows over the splash");
+        Assert.False(splashPanel, "the HUD panel shows over the splash");
+
+        var (pill, panel) = Show(Render.Fixtures.StreamHud, 1024, 680, v => (v.FindControl<Control>("HudButton")!.IsEffectivelyVisible, v.FindControl<Control>("HudPanel")!.IsEffectivelyVisible));
+        Assert.True(pill);
+        Assert.True(panel);
+    }
+
     // Once the video flows the strip and the pill are back (the splash is the only time they hide).
     [Fact]
     public void The_strip_and_pill_return_once_streaming()

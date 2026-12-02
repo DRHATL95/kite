@@ -181,6 +181,15 @@ public static class Fixtures
         return vm;
     }
 
+    /// <summary>The splash with the diagnostics HUD enabled and its panel opened: neither may show over the splash.</summary>
+    public static StreamViewModel ConnectingHud()
+    {
+        var vm = NewStream(new KiteSettings { ShowDiagnosticsHud = true });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected);
+        vm.ToggleHud();
+        return vm;
+    }
+
     /// <summary>The splash again after a drop: reconnect attempt 2 of 3.</summary>
     public static StreamViewModel Reconnecting()
     {
