@@ -45,32 +45,50 @@ public sealed class SingleInstance : IDisposable
         var token = _stop.Token;
         _ = Task.Run(async () =>
         {
-            while (!token.IsCancellationRequested)
+            // Always one instance waiting. On Unix every instance of a name shares one listening socket that is closed
+            // (and its path unlinked) when the last instance is disposed, which resets any client already queued on it.
+            NamedPipeServerStream? waiting = null;
+            try
             {
-                try
+                while (!token.IsCancellationRequested)
                 {
-                    await using var server = new NamedPipeServerStream(ScopedName(_name), PipeDirection.InOut, 1,
-                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                    await server.WaitForConnectionAsync(token);
+                    try
+                    {
+                        var server = waiting ?? NewServer();
+                        waiting = null;
+                        await using (server)
+                        {
+                            await server.WaitForConnectionAsync(token);
+                            waiting = NewServer(); // before this one is disposed, so the name never has no server
 
-                    // The client stays connected until it has our ack. A client that vanishes before the accept
-                    // (Windows ERROR_NO_DATA) therefore only happens to one that gave up, never to one we owe an answer.
-                    using var silence = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    silence.CancelAfter(ClientSilence);
-                    var buffer = new byte[1];
-                    if (await server.ReadAsync(buffer, silence.Token) != 1) continue;
-                    onActivate();
-                    await server.WriteAsync(buffer, silence.Token);
+                            // The client stays connected until it has our ack. A client that vanishes before the accept
+                            // (Windows ERROR_NO_DATA) therefore only happens to one that gave up, never to one we owe an answer.
+                            using var silence = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            silence.CancelAfter(ClientSilence);
+                            var buffer = new byte[1];
+                            if (await server.ReadAsync(buffer, silence.Token) != 1) continue;
+                            onActivate();
+                            await server.WriteAsync(buffer, silence.Token);
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception)
+                    {
+                        // A broken connection or a throwing callback must not end the loop; back off so a persistent failure can't spin.
+                        try { await Task.Delay(100, token); } catch (OperationCanceledException) { }
+                    }
                 }
-                catch (OperationCanceledException) { }
-                catch (Exception)
-                {
-                    // A broken connection or a throwing callback must not end the loop; back off so a persistent failure can't spin.
-                    try { await Task.Delay(100, token); } catch (OperationCanceledException) { }
-                }
+            }
+            finally
+            {
+                if (waiting is not null) await waiting.DisposeAsync();
             }
         });
     }
+
+    /// <summary>Two instances at most: the one serving a client and the one already waiting for the next.</summary>
+    NamedPipeServerStream NewServer() => new(ScopedName(_name), PipeDirection.InOut, 2,
+        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     /// <summary>True once a running instance has acted on the signal and acknowledged it, all within <paramref name="timeout"/>. Never throws.</summary>
     public static bool SignalExisting(string name, TimeSpan timeout)
