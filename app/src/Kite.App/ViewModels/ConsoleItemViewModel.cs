@@ -14,8 +14,7 @@ public sealed class ConsoleItemViewModel(XboxConsole console, Action<XboxConsole
     public bool IsOff => Tone == PowerTone.Danger;
     /// <summary>A console that can't be reached dims to 60%.</summary>
     public double RowOpacity => IsOff ? 0.6 : 1;
-    public string StateLabel => PowerBadge;
-    public string PowerBadge => ConsolePresentation.PowerBadge(console.PowerState);
+    public string StateLabel => ConsolePresentation.PowerBadge(console.PowerState);
     public string StatusLine => ConsolePresentation.StatusLine(console.PowerState);
     public ICommand Play { get; } = new RelayCommand(() => play(console), () => ConsolePresentation.IsConnectable(console.PowerState));
 }

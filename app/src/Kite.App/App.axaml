@@ -11,8 +11,6 @@
 
     <sys:Double x:Key="TextXs">11</sys:Double>
     <sys:Double x:Key="TextBase">14</sys:Double>
-    <sys:Double x:Key="Text2xl">32</sys:Double>
-    <sys:Double x:Key="Text3xl">46</sys:Double>
 
     <sys:Double x:Key="Space1">4</sys:Double>
     <sys:Double x:Key="Space2">8</sys:Double>
