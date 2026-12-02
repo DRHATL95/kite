@@ -90,6 +90,25 @@ public sealed class SingleInstanceTests
         Assert.True(activated.Wait(TimeSpan.FromSeconds(2)));
     }
 
+    // A client that connects and disconnects before the listener issues its accept used to be lost
+    // (Windows reports ERROR_NO_DATA on the accept). Back-to-back signals hit that gap constantly.
+    [Fact]
+    public void Every_signal_is_delivered()
+    {
+        const int count = 200;
+        var name = NewName();
+        using var instance = SingleInstance.TryAcquire(name);
+        Assert.NotNull(instance);
+        var activations = 0;
+        using var all = new ManualResetEventSlim();
+        instance.Listen(() => { if (Interlocked.Increment(ref activations) == count) all.Set(); });
+
+        for (var i = 0; i < count; i++)
+            Assert.True(SingleInstance.SignalExisting(name, TimeSpan.FromSeconds(5)), $"signal {i} was not accepted");
+
+        Assert.True(all.Wait(TimeSpan.FromSeconds(5)), $"only {Volatile.Read(ref activations)} of {count} signals reached the listener");
+    }
+
     [Fact]
     public void Signal_without_listener_returns_false()
     {

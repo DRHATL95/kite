@@ -18,6 +18,12 @@ public sealed class SingleInstance : IDisposable
         _mutex = mutex;
     }
 
+    /// <summary>
+    /// How long the listener waits for a connected client to send its byte. A client that connects and says nothing
+    /// must not stall the single listener forever.
+    /// </summary>
+    static readonly TimeSpan ClientSilence = TimeSpan.FromSeconds(5);
+
     /// <summary>One per-user name for both the mutex and the pipe, so they cannot drift apart.</summary>
     static string ScopedName(string name) => $"{name}.{Environment.UserName}";
 
@@ -43,10 +49,18 @@ public sealed class SingleInstance : IDisposable
             {
                 try
                 {
-                    await using var server = new NamedPipeServerStream(ScopedName(_name), PipeDirection.In, 1,
+                    await using var server = new NamedPipeServerStream(ScopedName(_name), PipeDirection.InOut, 1,
                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await server.WaitForConnectionAsync(token);
+
+                    // The client stays connected until it has our ack. A client that vanishes before the accept
+                    // (Windows ERROR_NO_DATA) therefore only happens to one that gave up, never to one we owe an answer.
+                    using var silence = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    silence.CancelAfter(ClientSilence);
+                    var buffer = new byte[1];
+                    if (await server.ReadAsync(buffer, silence.Token) != 1) continue;
                     onActivate();
+                    await server.WriteAsync(buffer, silence.Token);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception)
@@ -58,14 +72,19 @@ public sealed class SingleInstance : IDisposable
         });
     }
 
-    /// <summary>True when a running instance accepted the signal. Never throws.</summary>
+    /// <summary>True once a running instance has acted on the signal and acknowledged it, all within <paramref name="timeout"/>. Never throws.</summary>
     public static bool SignalExisting(string name, TimeSpan timeout)
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", ScopedName(name), PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            // Asynchronous so the ack read can be abandoned when the deadline passes.
+            using var client = new NamedPipeClientStream(".", ScopedName(name), PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            using var deadline = new CancellationTokenSource(timeout);
+            var buffer = new byte[1];
             client.Connect(timeout);
-            return true;
+            client.WriteAsync(buffer, deadline.Token).AsTask().GetAwaiter().GetResult();
+            return client.ReadAsync(buffer, deadline.Token).AsTask().GetAwaiter().GetResult() == 1;
         }
         catch (Exception)
         {
