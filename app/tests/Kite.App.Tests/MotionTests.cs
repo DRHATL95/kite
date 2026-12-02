@@ -99,4 +99,15 @@ public sealed class MotionTests
     [InlineData("\n", false)]
     public void Gnome_reduced_only_when_animations_are_disabled(string output, bool expected) =>
         Assert.Equal(expected, Motion.GnomeReduced(output));
+
+    [Fact]
+    public void Kdeglobals_is_under_XDG_CONFIG_HOME_when_it_is_absolute_else_under_home_dot_config()
+    {
+        Assert.Equal(Path.Combine("/xdg", "kdeglobals"), Motion.KdeGlobalsPath("/xdg", "/home/me"));
+        Assert.Equal(Path.Combine("/home/me", ".config", "kdeglobals"), Motion.KdeGlobalsPath(null, "/home/me"));
+        Assert.Equal(Path.Combine("/home/me", ".config", "kdeglobals"), Motion.KdeGlobalsPath("", "/home/me"));
+        Assert.Equal(Path.Combine("/home/me", ".config", "kdeglobals"), Motion.KdeGlobalsPath("relative/dir", "/home/me")); // the XDG spec: a relative value is ignored
+        Assert.Null(Motion.KdeGlobalsPath(null, null));
+        Assert.Null(Motion.KdeGlobalsPath("", ""));
+    }
 }

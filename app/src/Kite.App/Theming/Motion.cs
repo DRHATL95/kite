@@ -30,11 +30,16 @@ public static class Motion
 
     private static bool LinuxReduced()
     {
-        var home = Environment.GetEnvironmentVariable("HOME");
-        var kde = home is null ? null : Path.Combine(home, ".config", "kdeglobals");
+        var kde = KdeGlobalsPath(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME"), Environment.GetEnvironmentVariable("HOME"));
         if (kde is not null && File.Exists(kde) && KdeReduced(File.ReadAllText(kde))) return true;
         return GnomeReduced(GSettings("get org.gnome.desktop.interface enable-animations"));
     }
+
+    /// <summary>Where Plasma keeps kdeglobals: <c>$XDG_CONFIG_HOME</c> when it is an absolute path (the XDG spec ignores a relative one), else <c>$HOME/.config</c>; null with neither.</summary>
+    internal static string? KdeGlobalsPath(string? xdgConfigHome, string? home) =>
+        !string.IsNullOrEmpty(xdgConfigHome) && Path.IsPathRooted(xdgConfigHome) ? Path.Combine(xdgConfigHome, "kdeglobals")
+        : !string.IsNullOrEmpty(home) ? Path.Combine(home, ".config", "kdeglobals")
+        : null;
 
     /// <summary><c>gsettings</c>'s stdout, or "" when it is not on PATH, fails or takes over a second.</summary>
     private static string GSettings(string args)
