@@ -37,7 +37,7 @@ public sealed class SettingsChromeTests
         }
     });
 
-    private static IEnumerable<T> Shown<T>(Visual v, Func<T, bool>? where = null) where T : Visual =>
+    internal static IEnumerable<T> Shown<T>(Visual v, Func<T, bool>? where = null) where T : Visual =>
         v.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible && (where?.Invoke(c) ?? true));
 
     // README 05: the toggle is a 40x24 track with an 18 px thumb inset 3, sliding 16 px when on.
@@ -202,27 +202,27 @@ public sealed class SettingsChromeTests
 
     // ---- keyboard focus: a Tab-focused control shows a ring that contrasts with what it sits on ----
 
-    private static double Luminance(Color c)
+    internal static double Luminance(Color c)
     {
         static double L(byte v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
         return 0.2126 * L(c.R) + 0.7152 * L(c.G) + 0.0722 * L(c.B);
     }
 
-    private static double Contrast(Color a, Color b)
+    internal static double Contrast(Color a, Color b)
     {
         double x = Luminance(a), y = Luminance(b);
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
 
-    private static Color Solid(IBrush? brush) => Assert.IsType<SolidColorBrush>(brush).Color;
+    internal static Color Solid(IBrush? brush) => Assert.IsType<SolidColorBrush>(brush).Color;
 
-    private static Color Token(Control v, string key) => Solid((IBrush?)v.FindResource(key));
+    internal static Color Token(Control v, string key) => Solid((IBrush?)v.FindResource(key));
 
     // Tab-focuses the control `pick` finds on a shown page, and returns what `read` makes of it and its template's focus ring (hidden until focused).
     private static T Focused<T>(string theme, string page, Func<SettingsView, Control> pick, Func<SettingsView, Control, Border, T> read, string? shot = null) =>
         FocusedIn(theme, () => new SettingsView(), () => Render.Fixtures.SettingsLikeReadme(page), v => pick((SettingsView)v), (v, t, r) => read((SettingsView)v, t, r), shot);
 
-    private static T FocusedIn<T>(string theme, Func<Control> make, Func<object> data, Func<Control, Control> pick, Func<Control, Control, Border, T> read, string? shot = null) => RenderHost.Run(() =>
+    internal static T FocusedIn<T>(string theme, Func<Control> make, Func<object> data, Func<Control, Control> pick, Func<Control, Control, Border, T> read, string? shot = null) => RenderHost.Run(() =>
     {
         Kite.App.Theming.ThemeService.Apply(theme);
         var view = make();

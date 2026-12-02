@@ -132,6 +132,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
     </Style>
+    <Style Selector="Button.hud /template/ Border#Ring"><Setter Property="BorderBrush" Value="{StaticResource VideoRing}" /></Style>
     <Style Selector="Button.hud.on">
       <Setter Property="Background" Value="{DynamicResource AccentTint20}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -216,8 +217,8 @@
 
     <!-- 03 Connecting splash -->
     <Border x:Name="SplashPanel" IsVisible="{Binding ShowSplash}" Background="{DynamicResource AtmosphereWash}">
-      <!-- The splash stands alone (README 03: no status strip, no controls pill over it), so it only keeps a small margin; the content shrinks to fit short windows. -->
-      <Viewbox StretchDirection="DownOnly" Margin="16">
+      <!-- The splash stands alone (README 03: no status strip, no controls pill over it), so it only keeps a small margin; the content shrinks to fit short windows. Unclipped, so the Cancel focus ring (4 px past the button) shows. -->
+      <Viewbox StretchDirection="DownOnly" Margin="16" ClipToBounds="False">
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
         <Panel Width="240" Height="240" HorizontalAlignment="Center" Margin="0,0,0,28">
           <Ellipse x:Name="GlowDisc" Classes="glowdisc" Width="240" Height="240" Fill="{DynamicResource AccentDisc}" Opacity="0.15" IsHitTestVisible="False"><Ellipse.RenderTransform><ScaleTransform /></Ellipse.RenderTransform></Ellipse>

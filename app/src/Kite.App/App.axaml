@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sys="using:System"
+             xmlns:theming="using:Kite.App.Theming"
              x:Class="Kite.App.App"
              RequestedThemeVariant="Dark">
   <!-- Theme-independent tokens from 1.x's tokens.css. The themed colours are merged in by ThemeService. -->
@@ -27,6 +28,8 @@
 
     <!-- Pure black behind video: never themed. -->
     <SolidColorBrush x:Key="VideoBg" Color="#000" />
+    <!-- The HUD pill sits straight on the video, which no theme colour describes: its focus ring is Midnight's Text on every theme (a dark ring would vanish on a dark video). -->
+    <SolidColorBrush x:Key="VideoRing" Color="#e7edf6" />
 
     <!-- Console illustration: product colours, theme-independent, as 1.x's tokens.css. -->
     <SolidColorBrush x:Key="ConsoleDark" Color="#14171a" />
@@ -159,6 +162,29 @@
       <Setter Property="CornerRadius" Value="15" />
     </Style>
     <Style Selector="Button.flat:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
+    <!-- Every other button (primary, hero, cta, round, rowplay, chrome, cancel, copy, soft, hud, quiet): Fluent's template (one ContentPresenter, so the
+         variants' ContentPresenter#PART_ContentPresenter state styles still apply) plus the same Ring, and no Fluent focus adorner (an Accent ring that vanishes on an Accent fill). -->
+    <Style Selector="Button:not(.flat)">
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <ContentPresenter x:Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2"
+                    CornerRadius="{TemplateBinding CornerRadius, Converter={x:Static theming:RingRadius.Instance}}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button:not(.flat) /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button:not(.flat):focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
     <!-- Small primary (Check, Export, Install, Reveal): 36 px, radius 11, Accent, 13/600. -->
     <Style Selector="Button.flat.small">
       <Setter Property="Height" Value="36" />
