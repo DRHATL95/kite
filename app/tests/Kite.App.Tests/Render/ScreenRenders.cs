@@ -33,6 +33,7 @@ public sealed class ScreenRenders
         ["console-list-error"] = (() => new ConsoleListView(), Fixtures.ConsoleListError),
         ["console-list-banner"] = (() => new ConsoleListView(), Fixtures.ConsoleListBannerRefreshing),
         ["connecting"] = (() => new StreamView(), Fixtures.Connecting),
+        ["reconnecting"] = (() => new StreamView(), Fixtures.Reconnecting),
         ["stream-hud"] = (() => new StreamView(), Fixtures.StreamHud),
         ["stream-clip"] = (() => new StreamView(), Fixtures.StreamClip),
         ["audio-only"] = (() => new StreamView(), Fixtures.AudioOnly),

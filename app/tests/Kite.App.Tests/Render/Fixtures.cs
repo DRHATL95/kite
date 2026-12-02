@@ -181,6 +181,15 @@ public static class Fixtures
         return vm;
     }
 
+    /// <summary>The splash again after a drop: reconnect attempt 2 of 3.</summary>
+    public static StreamViewModel Reconnecting()
+    {
+        var vm = NewStream();
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        vm.OnEvent(new KiteEvent(KiteEventKind.Reconnecting, null, 2, KiteEndReason.None));
+        return vm;
+    }
+
     /// <summary>Streaming, with the diagnostics pill opened.</summary>
     public static StreamViewModel StreamHud()
     {

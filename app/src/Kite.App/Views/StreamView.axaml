@@ -216,15 +216,18 @@
 
     <!-- 03 Connecting splash -->
     <Border x:Name="SplashPanel" IsVisible="{Binding ShowSplash}" Background="{DynamicResource AtmosphereWash}">
-      <!-- Margin 76 top and bottom reserves the controls pill (18 + ~50 px) so Cancel is never under it; the content shrinks to fit short windows. -->
-      <Viewbox StretchDirection="DownOnly" Margin="0,76">
+      <!-- The splash stands alone (README 03: no status strip, no controls pill over it), so it only keeps a small margin; the content shrinks to fit short windows. -->
+      <Viewbox StretchDirection="DownOnly" Margin="16">
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
         <Panel Width="240" Height="240" HorizontalAlignment="Center" Margin="0,0,0,28">
           <Ellipse x:Name="GlowDisc" Classes="glowdisc" Width="240" Height="240" Fill="{DynamicResource AccentDisc}" Opacity="0.15" IsHitTestVisible="False"><Ellipse.RenderTransform><ScaleTransform /></Ellipse.RenderTransform></Ellipse>
           <controls:ConsoleArt Classes="fast" Model="{Binding Model}" Width="230" Height="230" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Panel>
         <TextBlock Classes="display" Text="{Binding Title}" FontSize="26" LetterSpacing="-0.52" HorizontalAlignment="Center" />
-        <TextBlock Classes="mono dim" Text="{Binding Subtitle}" FontSize="11" HorizontalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <TextBlock Classes="mono dim" Text="{Binding Subtitle}" FontSize="11" />
+          <TextBlock Classes="mono" Text="{Binding AttemptText}" IsVisible="{Binding ShowAttempt}" FontSize="11" Foreground="{DynamicResource Warn}" />
+        </StackPanel>
         <Border Width="260" Height="3" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource Surface2}" ClipToBounds="True" HorizontalAlignment="Center" Margin="0,6,0,0">
           <Border x:Name="BarSweep" Classes="sweep" Width="104" HorizontalAlignment="Left" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource Accent}"><Border.RenderTransform><TranslateTransform X="78" /></Border.RenderTransform></Border>
         </Border>
@@ -238,8 +241,14 @@
       </Viewbox>
     </Border>
 
-    <!-- 04 Status strip: a floating pill at the top left. -->
-    <Border IsVisible="{Binding ShowStatusStrip}" Height="36" Margin="16,16,0,0" Padding="14,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource ChromeStrip}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R12}">
+    <!-- 04 Status strip: a floating pill at the top left; not shown over the connecting splash (the attempt text moves into the splash's subtitle line). -->
+    <Border x:Name="Strip" Height="36" Margin="16,16,0,0" Padding="14,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource ChromeStrip}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R12}">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="ShowStatusStrip" />
+          <Binding Path="!ShowSplash" />
+        </MultiBinding>
+      </Border.IsVisible>
       <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
@@ -285,8 +294,8 @@
     </Border>
     <Button x:Name="HudButton" Classes="hud" Classes.on="{Binding HudOpen}" Content="HUD" IsVisible="{Binding ShowHudPill}" Command="{Binding HudCommand}" Margin="0,0,16,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
-    <!-- Controls pill: floating, centred 18 px up from the bottom. It hides after the pointer rests while streaming (ControlsOpacity). -->
-    <Border x:Name="Bar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="6" Background="{DynamicResource ChromePill}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R16}" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">
+    <!-- Controls pill: floating, centred 18 px up from the bottom; not shown over the connecting splash. It hides after the pointer rests while streaming (ControlsOpacity). -->
+    <Border x:Name="Bar" IsVisible="{Binding !ShowSplash}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="6" Background="{DynamicResource ChromePill}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R16}" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">
       <StackPanel Orientation="Horizontal" Spacing="6">
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="6,0,10,0">
           <Button Classes="quiet" Width="28" Height="28" VerticalAlignment="Center" Command="{Binding MuteCommand}" ToolTip.Tip="{Binding MuteTip}" AutomationProperties.Name="{Binding MuteTip}"><controls:Icon Glyph="{Binding MuteIcon}" Size="18" TextElement.Foreground="{DynamicResource Accent}" /></Button>

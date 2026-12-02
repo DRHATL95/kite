@@ -35,7 +35,7 @@ public sealed class StreamChromeTests
         }
     });
 
-    public static TheoryData<string> Fixtures_() => new() { "connecting", "stream-hud", "audio-only" };
+    public static TheoryData<string> Fixtures_() => new() { "stream-hud", "audio-only" }; // the pill is not shown on the connecting splash
 
     private static StreamViewModel Make(string name) => name switch
     {
@@ -53,18 +53,46 @@ public sealed class StreamChromeTests
         Assert.Equal(new Size(12, 12), size);
     }
 
-    // The floating controls pill sits above the splash in z-order, so Cancel must clear it at every window size.
+    // README "03": while the splash shows there is only the splash and Cancel: no status strip, no controls pill. Cancel stays on screen
+    // (the splash reserves no room for the pill any more, so it shrinks to fit short windows).
     [Theory]
-    [InlineData(1024, 680)]
-    [InlineData(800, 560)]
-    public void Cancel_clears_the_controls_pill(int width, int height)
+    [InlineData("connecting", 1024, 680)]
+    [InlineData("connecting", 800, 560)]
+    [InlineData("reconnecting", 1024, 680)]
+    public void The_splash_shows_no_strip_or_pill_and_Cancel_stays_reachable(string fixture, int width, int height)
     {
-        var (cancelBottom, pillTop) = Show(Render.Fixtures.Connecting, width, height, v =>
+        var (strip, pill, cancelVisible, cancelBottom, viewHeight) = Show(() => fixture == "connecting" ? Render.Fixtures.Connecting() : Render.Fixtures.Reconnecting(), width, height, v =>
         {
             var cancel = v.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("cancel"));
-            var pill = v.FindControl<Control>("Bar")!;
-            return (cancel.TranslatePoint(new Point(0, cancel.Bounds.Height), v)!.Value.Y, pill.TranslatePoint(new Point(0, 0), v)!.Value.Y);
+            return (v.FindControl<Control>("Strip")!.IsEffectivelyVisible, v.FindControl<Control>("Bar")!.IsEffectivelyVisible,
+                    cancel.IsEffectivelyVisible, cancel.TranslatePoint(new Point(0, cancel.Bounds.Height), v)!.Value.Y, v.Bounds.Height);
         });
-        Assert.True(cancelBottom <= pillTop, $"Cancel ends at {cancelBottom}, the controls pill starts at {pillTop}");
+        Assert.False(strip, "the status strip shows over the splash");
+        Assert.False(pill, "the controls pill shows over the splash");
+        Assert.True(cancelVisible);
+        Assert.True(cancelBottom <= viewHeight, $"Cancel ends at {cancelBottom}, below the {viewHeight} px window");
+    }
+
+    // The strip carried "attempt n/3" while reconnecting; with the strip gone the splash's subtitle line carries it instead.
+    [Fact]
+    public void A_reconnecting_splash_shows_the_attempt_in_its_subtitle_line()
+    {
+        var (visible, attemptText, warn) = Show(Render.Fixtures.Reconnecting, 1024, 680, v =>
+        {
+            var t = v.FindControl<Control>("SplashPanel")!.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Text == "attempt 2/3");
+            return (t.IsEffectivelyVisible, t.Text, ((Avalonia.Media.ISolidColorBrush)t.Foreground!).Color == ((Avalonia.Media.ISolidColorBrush)t.FindResource("Warn")!).Color);
+        });
+        Assert.True(visible);
+        Assert.Equal("attempt 2/3", attemptText);
+        Assert.True(warn, "the attempt text is not Warn");
+    }
+
+    // Once the video flows the strip and the pill are back (the splash is the only time they hide).
+    [Fact]
+    public void The_strip_and_pill_return_once_streaming()
+    {
+        var (strip, pill) = Show(Render.Fixtures.StreamHud, 1024, 680, v => (v.FindControl<Control>("Strip")!.IsEffectivelyVisible, v.FindControl<Control>("Bar")!.IsEffectivelyVisible));
+        Assert.True(strip);
+        Assert.True(pill);
     }
 }
