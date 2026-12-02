@@ -65,8 +65,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      # Same FFmpeg, LLVM and vswhere steps as ci.yml's dotnet-windows job.
+      # Same FFmpeg cache (and key), LLVM and vswhere steps as ci.yml's dotnet-windows job.
+      - name: Restore FFmpeg (MSVC) cache
+        id: ffmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\kite-ffmpeg
+          key: kite-ffmpeg-msvc-${{ runner.os }}-${{ hashFiles('scripts/ci/build-ffmpeg-msvc.*') }}
       - name: Build FFmpeg (MSVC, LGPL, H.264 decode only)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
         shell: cmd
         run: |
           mkdir C:\ffmpeg-src
@@ -140,6 +147,19 @@ jobs:
             libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev librsvg2-dev \
             clang zlib1g-dev patchelf libfuse2t64 file
+      # The build takes minutes; its output only changes when the script does (the script pins
+      # the FFmpeg and nv-codec-headers versions and SHA-256s, so its hash covers them). /opt is
+      # root-owned and the cache action runs as the runner user, so hand the prefix to that user
+      # first; the build below still runs under sudo and writes into it.
+      - name: Prepare the FFmpeg prefix
+        run: sudo install -d -o "$(id -un)" /opt/kite-ffmpeg
+      - name: Restore FFmpeg (Linux) cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/kite-ffmpeg
+          key: kite-ffmpeg-linux-${{ runner.os }}-${{ hashFiles('scripts/ci/build-ffmpeg.sh') }}
+      # Not gated on the cache hit: on a hit the script finds .kite-ffmpeg-version matching its
+      # stamp and exits before any apt or download work, and a stale prefix is rebuilt.
       - name: Build FFmpeg (LGPL, H.264 decode, NVDEC)
         run: sudo bash scripts/ci/build-ffmpeg.sh /opt/kite-ffmpeg
       - name: dotnet publish (NativeAOT, linux-x64)

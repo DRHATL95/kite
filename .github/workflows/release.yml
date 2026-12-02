@@ -77,6 +77,8 @@ jobs:
       - name: Build FFmpeg (LGPL, H.264 decode only)
         # Not the distro's: that one is GPL-configured and would be bundled into the
         # AppImage. See the script for the pinned version and checksum.
+        # Deliberately NOT cached (preview.yml and ci.yml cache theirs): shipped 1.x
+        # artifacts stay hermetic, built fresh from the pinned tarball on every release.
         run: sudo bash scripts/ci/build-ffmpeg.sh /opt/kite-ffmpeg
 
       - name: Build frontend
