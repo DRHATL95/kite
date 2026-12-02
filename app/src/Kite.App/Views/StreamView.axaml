@@ -242,7 +242,7 @@
       </Viewbox>
     </Border>
 
-    <!-- 04 Status strip: a floating pill at the top left; not shown over the connecting splash (the attempt text moves into the splash's subtitle line). -->
+    <!-- 04 Status strip: a floating pill at the top left; not shown over the connecting splash, which is also where "attempt n/3" lives now (reconnecting always shows the splash). -->
     <Border x:Name="Strip" Height="36" Margin="16,16,0,0" Padding="14,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource ChromeStrip}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R12}">
       <Border.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -254,7 +254,6 @@
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding StatusLabel}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding AttemptText}" IsVisible="{Binding ShowAttempt}" FontSize="13" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" />
         </StackPanel>
         <Border Width="1" Height="16" Background="{DynamicResource Border}" IsVisible="{Binding HasStats}" />
         <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasStats}" VerticalAlignment="Center">
