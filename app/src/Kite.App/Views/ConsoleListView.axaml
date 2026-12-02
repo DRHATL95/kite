@@ -80,7 +80,7 @@
     <Style Selector=".tone.off TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource TextDim}" /></Style>
     <Style Selector=".tone.off Ellipse.dot"><Setter Property="Fill" Value="{DynamicResource ConsoleLedOff}" /></Style>
     <!-- The hero dot pulses on On (1 > .6 > 1, 3.2 s) and breathes on Standby (.85 > .45 > .85, 4.8 s), like the LED. -->
-    <Style Selector="Window:not(.reduced-motion) .live StackPanel.tone:not(.warn):not(.off) Ellipse.dot">
+    <Style Selector="Window:not(.reduced-motion) .loops StackPanel.tone:not(.warn):not(.off) Ellipse.dot">
       <Style.Animations>
         <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
@@ -89,7 +89,7 @@
         </Animation>
       </Style.Animations>
     </Style>
-    <Style Selector="Window:not(.reduced-motion) .live StackPanel.tone.warn Ellipse.dot">
+    <Style Selector="Window:not(.reduced-motion) .loops StackPanel.tone.warn Ellipse.dot">
       <Style.Animations>
         <Animation Duration="0:0:4.8" IterationCount="INFINITE" Easing="SineEaseInOut">
           <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.85" /></KeyFrame>

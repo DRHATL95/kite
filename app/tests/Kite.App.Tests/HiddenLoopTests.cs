@@ -74,4 +74,23 @@ public sealed class HiddenLoopTests
     [Fact]
     public void A_console_LED_glow_loops_only_while_visible() =>
         AssertGated(Sample(() => new ConsoleArt { Model = ConsoleModel.SeriesX, Tone = PowerTone.Success }, v => v.GetLogicalDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Classes.Contains("glow"))));
+
+    // The scope class is "loops", so it can't meet the HUD's `Border.tile.live` value colouring if a loop ever sits in a tile.
+    [Fact]
+    public void The_loop_scope_class_is_loops_not_live() => RenderHost.Run(() =>
+    {
+        var art = new ConsoleArt { Model = ConsoleModel.SeriesX, Tone = PowerTone.Success };
+        var window = new Window { Width = 400, Height = 400, Content = art };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("loops", art.Classes);
+            Assert.DoesNotContain("live", art.Classes);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 }

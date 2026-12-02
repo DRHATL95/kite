@@ -20,7 +20,7 @@
     </Style>
     <Style Selector="c|SplashStep:na TextBlock#LabelText"><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
     <!-- The spinner turns once a second; under reduced motion it holds still. -->
-    <Style Selector="Window:not(.reduced-motion) c|SplashStep.live:active c|Icon#StepIcon">
+    <Style Selector="Window:not(.reduced-motion) c|SplashStep.loops:active c|Icon#StepIcon">
       <Style.Animations>
         <Animation Duration="0:0:1" IterationCount="INFINITE" Easing="LinearEasing">
           <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
