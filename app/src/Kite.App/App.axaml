@@ -182,26 +182,29 @@
     </Style>
     <Style Selector="Button.flat.small:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
 
-    <!-- 40 px round icon buttons (console list header, Settings back): Surface2, Accent duotone icon, SurfaceHover on hover. -->
+    <!-- 40 px round icon buttons (console list header, Settings back): RoundFill (Surface2; Surface + a Border hairline on a light theme), Accent duotone icon, SurfaceHover on hover. -->
     <Style Selector="Button.round">
       <Setter Property="Width" Value="40" />
       <Setter Property="Height" Value="40" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="BorderThickness" Value="{DynamicResource RoundBorderThickness}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
-      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Background" Value="{DynamicResource RoundFill}" />
       <Setter Property="Foreground" Value="{DynamicResource Accent}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.round:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
     </Style>
-    <!-- Busy (Refresh while a refresh runs): keep the round Surface2 fill, dim the icon. -->
+    <!-- Busy (Refresh while a refresh runs): keep the round fill and the Accent icon, which is turning; the disabled state itself is not shown. -->
     <Style Selector="Button.round:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Surface2}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="Background" Value="{DynamicResource RoundFill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
     </Style>
     <!-- Large call to action (sign-in screens): full width, radius 14, centred 15 px label. Height is set where it is used. -->
     <Style Selector="Button.cta">

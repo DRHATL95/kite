@@ -147,6 +147,11 @@ public static class ThemeService
         };
         // A row's Play label: AccentLight (the 3a design) where it reads on Surface2, else Accent (Paper's AccentLight is too pale there).
         d["RowPlayLabel"] = new SolidColorBrush(Contrast(C("AccentLight"), C("Surface2")) >= 4.5 ? C("AccentLight") : C("Accent"));
+        // The header's round buttons: Surface2 on a dark theme; on a light one Surface2 is about Bg, so Surface with a Border hairline (a dark theme has no border at all, so its circle is unchanged).
+        var light = Luminance(C("Bg")) > 0.5;
+        d["RoundFill"] = new SolidColorBrush(C(light ? "Surface" : "Surface2"));
+        d["RoundBorder"] = new SolidColorBrush(C("Border"));
+        d["RoundBorderThickness"] = new Thickness(light ? 1 : 0);
         d["SweepBand"] = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),

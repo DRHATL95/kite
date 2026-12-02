@@ -120,7 +120,7 @@
           <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
           <TextBlock Classes="mono dim" Text="signed in" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
           <Button Classes="round" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
-            <controls:Icon x:Name="RefreshIcon" Glyph="arrows-clockwise-duotone" Size="20" RenderTransformOrigin="50%,50%">
+            <controls:Icon x:Name="RefreshIcon" Glyph="arrows-clockwise-regular" Size="20" RenderTransformOrigin="50%,50%">
               <controls:Icon.RenderTransform><RotateTransform /></controls:Icon.RenderTransform>
             </controls:Icon>
           </Button>
