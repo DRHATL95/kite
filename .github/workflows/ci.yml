@@ -16,6 +16,13 @@ on:
 permissions:
   contents: read
 
+# This workflow only runs on pull_request, so every run is a PR run: a new push to the
+# PR cancels the superseded run instead of letting it burn runner minutes (the windows
+# jobs are 8-19 min each). Not shared with preview.yml, which deliberately never cancels.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     name: frontend (check + vitest)
