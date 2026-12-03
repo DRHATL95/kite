@@ -105,32 +105,12 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: bash scripts/ci/pack.sh win "$VERSION" pkg/publish pkg/out
-      # The file a 1.x install downloads as its update (see the header). Built here, not in publish, so every
-      # pull request proves it; it needs no secret (publish signs it). NSIS is on the windows-latest image.
-      # Absolute Windows paths: makensis changes into the script's folder before it reads or writes any file.
-      - name: Build the 1.x bridge (NSIS)
-        shell: bash
-        env:
-          MSYS_NO_PATHCONV: "1"
-        run: |
-          mkdir -p pkg/bridge
-          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 \
-            -DSETUP="$(cygpath -w "$PWD/pkg/out/io.github.drhatl95.kite-win-Setup.exe")" \
-            -DOUT="$(cygpath -w "$PWD/pkg/bridge/kite-bridge.exe")" scripts/ci/kite-bridge.nsi
-          [ "$(head -c2 pkg/bridge/kite-bridge.exe)" = MZ ] || { echo "::error::the bridge is not a Windows executable"; exit 1; }
-          ls -l pkg/bridge
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kite-win
           if-no-files-found: error
           retention-days: 3
           path: pkg/out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kite-bridge
-          if-no-files-found: error
-          retention-days: 3
-          path: pkg/bridge
 
   linux:
     # ubuntu-24.04, not -latest: the glibc 2.39 floor is the same as 1.x's AppImage (release.yml).
@@ -216,9 +196,40 @@ jobs:
           retention-days: 3
           path: pkg/out
 
+  # The file a 1.x Windows install downloads as its update (see the header). Its own job, not part of publish,
+  # so every pull request proves it; it needs no secret (publish signs it). NSIS comes from Ubuntu's archive:
+  # the windows-latest image (Server 2025) no longer ships it.
+  bridge:
+    name: build (1.x bridge)
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kite-win
+          path: kite-win
+      # Absolute paths: makensis changes into the script's folder before it reads or writes any file.
+      - name: Build the bridge (NSIS)
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends nsis
+          mkdir -p bridge
+          makensis -V2 -DSETUP="$PWD/kite-win/io.github.drhatl95.kite-win-Setup.exe" \
+            -DOUT="$PWD/bridge/kite-bridge.exe" scripts/ci/kite-bridge.nsi
+          file bridge/kite-bridge.exe | grep -q 'PE32' || { echo "::error::the bridge is not a Windows executable"; exit 1; }
+          ls -l bridge
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kite-bridge
+          if-no-files-found: error
+          retention-days: 3
+          path: bridge
+
   publish:
     name: publish (feeds + 1.x handoff)
-    needs: [windows, linux]
+    needs: [windows, linux, bridge]
     # Runs when only one OS built; skipped for pull requests and when the run was cancelled.
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
@@ -277,7 +288,7 @@ jobs:
           name: kite-win
           path: kite-win
       - name: Fetch the 1.x bridge
-        if: ${{ steps.v.outputs.publish == 'true' && needs.windows.result == 'success' }}
+        if: ${{ steps.v.outputs.publish == 'true' && needs.bridge.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kite-bridge
@@ -311,7 +322,7 @@ jobs:
       # After the feeds, so a 1.x install that moves to 2.0 finds its feed already there.
       - name: Stage the handoff files
         id: bridge
-        if: ${{ steps.v.outputs.publish == 'true' && needs.windows.result == 'success' }}
+        if: ${{ steps.v.outputs.publish == 'true' && needs.bridge.result == 'success' }}
         env:
           VERSION: ${{ steps.v.outputs.version }}
           LINUX_RESULT: ${{ needs.linux.result }}
