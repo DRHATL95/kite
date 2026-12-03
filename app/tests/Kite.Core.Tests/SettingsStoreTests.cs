@@ -208,4 +208,41 @@ public sealed class SettingsStoreTests : IDisposable
         Directory.Delete(Own);
         Assert.True(store.Save(new KiteSettings()));
     }
+
+    // At general release 2.0 takes over the 1.x identifier, so its own settings path is the 1.x store's path.
+    [Fact]
+    public void Load_imports_a_1x_store_found_at_the_own_path()
+    {
+        const string tauri = """{"kite-theme":"carbon","kite-volume":"0.5","kite:minimize-to-tray":"true"}""";
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, tauri);
+        var store = new SettingsStore(Own, Own);
+
+        var (s, source) = store.Load();
+        Assert.Equal(SettingsSource.Imported, source);
+        Assert.Equal("carbon", s.Theme);
+        Assert.Equal(0.5, s.Volume);
+        Assert.True(s.MinimizeToTray);
+        Assert.Equal(tauri, File.ReadAllText(Own + ".kite1")); // the 1.x store is kept beside it
+
+        var (again, againSource) = store.Load();
+        Assert.Equal(SettingsSource.Own, againSource);
+        Assert.Equal(s, again);
+    }
+
+    [Fact]
+    public void A_1x_store_at_the_own_path_is_left_alone_when_it_cannot_be_copied_aside()
+    {
+        const string tauri = """{"kite-theme":"carbon"}""";
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, tauri);
+        Directory.CreateDirectory(Own + ".kite1"); // a folder where the copy should go
+        var errors = new List<string>();
+
+        var (s, source) = new SettingsStore(Own, Own) { OnIoError = (op, _) => errors.Add(op) }.Load();
+        Assert.Equal(SettingsSource.Imported, source);
+        Assert.Equal("carbon", s.Theme);
+        Assert.Equal(tauri, File.ReadAllText(Own));
+        Assert.Equal(["backup"], errors);
+    }
 }
