@@ -11,6 +11,18 @@ public static class LegacyImport
     static readonly string[] ClipQualities = ["low", "med", "high"];
     static readonly int[] ClipLengths = [15, 30, 60];
 
+    /// <summary>True when the text is a 1.x store: a JSON object with a "kite…" key (2.0's own keys are PascalCase).</summary>
+    public static bool IsTauriStore(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.EnumerateObject().Any(p => p.Name.StartsWith("kite", StringComparison.Ordinal));
+        }
+        catch (JsonException) { return false; }
+    }
+
     /// <summary>False when the text is not a JSON object (corrupt or half-written); bad values inside a valid object fall back per key.</summary>
     public static bool TryFromTauriStore(string json, [NotNullWhen(true)] out KiteSettings? settings)
     {
