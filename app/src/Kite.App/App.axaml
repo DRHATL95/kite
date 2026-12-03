@@ -1,43 +1,87 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sys="using:System"
+             xmlns:theming="using:Kite.App.Theming"
              x:Class="Kite.App.App"
              RequestedThemeVariant="Dark">
   <!-- Theme-independent tokens from 1.x's tokens.css. The themed colours are merged in by ThemeService. -->
   <Application.Resources>
-    <FontFamily x:Key="FontDisplay">avares://Kite.App/Assets/Fonts#Chakra Petch, Segoe UI</FontFamily>
-    <FontFamily x:Key="FontSans">avares://Kite.App/Assets/Fonts#Hanken Grotesk, Segoe UI, Roboto</FontFamily>
-    <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#IBM Plex Mono, Cascadia Code, Menlo, Consolas</FontFamily>
+    <FontFamily x:Key="FontDisplay">avares://Kite.App/Assets/Fonts#Instrument Sans, Segoe UI, Roboto</FontFamily>
+    <FontFamily x:Key="FontSans">avares://Kite.App/Assets/Fonts#Instrument Sans, Segoe UI, Roboto</FontFamily>
+    <FontFamily x:Key="FontMono">avares://Kite.App/Assets/Fonts#Space Mono, Cascadia Code, Menlo, Consolas</FontFamily>
 
     <sys:Double x:Key="TextXs">11</sys:Double>
-    <sys:Double x:Key="TextSm">12</sys:Double>
     <sys:Double x:Key="TextBase">14</sys:Double>
-    <sys:Double x:Key="TextLg">17</sys:Double>
-    <sys:Double x:Key="TextXl">22</sys:Double>
-    <sys:Double x:Key="Text2xl">32</sys:Double>
-    <sys:Double x:Key="Text3xl">46</sys:Double>
-
-    <sys:Double x:Key="Space1">4</sys:Double>
-    <sys:Double x:Key="Space2">8</sys:Double>
-    <sys:Double x:Key="Space3">12</sys:Double>
-    <sys:Double x:Key="Space4">16</sys:Double>
-    <sys:Double x:Key="Space5">24</sys:Double>
-    <sys:Double x:Key="Space6">32</sys:Double>
-    <sys:Double x:Key="Space7">48</sys:Double>
 
     <CornerRadius x:Key="RadiusSm">5</CornerRadius>
-    <CornerRadius x:Key="RadiusMd">9</CornerRadius>
-    <CornerRadius x:Key="RadiusLg">14</CornerRadius>
     <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+    <!-- Kite 2.0 radii (README "Radii"). -->
+    <CornerRadius x:Key="R8">8</CornerRadius>
+    <CornerRadius x:Key="R9">9</CornerRadius>
+    <CornerRadius x:Key="R11">11</CornerRadius>
+    <CornerRadius x:Key="R12">12</CornerRadius>
+    <CornerRadius x:Key="R14">14</CornerRadius>
+    <CornerRadius x:Key="R16">16</CornerRadius>
+    <CornerRadius x:Key="R18">18</CornerRadius>
+    <CornerRadius x:Key="R20">20</CornerRadius>
 
     <!-- Pure black behind video: never themed. -->
     <SolidColorBrush x:Key="VideoBg" Color="#000" />
+    <!-- The HUD pill sits straight on the video, which no theme colour describes: its focus ring is Midnight's Text on every theme (a dark ring would vanish on a dark video). -->
+    <SolidColorBrush x:Key="VideoRing" Color="#e7edf6" />
 
     <!-- Console illustration: product colours, theme-independent, as 1.x's tokens.css. -->
     <SolidColorBrush x:Key="ConsoleDark" Color="#14171a" />
     <SolidColorBrush x:Key="ConsoleLight" Color="#e6e6df" />
     <SolidColorBrush x:Key="ConsoleEdge" Color="#3a413a" />
     <SolidColorBrush x:Key="ConsoleEdgeLight" Color="#b9b9b0" />
+
+    <!-- Console art brushes (README "Console art"), theme-independent. GlowOn/GlowStandby are alpha masks laid over
+         the LED colour, so the glow follows the theme's Accent/Warn: Accent .9/.3/0 and Warn .7/.2/0 at 0/.35/1. -->
+    <LinearGradientBrush x:Key="XBody" StartPoint="0%,0%" EndPoint="100%,0%">
+      <GradientStop Offset="0" Color="#0c0f12" />
+      <GradientStop Offset="0.35" Color="#1b1f24" />
+      <GradientStop Offset="0.7" Color="#13161a" />
+      <GradientStop Offset="1" Color="#0a0c0f" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="SBody" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#f3f1eb" />
+      <GradientStop Offset="1" Color="#d4d2ca" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="OneBody" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#1d2126" />
+      <GradientStop Offset="1" Color="#0c0e11" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="Shadow">
+      <GradientStop Offset="0" Color="#bf000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="Reflection" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#0fffffff" />
+      <GradientStop Offset="1" Color="#00ffffff" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="GlowOn">
+      <GradientStop Offset="0" Color="#e6000000" />
+      <GradientStop Offset="0.35" Color="#4d000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="GlowStandby">
+      <GradientStop Offset="0" Color="#b3000000" />
+      <GradientStop Offset="0.35" Color="#33000000" />
+      <GradientStop Offset="1" Color="#00000000" />
+    </RadialGradientBrush>
+    <DrawingBrush x:Key="Dots" TileMode="Tile" DestinationRect="0,0,2.4,2.4" SourceRect="0,0,2.4,2.4">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#050607"><GeometryDrawing.Geometry><EllipseGeometry Center="1.2,1.2" RadiusX="0.6" RadiusY="0.6" /></GeometryDrawing.Geometry></GeometryDrawing>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+    <!-- The Series S vent's lighter dots: 2.6 cell, 0.65 radius. -->
+    <DrawingBrush x:Key="DotsVent" TileMode="Tile" DestinationRect="0,0,2.6,2.6" SourceRect="0,0,2.6,2.6">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#2c3036"><GeometryDrawing.Geometry><EllipseGeometry Center="1.3,1.3" RadiusX="0.65" RadiusY="0.65" /></GeometryDrawing.Geometry></GeometryDrawing>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
   </Application.Resources>
 
   <Application.Styles>
@@ -48,22 +92,29 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="Background" Value="{DynamicResource Bg}" />
     </Style>
-    <!-- Display for headings, mono for kickers and numbers, as 1.x does. -->
+    <!-- Display for headings (Instrument Sans ships static 400/500/600/700: weight via FontWeight), mono for kickers and numbers. -->
     <Style Selector="TextBlock.display">
       <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
-      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="TextBlock.mono">
+    <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
     </Style>
-    <Style Selector="TextBlock.kicker">
+    <!-- Kicker: write the text in uppercase; Avalonia has no text-transform. 0.1em of 11 px. -->
+    <Style Selector="TextBlock.kicker, SelectableTextBlock.kicker">
       <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
       <Setter Property="FontSize" Value="{StaticResource TextXs}" />
-      <Setter Property="LetterSpacing" Value="2.4" />
+      <Setter Property="LetterSpacing" Value="1.1" />
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
     </Style>
     <Style Selector="TextBlock.dim, SelectableTextBlock.dim">
       <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="TextBlock.faint, SelectableTextBlock.faint">
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="TextBlock.body, SelectableTextBlock.body">
+      <Setter Property="Foreground" Value="{DynamicResource TextBody}" />
     </Style>
     <Style Selector="TextBlock.bad, SelectableTextBlock.bad">
       <Setter Property="Foreground" Value="{DynamicResource Bad}" />
@@ -73,12 +124,115 @@
       <Setter Property="Background" Value="{DynamicResource Accent}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
-      <Setter Property="FontVariations" Value="wght=600" />
+      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentPress}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentPress}" />
+    </Style>
+    <!-- Flat button: one Border + ContentPresenter, so every state is a plain property setter on the button itself
+         (Fluent's presenter-level hover brushes don't apply). Background, Foreground, radius and size come from the variant. -->
+    <Style Selector="Button.flat">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <!-- Keyboard focus is the template's own Ring (below): the adorner layer clips a ring drawn outside the control, and Fluent's Accent ring would vanish on an Accent fill. -->
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <!-- Focus ring (Tab / arrow keys only): 2 px, Text, 2 px outside the button; Text contrasts with the surface under it in every theme. Variants set the radius (their own + 4). -->
+    <Style Selector="Button.flat /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+      <Setter Property="CornerRadius" Value="15" />
+    </Style>
+    <Style Selector="Button.flat:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
+    <!-- Every other button (primary, hero, cta, round, rowplay, chrome, cancel, copy, soft, hud, quiet): Fluent's template (one ContentPresenter, so the
+         variants' ContentPresenter#PART_ContentPresenter state styles still apply) plus the same Ring, and no Fluent focus adorner (an Accent ring that vanishes on an Accent fill). -->
+    <Style Selector="Button:not(.flat)">
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <ContentPresenter x:Name="PART_ContentPresenter" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2"
+                    CornerRadius="{TemplateBinding CornerRadius, Converter={x:Static theming:RingRadius.Instance}}" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button:not(.flat) /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button:not(.flat):focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
+    <!-- Small primary (Check, Export, Install, Reveal): 36 px, radius 11, Accent, 13/600. -->
+    <Style Selector="Button.flat.small">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.flat.small:pointerover, Button.flat.small:pressed">
+      <Setter Property="Background" Value="{DynamicResource AccentPress}" />
+    </Style>
+    <Style Selector="Button.flat.small:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+
+    <!-- 40 px round icon buttons (console list header, Settings back): RoundFill (Surface2; Surface + a Border hairline on a light theme), Accent duotone icon, SurfaceHover on hover. -->
+    <Style Selector="Button.round">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="{DynamicResource RoundBorderThickness}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="Background" Value="{DynamicResource RoundFill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.round:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
+    </Style>
+    <!-- Busy (Refresh while a refresh runs): keep the round fill and the Accent icon, which is turning; the disabled state itself is not shown. -->
+    <Style Selector="Button.round:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RoundFill}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RoundBorder}" />
+    </Style>
+    <!-- Large call to action (sign-in screens): full width, radius 14, centred 15 px label. Height is set where it is used. -->
+    <Style Selector="Button.cta">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R14}" />
+      <Setter Property="FontSize" Value="15" />
     </Style>
   </Application.Styles>
 </Application>

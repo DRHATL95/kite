@@ -97,8 +97,6 @@ public sealed class SettingsViewModel : ObservableObject
     public bool IsController => _active == "controller";
     public bool IsAbout => _active == "about";
     public bool IsDiagnostics => _active == "diagnostics";
-    /// <summary>1.x's 640 px reading width; the remap grid takes the full pane.</summary>
-    public double ContentMaxWidth => IsController ? double.PositiveInfinity : 640;
 
     // General
     public bool MinimizeToTray { get => S.MinimizeToTray; set => Save(s => s with { MinimizeToTray = value }); }

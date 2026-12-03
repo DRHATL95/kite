@@ -181,11 +181,11 @@ public sealed class StreamViewModelTests
     }
 
     [Theory]
-    [InlineData(0, "volume-off")]
-    [InlineData(1, "volume-low")]
-    [InlineData(49, "volume-low")]
-    [InlineData(50, "volume-high")]
-    [InlineData(100, "volume-high")]
+    [InlineData(0, "speaker-x-duotone")]
+    [InlineData(1, "speaker-low-duotone")]
+    [InlineData(49, "speaker-low-duotone")]
+    [InlineData(50, "speaker-high-duotone")]
+    [InlineData(100, "speaker-high-duotone")]
     public void Volume_icon_follows_the_level(int pct, string icon)
     {
         Assert.Equal(icon, StreamViewModel.VolumeIcon(pct));

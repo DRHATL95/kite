@@ -1,0 +1,28 @@
+Kite 2.0 fonts.
+
+Instrument Sans (static 400/500/600/700, upright). Source: github.com/Instrument/instrument-sans,
+pinned commit 7fa22308a3d0c94ee2b3cd537a1196b65db34a3e (the commit named in google/fonts
+ofl/instrumentsans/METADATA.pb), directory fonts/ttf/. Each file's git blob SHA-1 was compared with the
+tree at that commit (git trees API) and matched. Statics instead of the variable font because Avalonia 12.2
+ignores FontVariations="wght=..." on it (measured), so FontWeight selects a real face here.
+Medium and SemiBold name their RIBBI family "Instrument Sans Medium"/"Instrument Sans SemiBold"
+(name ID 1) and "Instrument Sans" as typographic family (ID 16); Avalonia resolves all four as "Instrument Sans".
+
+Space Mono. Source: github.com/google/fonts, pinned commit 3be84ecb1cb6f259e6766badc72d86fcb28f5232
+(2026-11-30), directory ofl/. Each file's git blob SHA-1 was compared with the tree at that commit
+(contents API) and matched.
+
+Licence: SIL OFL 1.1, text in the OFL-*.txt files beside the fonts (OFL-instrumentsans.txt has the same
+blob SHA-1 as OFL.txt at the Instrument Sans commit).
+
+file                             git blob sha1                             sha256
+InstrumentSans-Regular.ttf       bd43cf17fcd3923e2c24035c433bf1130701f75f  69fd3f7c467c70c1f73b232812407f688f3d87dd7a801ea7281aa97d29cf53d5
+InstrumentSans-Medium.ttf        1630cd3a2281bf9a7dffabb042f1c017faeb5c29  56ba599d12b7cf2fff4eebf46d29253231b6f49bc5b6ce7733dfbf3d7940bfae
+InstrumentSans-SemiBold.ttf      46f0c3c3905e77cc06ce719b82c1a88fd4d166b9  7151cf505f897e17b4e9b956293b5a60046ec39da3923a8feba29ce86fd14e12
+InstrumentSans-Bold.ttf          3cca3ac90a797f5742dbd51734f73d70fba089da  735badeb8b2046cee6f5e1226412ab6c29db04accbca413af03d70e991dce10d
+SpaceMono-Regular.ttf            1cfa3653dc8ddb7aa9f4ef1c9c581e9516137e6e  95837e182baeeada83368f7748db28357f0a1b75c6b84ff7065b5edf933c8e18
+SpaceMono-Bold.ttf               2c4f2682f915d988e7314544ff7c9e38c8c733f5  405e73d41afb7e5906efce206a326af5c956f38e255f35421c260e861e599c59
+OFL-instrumentsans.txt           26bd2f954bfa282d235370728095db97d8a36f6f  9e27a72ed30eb49a08678f6a5d6ed98ec7ba5368f541637ee0683ec9134ef966
+OFL-spacemono.txt                a72b0a7845bec3214559673ffeba60c816a21841  8e4ee42b2553e1e01504e61cb0d46d148cd8c9e5eacaa3622a7df2d4f2955b9f
+
+Instrument Sans: set weight with FontWeight (Normal/Medium/SemiBold/Bold), never FontVariations.

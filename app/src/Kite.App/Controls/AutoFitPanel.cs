@@ -4,12 +4,12 @@ using Avalonia.Controls;
 namespace Kite.App.Controls;
 
 /// <summary>
-/// 1.x's remap grid, CSS <c>repeat(auto-fit, minmax(280px, 1fr))</c> with a 8/16 px gap: as many
+/// 1.x's remap grid, CSS <c>repeat(auto-fit, minmax(280px, 1fr))</c> with a 6/16 px gap: as many
 /// equal columns as fit at 280 px each (never more than there are children), filling the width.
 /// </summary>
 public sealed class AutoFitPanel : Panel
 {
-    private const double MinColumn = 280, ColumnGap = 16, RowGap = 8;
+    private const double MinColumn = 280, ColumnGap = 16, RowGap = 6;
 
     private int Columns(double width) => double.IsInfinity(width)
         ? Math.Max(1, Children.Count)

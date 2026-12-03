@@ -1,14 +1,15 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Threading;
+using Kite.App.Theming;
 using Kite.App.ViewModels;
 
 namespace Kite.App.Views;
 
-/// <summary>View-only behaviour: auto-hiding the controls bar, immersive layout and cursor, saving the volume on release.</summary>
+/// <summary>View-only behaviour: auto-hiding the controls pill, the immersive cursor, the HUD entrance, saving the volume on release.</summary>
 public partial class StreamView : UserControl
 {
     private static readonly Cursor NoCursor = new(StandardCursorType.None);
@@ -25,6 +26,12 @@ public partial class StreamView : UserControl
         };
         AddHandler(PointerMovedEvent, (_, _) => ShowControls(), RoutingStrategies.Tunnel, handledEventsToo: true);
         Volume.AddHandler(PointerReleasedEvent, (_, _) => _vm?.SaveVolume(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        Entrance.WhenShown(HudPanel, () => Entrance.Run(HudPanel, 0, 260));
+        foreach (var panel in new Control[] { SplashPanel, AudioPanel, HudPanel }) Loops.WhileVisible(panel); // their loops run only while shown
+        // The HUD pill sits beside the controls pill; in a window too narrow for both it rides above it.
+        Bar.SizeChanged += (_, _) => PlaceHud();
+        HudButton.SizeChanged += (_, _) => PlaceHud();
+        SizeChanged += (_, _) => PlaceHud();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -42,6 +49,13 @@ public partial class StreamView : UserControl
         if (e.PropertyName is "" or nameof(StreamViewModel.IsImmersive) or nameof(StreamViewModel.AutoHide)) Apply();
     }
 
+    private void PlaceHud()
+    {
+        if (Bar.Bounds.Width == 0 || HudButton.Bounds.Width == 0) return;
+        var fits = (Bounds.Width - Bar.Bounds.Width) / 2 >= 16 + HudButton.Bounds.Width + 8;
+        HudButton.Margin = new Thickness(0, 0, 16, fits ? 24 : 18 + Bar.Bounds.Height + 8);
+    }
+
     private void ShowControls()
     {
         if (_vm is null) return;
@@ -53,11 +67,6 @@ public partial class StreamView : UserControl
     private void Apply()
     {
         var immersive = _vm?.IsImmersive ?? false;
-        Grid.SetRow(Bar, immersive ? 1 : 2);
-        Bar.HorizontalAlignment = immersive ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        Bar.VerticalAlignment = immersive ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
-        Bar.Margin = immersive ? new(0, 0, 0, 16) : default;
-        Bar.CornerRadius = immersive ? new(8) : default;
         Video.Cursor = immersive ? NoCursor : null;
         if (_vm is null) return;
         if (!_vm.AutoHide)

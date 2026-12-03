@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Kite.App.Theming;
 using Kite.Core.Stream;
 
 namespace Kite.App.Controls;
@@ -12,6 +13,7 @@ public partial class SplashStep : UserControl
     public SplashStep()
     {
         InitializeComponent();
+        Loops.WhileVisible(this);
         Apply(State);
     }
 
@@ -30,5 +32,6 @@ public partial class SplashStep : UserControl
         PseudoClasses.Set(":active", s == StepState.Active);
         PseudoClasses.Set(":pending", s == StepState.Pending);
         PseudoClasses.Set(":na", s == StepState.NotApplicable);
+        StepIcon.Glyph = s switch { StepState.Done => "check-bold", StepState.Active => "circle-notch-bold", _ => "circle-regular" };
     }
 }

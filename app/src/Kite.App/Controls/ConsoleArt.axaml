@@ -1,38 +1,114 @@
-<!-- 1.x's ConsoleArt.svelte: a flat console silhouette per model on a 64×64 box. Bodies keep the
-     product colours; the power ring and dot are Accent, so they follow the theme. -->
+<!-- Detailed console art on a 100x100 box (README "Console art"): Series X, Series S and One X are drawn to the
+     README numbers with the shared brushes in App.axaml. One, One S and Generic keep the 1.x flat silhouettes,
+     scaled x100/64 onto the box. The LED takes its colour and glow from Tone through the Panel's class
+     (on / standby / off); the glow loops only when the window is not in reduced motion. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Kite.App.Controls"
              x:Class="Kite.App.Controls.ConsoleArt"
              IsHitTestVisible="False" Focusable="False">
+  <UserControl.Styles>
+    <Style Selector="Path.led"><Setter Property="Fill" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector="Path.ledring"><Setter Property="Stroke" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector="Path.glow">
+      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+      <Setter Property="OpacityMask" Value="{StaticResource GlowOn}" />
+    </Style>
+    <Style Selector="Panel.standby Path.led"><Setter Property="Fill" Value="{DynamicResource Warn}" /></Style>
+    <Style Selector="Panel.standby Path.ledring"><Setter Property="Stroke" Value="{DynamicResource Warn}" /></Style>
+    <Style Selector="Panel.standby Path.glow">
+      <Setter Property="Fill" Value="{DynamicResource Warn}" />
+      <Setter Property="OpacityMask" Value="{StaticResource GlowStandby}" />
+    </Style>
+    <Style Selector="Panel.off Path.led"><Setter Property="Fill" Value="{DynamicResource ConsoleLedOff}" /></Style>
+    <Style Selector="Panel.off Path.ledring"><Setter Property="Stroke" Value="{DynamicResource ConsoleLedOff}" /></Style>
+    <Style Selector="Panel.off Path.glow"><Setter Property="IsVisible" Value="False" /></Style>
+
+    <!-- On pulses 1 > .55 > 1 over 3.2 s (1.6 s with the "fast" class: the connecting splash), Standby breathes .85 > .45 > .85 over 4.8 s; Off does not move. -->
+    <Style Selector="Window:not(.reduced-motion) c|ConsoleArt.loops:not(.fast) Panel.on Path.glow">
+      <Style.Animations>
+        <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) c|ConsoleArt.fast.loops Panel.on Path.glow">
+      <Style.Animations>
+        <Animation Duration="0:0:1.6" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) c|ConsoleArt.loops Panel.standby Path.glow">
+      <Style.Animations>
+        <Animation Duration="0:0:4.8" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.85" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.45" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.85" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
   <Viewbox>
-    <Panel Width="64" Height="64">
+    <Panel x:Name="Stage" Width="100" Height="100" Classes="on">
       <Canvas x:Name="SeriesX">
-        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="23,5,18,54" RadiusX="4" RadiusY="4" /></Path.Data></Path>
-        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"><Path.Data><EllipseGeometry Center="32,14" RadiusX="6" RadiusY="6" /></Path.Data></Path>
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="32,14" RadiusX="2.3" RadiusY="2.3" /></Path.Data></Path>
+        <Path Fill="{StaticResource Shadow}"><Path.Data><EllipseGeometry Center="50,93" RadiusX="22" RadiusY="2.6" /></Path.Data></Path>
+        <Path Fill="{StaticResource Reflection}"><Path.Data><RectangleGeometry Rect="36,92.4,28,7" /></Path.Data></Path>
+        <Path Fill="{StaticResource XBody}" Stroke="#2a3036" StrokeThickness="0.5"><Path.Data><RectangleGeometry Rect="36,6,28,86" RadiusX="3.5" RadiusY="3.5" /></Path.Data></Path>
+        <Path Fill="{StaticResource Dots}"><Path.Data><RectangleGeometry Rect="37.2,6.8,25.6,4.6" RadiusX="2" RadiusY="2" /></Path.Data></Path>
+        <Path Data="M36.9,12 V89" Stroke="#14ffffff" StrokeThickness="0.7" />
+        <Path Data="M57,44 V76" Stroke="#050607" StrokeThickness="0.9" />
+        <Path Fill="#050607"><Path.Data><RectangleGeometry Rect="40,84,4,1.8" RadiusX="0.4" RadiusY="0.4" /></Path.Data></Path>
+        <Path Fill="#050607"><Path.Data><EllipseGeometry Center="47.5,84.9" RadiusX="0.8" RadiusY="0.8" /></Path.Data></Path>
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="44,20" RadiusX="11" RadiusY="11" /></Path.Data></Path>
+        <Path Classes="ledring" Fill="#0d0f12" StrokeThickness="0.7"><Path.Data><EllipseGeometry Center="44,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="44,20" RadiusX="1.1" RadiusY="1.1" /></Path.Data></Path>
       </Canvas>
       <Canvas x:Name="SeriesS">
-        <Path Fill="{DynamicResource ConsoleLight}" Stroke="{DynamicResource ConsoleEdgeLight}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="14,17,36,30" RadiusX="4" RadiusY="4" /></Path.Data></Path>
-        <Path Fill="{DynamicResource ConsoleDark}"><Path.Data><EllipseGeometry Center="24,32" RadiusX="7" RadiusY="7" /></Path.Data></Path>
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="44,42" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
-      </Canvas>
-      <Canvas x:Name="One">
-        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
-        <Path Data="M32 22 V42" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1" />
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
-      </Canvas>
-      <Canvas x:Name="OneS">
-        <Path Fill="{DynamicResource ConsoleLight}" Stroke="{DynamicResource ConsoleEdgeLight}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+        <Path Fill="{StaticResource Shadow}"><Path.Data><EllipseGeometry Center="50,81" RadiusX="34" RadiusY="3" /></Path.Data></Path>
+        <Path Fill="{StaticResource Reflection}"><Path.Data><RectangleGeometry Rect="16,80.4,68,7" /></Path.Data></Path>
+        <Path Fill="{StaticResource SBody}" Stroke="#b9b9b0" StrokeThickness="0.5"><Path.Data><RectangleGeometry Rect="16,30,68,50" RadiusX="4" RadiusY="4" /></Path.Data></Path>
+        <Path Data="M18,30.7 H82" Stroke="#ffffff" StrokeThickness="0.8" />
+        <Path Fill="#141619"><Path.Data><EllipseGeometry Center="38,55" RadiusX="16" RadiusY="16" /></Path.Data></Path>
+        <Path Fill="{StaticResource DotsVent}"><Path.Data><EllipseGeometry Center="38,55" RadiusX="15" RadiusY="15" /></Path.Data></Path>
+        <Path Stroke="#0a0b0d" StrokeThickness="1"><Path.Data><EllipseGeometry Center="38,55" RadiusX="16" RadiusY="16" /></Path.Data></Path>
+        <Path Fill="#9c9a92"><Path.Data><RectangleGeometry Rect="64,71,4,1.8" RadiusX="0.4" RadiusY="0.4" /></Path.Data></Path>
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="76,72" RadiusX="9" RadiusY="9" /></Path.Data></Path>
+        <Path Fill="#e9e7e0" Stroke="#b0aea6" StrokeThickness="0.5"><Path.Data><EllipseGeometry Center="76,72" RadiusX="2.4" RadiusY="2.4" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="76,72" RadiusX="1" RadiusY="1" /></Path.Data></Path>
       </Canvas>
       <Canvas x:Name="OneX">
-        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,23,50,18" RadiusX="3" RadiusY="3" /></Path.Data></Path>
-        <Path Data="M40 27 H52 M40 31 H52 M40 35 H52" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1" />
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+        <Path Fill="{StaticResource Shadow}"><Path.Data><EllipseGeometry Center="50,69" RadiusX="44" RadiusY="3" /></Path.Data></Path>
+        <Path Fill="{StaticResource Reflection}"><Path.Data><RectangleGeometry Rect="6,68.4,88,7" /></Path.Data></Path>
+        <Path Fill="{StaticResource OneBody}" Stroke="#2a3036" StrokeThickness="0.5"><Path.Data><RectangleGeometry Rect="6,42,88,26" RadiusX="2.5" RadiusY="2.5" /></Path.Data></Path>
+        <Path Data="M8,42.7 H92" Stroke="#17ffffff" StrokeThickness="0.7" />
+        <Path Data="M62,48 H90 M62,51.5 H90 M62,55 H90 M62,58.5 H90 M62,62 H90" Stroke="#06080a" StrokeThickness="1.3" />
+        <Path Data="M22,49 H54" Stroke="#050607" StrokeThickness="0.9" />
+        <Path Fill="#050607"><Path.Data><RectangleGeometry Rect="50,61,4,1.8" RadiusX="0.4" RadiusY="0.4" /></Path.Data></Path>
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="14,55" RadiusX="9" RadiusY="9" /></Path.Data></Path>
+        <Path Classes="ledring" Fill="#0d0f12" StrokeThickness="0.6"><Path.Data><EllipseGeometry Center="14,55" RadiusX="2.4" RadiusY="2.4" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="14,55" RadiusX="1" RadiusY="1" /></Path.Data></Path>
       </Canvas>
-      <Canvas x:Name="Generic">
+      <!-- Fallbacks: the 64x64 shapes, scaled onto the 100 box; the LED gets a glow of the same style. -->
+      <Canvas x:Name="One" RenderTransform="scale(1.5625)" RenderTransformOrigin="0,0">
+        <Path Fill="{DynamicResource ConsoleDark}" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Data="M32 22 V42" Stroke="{DynamicResource ConsoleEdge}" StrokeThickness="1" />
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="14,32" RadiusX="6" RadiusY="6" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="OneS" RenderTransform="scale(1.5625)" RenderTransformOrigin="0,0">
+        <Path Fill="{DynamicResource ConsoleLight}" Stroke="{DynamicResource ConsoleEdgeLight}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="7,22,50,20" RadiusX="3" RadiusY="3" /></Path.Data></Path>
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="14,32" RadiusX="6" RadiusY="6" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="14,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+      </Canvas>
+      <Canvas x:Name="Generic" RenderTransform="scale(1.5625)" RenderTransformOrigin="0,0">
         <Path Fill="{DynamicResource Surface2}" Stroke="{DynamicResource Border}" StrokeThickness="1"><Path.Data><RectangleGeometry Rect="12,22,40,20" RadiusX="4" RadiusY="4" /></Path.Data></Path>
-        <Path Fill="{DynamicResource Accent}"><Path.Data><EllipseGeometry Center="20,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
+        <Path Classes="glow"><Path.Data><EllipseGeometry Center="20,32" RadiusX="6" RadiusY="6" /></Path.Data></Path>
+        <Path Classes="led"><Path.Data><EllipseGeometry Center="20,32" RadiusX="2.2" RadiusY="2.2" /></Path.Data></Path>
       </Canvas>
     </Panel>
   </Viewbox>

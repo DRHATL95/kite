@@ -12,7 +12,7 @@ namespace Kite.App.ViewModels;
 public sealed class MainViewModel : ObservableObject, IDisposable
 {
     private readonly KiteEngine? _engine;
-    private readonly SignInFlow _flow = new();
+    private readonly SignInFlow _flow;
     private readonly RelayCommand _signIn, _tryAgain, _back, _refresh, _openPage, _copy, _dismissBanner;
     private bool _settingsOpen;
     private string _copyLabel = "Copy link";
@@ -46,9 +46,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public StreamViewModel? Stream { get; private set; }
 
     /// <param name="engine">Null when libkite failed to load; every engine command then reports that.</param>
-    public MainViewModel(KiteEngine? engine, UpdateViewModel update)
+    public MainViewModel(KiteEngine? engine, UpdateViewModel update) : this(engine, update, new SignInFlow(), false) { }
+
+    /// <summary>Test seam: starts from the given flow's state, refreshed so the screen shows it.</summary>
+    internal MainViewModel(KiteEngine? engine, UpdateViewModel update, SignInFlow flow) : this(engine, update, flow, true) { }
+
+    private MainViewModel(KiteEngine? engine, UpdateViewModel update, SignInFlow flow, bool refresh)
     {
         _engine = engine;
+        _flow = flow;
         Update = update;
         Toast = new ToastViewModel(path => RevealFile?.Invoke(path));
         _signIn = new(() => Run(_flow.SignInClicked()), () => !_flow.IsBusy);
@@ -66,6 +72,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             () => Run(_flow.SignOutClicked()), CloseSettings, update);
         OpenSettingsCommand = new RelayCommand(OpenSettings);
         if (_engine is not null) _engine.Event += e => Dispatcher.UIThread.Post(() => OnEngineEvent(e));
+        if (refresh) Refresh();
     }
 
     public Screen Screen => _flow.Screen;
@@ -82,14 +89,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string? Error => _flow.Error;
     public bool HasError => _flow.Error is not null;
     public bool IsBusy => _flow.IsBusy;
-    // Exactly one of loading / error / empty / list shows on the console screen (error wins).
+    // Exactly one of loading / error / empty / list shows on the console screen (error wins). A refresh keeps the list; loading is the first load only.
     public bool ShowError => IsConsoles && HasError;
-    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading;
+    public bool ShowLoading => IsConsoles && !HasError && _flow.ConsolesLoading && _flow.Consoles.Count == 0;
     public bool ShowEmpty => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count == 0 && _flow.ShowEmptyConsoles;
-    public bool ShowList => IsConsoles && !HasError && !_flow.ConsolesLoading && _flow.Consoles.Count > 0;
+    public bool ShowList => IsConsoles && !HasError && _flow.Consoles.Count > 0; // stays up while a refresh runs (IsRefreshing)
     public string DisplayName => AppPaths.DisplayName;
     public string CopyLabel { get => _copyLabel; private set => SetField(ref _copyLabel, value); }
     public IReadOnlyList<ConsoleItemViewModel> Consoles { get; private set; } = [];
+    public ConsoleItemViewModel? HeroConsole { get; private set; }
+    public IReadOnlyList<ConsoleItemViewModel> OtherConsoles { get; private set; } = [];
+    public bool HasOtherConsoles => OtherConsoles.Count > 0;
+    /// <summary>A refresh while a list is shown.</summary>
+    public bool IsRefreshing => _flow.ConsolesLoading && Consoles.Count > 0;
 
     public ICommand SignInCommand => _signIn;
     public ICommand TryAgainCommand => _tryAgain;
@@ -134,6 +146,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
+    private IReadOnlyList<XboxConsole>? _consolesSource;
     private bool _swallowClipError;
 
     private void OnEngineEvent(KiteEvent e)
@@ -277,7 +290,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
-        Consoles = _flow.Consoles.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+        if (!ReferenceEquals(_consolesSource, _flow.Consoles)) // a refresh in flight keeps the rows (and their entrance) as they are
+        {
+            _consolesSource = _flow.Consoles;
+            Consoles = _consolesSource.Select(c => new ConsoleItemViewModel(c, Play)).ToList();
+            HeroConsole = Consoles.FirstOrDefault(c => c.Tone == PowerTone.Success) ?? Consoles.FirstOrDefault();
+            OtherConsoles = Consoles.Where(c => c != HeroConsole).ToList();
+        }
         if (!IsConsoles) _settingsOpen = false; // e.g. an unsolicited sign-out: don't reopen after the next sign-in
         Raise(string.Empty); // every property
         _signIn.RaiseCanExecuteChanged();

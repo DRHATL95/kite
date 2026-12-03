@@ -39,6 +39,7 @@ public partial class App : Application
                 updater.InstallAsync, (message, e) => Program.Log.Error(message, e));
             var vm = new MainViewModel(engine, update);
             var window = new MainWindow { DataContext = vm };
+            if (Motion.Reduced) window.Classes.Add("reduced-motion"); // see Motion: loops are declared under :not(.reduced-motion)
             desktop.MainWindow = window;
             vm.OpenUrl = url => window.Launcher.LaunchUriAsync(new Uri(url));
             vm.CopyText = text => window.Clipboard is { } clipboard

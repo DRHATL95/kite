@@ -1,16 +1,69 @@
+<!-- Login, Kite Redesign README "01 Login": two columns (1fr 1fr) with 16 px padding and gap 16. Left: kicker, mark + wordmark, subtitle, the sign-in card and the theme row,
+     vertically centred, entering 40 ms apart (LoginView.axaml.cs). Right: the striped stage with the Series X and its On glow, and the version label. -->
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.LoginView">
-  <StackPanel Spacing="12" MaxWidth="440" VerticalAlignment="Center" HorizontalAlignment="Center">
-    <TextBlock Classes="kicker" Text="CLOUD REMOTE PLAY" HorizontalAlignment="Center" />
-    <TextBlock Classes="display" Text="Kite" FontSize="{StaticResource Text3xl}" LetterSpacing="1.8" HorizontalAlignment="Center" />
-    <TextBlock Classes="dim" Text="Stream your console. Anywhere on your network." HorizontalAlignment="Center" TextWrapping="Wrap" />
-    <TextBlock Text="Sign in with your Microsoft account to discover and connect to your Xbox consoles." TextWrapping="Wrap" TextAlignment="Center" />
-    <TextBlock Classes="dim" Text="Checking saved sign-in…" IsVisible="{Binding IsChecking}" HorizontalAlignment="Center" />
-    <Button Classes="primary" Content="Sign in to Xbox" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalAlignment="Center" />
-    <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" HorizontalAlignment="Center" />
-    <!-- Theme picker, discoverable from the first screen, as in 1.x. -->
-    <StackPanel Spacing="12" Margin="0,12,0,0" HorizontalAlignment="Center">
-      <TextBlock Classes="kicker" Text="THEME" HorizontalAlignment="Center" />
-      <controls:ThemeSwitcher Variant="dots" />
-    </StackPanel>
-  </StackPanel>
+  <UserControl.Resources>
+    <!-- The stage's soft Accent glow: Accent at 8% under this mask (CSS "45% 45% at 50% 52%", clear at 70%). -->
+    <RadialGradientBrush x:Key="StageGlowMask" Center="50%,52%" GradientOrigin="50%,52%" RadiusX="45%" RadiusY="45%">
+      <GradientStop Offset="0" Color="#ff000000" />
+      <GradientStop Offset="0.7" Color="#00000000" />
+    </RadialGradientBrush>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- The kicker's dot pulses 1 > .55 > 1 over 3.2 s, not under reduced motion. -->
+    <Style Selector="Window:not(.reduced-motion) .loops Ellipse.pulse">
+      <Style.Animations>
+        <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Margin="16">
+    <!-- The column is at most 380 wide (the card's max), left-aligned. -->
+    <Grid Grid.Column="0" Margin="48,0" VerticalAlignment="Center">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="380" /></Grid.ColumnDefinitions>
+      <StackPanel Spacing="22">
+        <StackPanel x:Name="Kicker" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+          <Ellipse Classes="pulse" Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+          <TextBlock Classes="kicker" Text="CLOUD REMOTE PLAY" LetterSpacing="2.2" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel x:Name="Wordmark" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Left">
+          <controls:KiteMark Width="56" Height="56" VerticalAlignment="Center" />
+          <TextBlock Classes="display" Text="Kite" FontSize="52" LineHeight="52" LetterSpacing="-1.56" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="Subtitle" Classes="dim" Text="Stream your console. Anywhere on your network." FontSize="17" LineHeight="25.5" MaxWidth="340" TextWrapping="Wrap" HorizontalAlignment="Left" />
+        <Border x:Name="SignInCard" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R20}" Padding="22">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="dim" Text="Sign in with your Microsoft account to discover and connect to your Xbox consoles." LineHeight="21.7" TextWrapping="Wrap" />
+            <Button Classes="primary cta" Height="48" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <controls:Icon Glyph="sign-in-bold" Size="18" VerticalAlignment="Center" />
+                <TextBlock Text="Sign in to Xbox" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <TextBlock Classes="dim" Text="Checking saved sign-in…" IsVisible="{Binding IsChecking}" HorizontalAlignment="Center" Margin="0,14" />
+            <TextBlock Classes="bad" Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="13" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <!-- Theme picker, discoverable from the first screen, as in 1.x. -->
+        <StackPanel x:Name="ThemeRow" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
+          <TextBlock Classes="mono faint" Text="THEME" FontSize="10" LetterSpacing="2" VerticalAlignment="Center" />
+          <controls:ThemeSwitcher Variant="dots" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Column="1" Background="{DynamicResource StageStripes}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R20}" ClipToBounds="True">
+      <Panel>
+        <Border Background="{DynamicResource Accent}" Opacity="0.08" OpacityMask="{StaticResource StageGlowMask}" IsHitTestVisible="False" />
+        <Viewbox StretchDirection="DownOnly" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <controls:ConsoleArt Model="SeriesX" Tone="Success" Width="360" Height="360" />
+        </Viewbox>
+        <TextBlock Classes="mono faint" Text="{Binding Settings.Version}" FontSize="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,18" />
+      </Panel>
+    </Border>
+  </Grid>
 </UserControl>

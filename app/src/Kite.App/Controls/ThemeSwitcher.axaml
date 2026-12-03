@@ -1,22 +1,33 @@
-<!-- 1.x's ThemeSwitcher.svelte: "chips" (18 px swatch + label, Settings) or "dots" (22 px swatch, Login). -->
+<!-- 1.x's ThemeSwitcher.svelte: "chips" (18 px swatch + label, Settings) or "dots" (18 px swatch with a hairline, Login). -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Kite.App.Controls.ThemeSwitcher"
-             AutomationProperties.Name="Theme">
+             AutomationProperties.Name="Theme" ClipToBounds="False">
   <UserControl.Styles>
     <Style Selector="RadioButton.theme-opt">
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="ClipToBounds" Value="False" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusPill}"
-                  Padding="{TemplateBinding Padding}">
-            <ContentPresenter Content="{TemplateBinding Content}" />
-          </Border>
+          <Panel>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusPill}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter Content="{TemplateBinding Content}" />
+            </Border>
+            <Border x:Name="Ring" IsHitTestVisible="False" Margin="-4" BorderThickness="2" CornerRadius="{StaticResource RadiusPill}" />
+          </Panel>
         </ControlTemplate>
       </Setter>
     </Style>
+    <!-- Keyboard focus (Tab / arrow keys): a 2 px Text ring 2 px outside the pill or disc. -->
+    <Style Selector="RadioButton.theme-opt /template/ Border#Ring">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="RadioButton.theme-opt:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True" /></Style>
     <!-- Active: a double ring around the swatch, bg then accent. -->
     <Style Selector="RadioButton.theme-opt:checked Border.ring-outer">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -28,21 +39,24 @@
       <Setter Property="RenderTransform" Value="scale(1.12)" />
     </Style>
 
+    <!-- README "05": 34 px pills with a 22 px swatch inset 6 (no ring); active is a 1 px Accent border on Accent .10, inactive a 1 px Border. -->
     <Style Selector="RadioButton.chip">
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="2,2,12,2" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="5,0,13,0" />
     </Style>
     <Style Selector="RadioButton.chip:pointerover">
       <Setter Property="Background" Value="{DynamicResource Surface2}" />
       <Setter Property="BorderBrush" Value="{DynamicResource TextDim}" />
     </Style>
     <Style Selector="RadioButton.chip:checked">
+      <Setter Property="Background" Value="{DynamicResource AccentTint10}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="RadioButton.chip TextBlock">
-      <Setter Property="FontSize" Value="{StaticResource TextSm}" />
-      <Setter Property="FontVariations" Value="wght=500" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
