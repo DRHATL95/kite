@@ -23,6 +23,7 @@ public class KeyMapTests
     [Theory]
     [InlineData("Escape", true)]
     [InlineData("Backquote", true)]
+    [InlineData("F11", true)]
     [InlineData("KeyW", false)]
     [InlineData("W", false)]
     public void App_keys_are_not_forwarded(string key, bool app) => Assert.Equal(app, KeyMap.IsAppKey(key));
