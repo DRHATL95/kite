@@ -72,26 +72,31 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Preview_defaults_to_nightly_for_new_and_imported_settings()
+    public void A_new_install_follows_stable() =>
+        Assert.Equal("stable", new SettingsStore(Own, Legacy).Load().Settings.UpdateChannel);
+
+    // A 1.x nightly user reaches 2.0 through the nightly feed and must stay on nightly; a stable user on stable.
+    [Theory]
+    [InlineData("nightly")]
+    [InlineData("stable")]
+    public void Import_keeps_the_1x_update_channel(string channel)
     {
-        SettingsStore Preview() => new(Own, Legacy) { DefaultChannel = AppPaths.DefaultUpdateChannel };
-
-        Assert.Equal("nightly", Preview().Load().Settings.UpdateChannel); // new install
-
-        WriteLegacy("""{"kite-theme":"carbon","kite:update-channel":"stable"}""");
-        var (imported, source) = Preview().Load();
-        Assert.Equal(SettingsSource.Imported, source);
-        Assert.Equal("nightly", imported.UpdateChannel);
-        Assert.Equal("carbon", imported.Theme);
-        Assert.Equal("nightly", Preview().Load().Settings.UpdateChannel); // and it was saved that way
+        WriteLegacy($$"""{"kite-theme":"carbon","kite:update-channel":"{{channel}}"}""");
+        var store = new SettingsStore(Own, Legacy);
+        Assert.Equal(channel, store.Load().Settings.UpdateChannel);
+        Assert.Equal(channel, store.Load().Settings.UpdateChannel); // and it was saved that way
     }
 
-    [Fact]
-    public void Preview_keeps_an_explicit_saved_stable()
+    [Theory]
+    [InlineData("nightly")]
+    [InlineData("stable")]
+    public void Import_at_the_own_path_keeps_the_1x_update_channel(string channel)
     {
-        var store = new SettingsStore(Own, Legacy) { DefaultChannel = AppPaths.DefaultUpdateChannel };
-        store.Save(new KiteSettings { UpdateChannel = "stable" });
-        Assert.Equal("stable", store.Load().Settings.UpdateChannel);
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, $$"""{"kite-theme":"carbon","kite:update-channel":"{{channel}}"}""");
+        var store = new SettingsStore(Own, Own);
+        Assert.Equal(channel, store.Load().Settings.UpdateChannel);
+        Assert.Equal(channel, store.Load().Settings.UpdateChannel);
     }
 
     [Fact]

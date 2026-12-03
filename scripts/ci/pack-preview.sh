@@ -155,7 +155,7 @@ main() {
 
   # dotnet vpk resolves the local tool manifest from app/
   (cd "$root/app" && dotnet vpk "[$os]" pack \
-    --packId io.github.drhatl95.kite.preview --packVersion "$version" --packTitle "Kite Preview" \
+    --packId io.github.drhatl95.kite --packVersion "$version" --packTitle "Kite" \
     --packDir "$pub" --runtime "$rid" --mainExe "$mainexe" --icon "$icon" --outputDir "$out" \
     --exclude '.*\.(pdb|dbg)$')  # vpk's default excludes .pdb only; NativeAOT's Linux .dbg is ~58 MB
 

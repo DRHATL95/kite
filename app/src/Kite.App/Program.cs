@@ -18,7 +18,6 @@ internal static class Program
     // The one settings file handle: every save goes through UpdateSettings.
     static readonly SettingsStore Store = new(AppPaths.SettingsFile, AppPaths.LegacyFile)
     {
-        DefaultChannel = AppPaths.DefaultUpdateChannel,
         OnIoError = (op, e) => Log.Error($"settings {op} failed", e),
         OnBackedUp = path => Log.Info($"unreadable settings file backed up to {path}"),
     };
