@@ -239,10 +239,16 @@ public sealed class SettingsStoreTests : IDisposable
         Directory.CreateDirectory(Own + ".kite1"); // a folder where the copy should go
         var errors = new List<string>();
 
-        var (s, source) = new SettingsStore(Own, Own) { OnIoError = (op, _) => errors.Add(op) }.Load();
+        var store = new SettingsStore(Own, Own) { OnIoError = (op, _) => errors.Add(op) };
+        var (s, source) = store.Load();
         Assert.Equal(SettingsSource.Imported, source);
         Assert.Equal("carbon", s.Theme);
         Assert.Equal(tauri, File.ReadAllText(Own));
         Assert.Equal(["backup"], errors);
+
+        // The first save still keeps the 1.x store, through the corrupt-file backup.
+        Assert.True(store.Save(s));
+        Assert.Equal(tauri, File.ReadAllText(Own + ".unreadable"));
+        Assert.Equal("carbon", store.Load().Settings.Theme);
     }
 }

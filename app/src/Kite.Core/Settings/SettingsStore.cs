@@ -28,7 +28,8 @@ public sealed class SettingsStore(string ownFile, string legacyFile)
     /// first save writes the own file.
     /// An own file that is itself a 1.x store (2.0 installed under the 1.x identifier, so both use one path)
     /// is imported in place: copied to <c>&lt;ownFile&gt;.kite1</c>, then replaced. If that copy fails the
-    /// imported values are returned and the file is left as it was, so the import retries next launch.
+    /// imported values are returned and the file is left for the first save, which copies it to
+    /// <c>&lt;ownFile&gt;.unreadable</c> first, as for a corrupt own file.
     /// Never throws.
     /// </summary>
     public (KiteSettings Settings, SettingsSource Source) Load()
@@ -50,6 +51,7 @@ public sealed class SettingsStore(string ownFile, string legacyFile)
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         OnIoError?.Invoke("backup", e);
+                        _backupPending = true; // the first save must not overwrite the only copy of the 1.x store
                         return (inPlace, SettingsSource.Imported);
                     }
                     Save(inPlace);
