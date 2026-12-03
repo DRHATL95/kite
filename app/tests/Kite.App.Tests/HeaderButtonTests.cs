@@ -29,8 +29,20 @@ public sealed class HeaderButtonTests
         return SKBitmap.Decode(ms.ToArray());
     }
 
+    // Rendering the five states takes ~8 s and every test only reads pixels, so each theme is rendered once per run.
+    private static readonly Dictionary<string, (Dictionary<string, SKBitmap> Shots, Point Origin)> Rendered = [];
+
+    private static (Dictionary<string, SKBitmap> Shots, Point Origin) States(string theme)
+    {
+        lock (Rendered)
+        {
+            if (!Rendered.TryGetValue(theme, out var states)) Rendered[theme] = states = RenderStates(theme);
+            return states;
+        }
+    }
+
     // One full-window frame per state of the Refresh button (Settings beside it stays normal, as the reference), plus where Refresh sits.
-    private static (Dictionary<string, SKBitmap> Shots, Point Origin) States(string theme) => RenderHost.Run(() =>
+    private static (Dictionary<string, SKBitmap> Shots, Point Origin) RenderStates(string theme) => RenderHost.Run(() =>
     {
         Theming.ThemeService.Apply(theme);
         var view = new ConsoleListView();
