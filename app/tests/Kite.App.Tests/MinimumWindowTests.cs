@@ -54,11 +54,14 @@ public sealed class MinimumWindowTests
     });
 
     // A card screen is clipped when its card is shorter than it wants to be; find the smallest window height (steps of 4) at which it is not.
+    // Fitting at MinHeight is all the tests need (one render); the scan (~50 renders) runs only to report the height a failing card needs.
     private static int RequiredHeight(Func<Control> make, Func<object> data, bool banner)
     {
         var natural = Show(make, data, MinWidth, 1400, false, (v, _) => v.FindControl<Control>("Card")!.Bounds.Height);
+        bool Fits(int h) => Show(make, data, MinWidth, h, banner, (v, _) => v.FindControl<Control>("Card")!.Bounds.Height >= natural - 0.5);
+        if (Fits(MinHeight)) return MinHeight;
         for (var h = 400; h <= 1000; h += 4)
-            if (Show(make, data, MinWidth, h, banner, (v, _) => v.FindControl<Control>("Card")!.Bounds.Height >= natural - 0.5)) return h;
+            if (Fits(h)) return h;
         return int.MaxValue;
     }
 
@@ -74,13 +77,12 @@ public sealed class MinimumWindowTests
     [Fact]
     public void The_login_column_fits_the_minimum_with_the_update_banner()
     {
+        bool Fits(int h) => Show(() => new LoginView(), Fixtures.LoginError, MinWidth, h, true, (v, _) =>
+            v.FindControl<Control>("Kicker")!.TranslatePoint(new Point(0, 0), v)!.Value.Y >= 0
+            && v.FindControl<Control>("ThemeRow")!.TranslatePoint(new Point(0, 40), v)!.Value.Y <= v.Bounds.Height);
+        if (Fits(MinHeight)) return; // the scan below only reports the height needed when it does not fit
         for (var h = 400; h <= 1000; h += 4)
-        {
-            var fits = Show(() => new LoginView(), Fixtures.LoginError, MinWidth, h, true, (v, _) =>
-                v.FindControl<Control>("Kicker")!.TranslatePoint(new Point(0, 0), v)!.Value.Y >= 0
-                && v.FindControl<Control>("ThemeRow")!.TranslatePoint(new Point(0, 40), v)!.Value.Y <= v.Bounds.Height);
-            if (fits) { Assert.True(h <= MinHeight, $"the login column (with an error and the update banner) needs {h} px of window height, the minimum is {MinHeight}"); return; }
-        }
+            if (Fits(h)) { Assert.True(h <= MinHeight, $"the login column (with an error and the update banner) needs {h} px of window height, the minimum is {MinHeight}"); return; }
         Assert.Fail("the login column never fits");
     }
 }
