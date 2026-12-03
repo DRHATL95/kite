@@ -251,4 +251,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(tauri, File.ReadAllText(Own + ".unreadable"));
         Assert.Equal("carbon", store.Load().Settings.Theme);
     }
+
+    [Fact]
+    public void Own_file_missing_a_key_keeps_that_key_default()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, """{"Theme":"carbon"}""");
+        Assert.Equal(new KiteSettings().Volume, new SettingsStore(Own, Legacy).Load().Settings.Volume);
+    }
 }
