@@ -1,304 +1,361 @@
 name: release
 
-# Nightly: every push to dev    -> rolling "nightly" release on THIS repo
-#          (version <target>-nightly.<run_number>).
-# Stable:  pushing a v* tag      -> permanent vX.Y.Z archive + rolling "stable".
+# Kite 2.0: the Avalonia app (app/), packed with Velopack.
+#   push to dev    -> nightly   (version <KiteVersion>-nightly.<run>)
+#   tag vX.Y.Z     -> stable    (version X.Y.Z)
+#   pull request   -> build only, nothing is published
 #
-# Branch model: dev (nightly source) -> staging (soak/integration, no build) ->
-#               main (release; tag vX.Y.Z on main to cut stable).
+# Two things are published per channel:
+#   - the 2.0 feeds: one release per OS (feed-<nightly|stable>-<win|linux>), read by 2.0's own updater.
+#     One OS failing leaves the other OS's feed and packages untouched.
+#   - the 1.x handoff: latest.json on the rolling "nightly"/"stable" release, read by every 1.x install.
+#     It offers the Windows bridge (scripts/ci/kite-bridge.nsi, which empties 1.x's folder and runs the
+#     2.0 setup) and the 2.0 AppImage (1.x's updater replaces its AppImage file with it), both signed
+#     with 1.x's updater key. Published only when the Windows build succeeded; Linux is optional, as before.
 #
-# Two jobs:
-#   - linux-appimage: GitHub-hosted Ubuntu 24.04, builds the native-webrtc AppImage.
-#   - release: the SELF-HOSTED runner, cross-compiles the Windows installer via
-#     cargo-xwin, collects the AppImage, and publishes both.
-# The publish job runs even when the AppImage job fails, and then ships Windows only.
-# Releases are published to THIS repo's own GitHub Releases (public), so the
-# in-app updater can read latest.json + binaries anonymously. Auth uses the
-# built-in GITHUB_TOKEN (contents: write) — no cross-repo PAT.
+# Only the publish job holds a token that can write or the 1.x signing key: contents: write, GITHUB_TOKEN,
+# TAURI_SIGNING_PRIVATE_KEY, behind the kite-preview environment. PRECONDITION: that environment requires
+# the repo owner's approval, and its deployment refs must allow branch dev and, before the first stable,
+# tag pattern v*. A missing environment is auto-created UNPROTECTED on first use, and publish would run ungated.
+#
+# Actions are pinned to full commit SHAs (tag in the trailing comment), because this workflow
+# builds the payloads the app auto-updates from. Dependabot (github-actions) bumps the pins.
 on:
   push:
     branches: [dev]
     tags: ['v*']
+    paths:
+      - 'app/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/ci/**'
+      - '.github/workflows/release.yml'
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'app/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/ci/**'
+      - '.github/workflows/release.yml'
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  linux-appimage:
-    # GitHub-hosted on purpose. The AppImage bundles the build image's GTK, and the
-    # video underlay needs GTK >= 3.24.41: an AppImage built on Ubuntu 22.04 (GTK
-    # 3.24.33, the self-hosted runner's OS) was black until a manual resize, and the
-    # same source built on 24.04 was not (measured 2026-11-16). The cost is a glibc
-    # 2.39 floor, so the AppImage does not run on Ubuntu 22.04 / Debian 12.
-    name: linux AppImage (native-webrtc)
-    runs-on: ubuntu-24.04
+  windows:
+    name: build (windows)
+    runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
+      # First, so a malformed v tag fails in seconds, not after the FFmpeg build.
+      - name: Compute version + channel
+        id: v
+        shell: bash
+        run: bash scripts/ci/version.sh >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # Keeps the compiled cargo-tauri between runs (it lives in ~/.cargo/bin).
-          cache-bin: true
+          dotnet-version: 10.0.x
+      # Same FFmpeg cache (and key), LLVM and vswhere steps as ci.yml's dotnet-windows job.
+      - name: Restore FFmpeg (MSVC) cache
+        id: ffmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\kite-ffmpeg
+          key: kite-ffmpeg-msvc-${{ runner.os }}-${{ hashFiles('scripts/ci/build-ffmpeg-msvc.*') }}
+      - name: Build FFmpeg (MSVC, LGPL, H.264 decode only)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          mkdir C:\ffmpeg-src
+          curl -fsSL -o C:\ffmpeg-src\ffmpeg-7.1.5.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz || exit /b 1
+          call scripts\ci\build-ffmpeg-msvc.cmd /c/ffmpeg-src/ffmpeg-7.1.5.tar.xz /c/kite-ffmpeg
+      # vswhere on PATH: the NativeAOT publish finds the MSVC linker through it.
+      - name: Point the build at FFmpeg and libclang
+        shell: bash
+        run: |
+          vsdir='C:\Program Files (x86)\Microsoft Visual Studio\Installer'
+          vs="$("$(cygpath -u "$vsdir")/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')"
+          {
+            echo "FFMPEG_DIR=C:\\kite-ffmpeg"
+            echo "LIBCLANG_PATH=$vs\\VC\\Tools\\LLVM\\x64\\bin"
+          } >> "$GITHUB_ENV"
+          {
+            echo 'C:\kite-ffmpeg\bin'
+            echo "$vsdir"
+          } >> "$GITHUB_PATH"
+      - name: dotnet publish (NativeAOT, win-x64)
+        shell: bash
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: dotnet publish app/src/Kite.App -c Release -r win-x64 -warnaserror -p:Version="$VERSION" -o pkg/publish
+      - name: Pack (Velopack)
+        shell: bash
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: bash scripts/ci/pack.sh win "$VERSION" pkg/publish pkg/out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kite-win
+          if-no-files-found: error
+          retention-days: 3
+          path: pkg/out
 
+  linux:
+    # ubuntu-24.04, not -latest: the glibc 2.39 floor is the same as 1.x's AppImage (release.yml).
+    name: build (linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # First, so a malformed v tag fails in seconds, not after the FFmpeg build.
       - name: Compute version + channel
         id: v
         run: bash scripts/ci/version.sh >> "$GITHUB_OUTPUT"
-
-      - name: Install GTK + audio build deps
-        # WebKitGTK is pinned because the AppImage bundles whatever this installs.
-        # 0ubuntu0.24.04.2 (2026-11-17, no security content) switched NVIDIA to WebKit's
-        # SHM transport, and WebKitWebProcess then segfaults in NVIDIA's EGL on window
-        # close (measured 2026-11-26). .1 carries the same security fixes. Bump on
-        # purpose, and test the AppImage on NVIDIA before you do.
-        env:
-          WEBKIT_VER: 2.52.6-0ubuntu0.24.04.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      # ci.yml's dotnet-linux packages, minus the distro libav*-dev: FFmpeg comes from
+      # build-ffmpeg.sh below (LGPL, NVDEC), and a distro copy on the box could only be linked by mistake.
+      # Plus what the NativeAOT publish and the packaging need: clang, zlib1g-dev, patchelf,
+      # libfuse2t64 (AppImage), file (check-elf.sh). Dead-mirror workaround as in ci.yml.
+      - name: Install native media + GTK build deps
         run: |
           APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
-          sudo apt-get $APT_OPTS update
-          sudo apt-get $APT_OPTS install -y --no-install-recommends --allow-downgrades \
-            pkg-config libclang-dev libssl-dev libopus-dev libasound2-dev \
-            libgtk-3-dev libayatana-appindicator3-dev \
-            librsvg2-dev patchelf libfuse2t64 file \
-            libwebkit2gtk-4.1-dev=$WEBKIT_VER libwebkit2gtk-4.1-0=$WEBKIT_VER \
-            gir1.2-webkit2-4.1=$WEBKIT_VER \
-            libjavascriptcoregtk-4.1-dev=$WEBKIT_VER libjavascriptcoregtk-4.1-0=$WEBKIT_VER \
-            gir1.2-javascriptcoregtk-4.1=$WEBKIT_VER
-          got="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
-          [ "$got" = "$WEBKIT_VER" ] || { echo "::error::bundled WebKitGTK is $got, pinned $WEBKIT_VER"; exit 1; }
-
-      - name: Build FFmpeg (LGPL, H.264 decode only)
-        # Not the distro's: that one is GPL-configured and would be bundled into the
-        # AppImage. See the script for the pinned version and checksum.
-        # Deliberately NOT cached (preview.yml and ci.yml cache theirs): shipped 1.x
-        # artifacts stay hermetic, built fresh from the pinned tarball on every release.
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
+          for attempt in 1 2 3; do
+            sudo timeout 240 apt-get $APT_OPTS update && break
+            echo "::warning::apt-get update stalled or failed (attempt $attempt of 3), retrying"
+            sudo rm -rf /var/lib/apt/lists/*
+          done
+          pkgs=(
+            pkg-config libclang-dev libssl-dev
+            libopus-dev libasound2-dev libudev-dev
+            libgtk-3-dev libwebkit2gtk-4.1-dev
+            libayatana-appindicator3-dev librsvg2-dev
+            clang zlib1g-dev patchelf libfuse2t64 file
+          )
+          # Download first, bounded and retried: a mirror that trickles stalls apt-get install the same way it
+          # stalls update (93 MB took 20 min on 2026-12-02 against ~1 min normally), and Acquire::*::Timeout never fires.
+          # Partial downloads are kept, so a retry resumes; the install itself then needs no network.
+          for attempt in 1 2 3; do
+            sudo timeout 300 apt-get $APT_OPTS install -y --no-install-recommends --download-only "${pkgs[@]}" && break
+            echo "::warning::apt-get download stalled or failed (attempt $attempt of 3), retrying"
+            [ "$attempt" = 3 ] && exit 1
+          done
+          sudo apt-get $APT_OPTS install -y --no-install-recommends "${pkgs[@]}"
+      # The build takes minutes; its output only changes when the script does (the script pins
+      # the FFmpeg and nv-codec-headers versions and SHA-256s, so its hash covers them). /opt is
+      # root-owned and the cache action runs as the runner user, so hand the prefix to that user
+      # first; the build below still runs under sudo and writes into it.
+      - name: Prepare the FFmpeg prefix
+        run: sudo install -d -o "$(id -un)" /opt/kite-ffmpeg
+      - name: Restore FFmpeg (Linux) cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/kite-ffmpeg
+          key: kite-ffmpeg-linux-${{ runner.os }}-${{ hashFiles('scripts/ci/build-ffmpeg.sh') }}
+      # Not gated on the cache hit: on a hit the script finds .kite-ffmpeg-version matching its
+      # stamp and exits before any apt or download work, and a stale prefix is rebuilt.
+      - name: Build FFmpeg (LGPL, H.264 decode, NVDEC)
         run: sudo bash scripts/ci/build-ffmpeg.sh /opt/kite-ffmpeg
-
-      - name: Build frontend
-        working-directory: ui
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile
-          pnpm run build
-
-      - name: Install the Tauri CLI
-        run: command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli --locked --version "^2"
-
-      - name: Tauri build (signed AppImage, native-webrtc)
+      - name: dotnet publish (NativeAOT, linux-x64)
         env:
-          # pkg-config finds the LGPL FFmpeg for the build; the loader path lets the
-          # bundler copy it into the AppImage.
+          VERSION: ${{ steps.v.outputs.version }}
+          FFMPEG_DIR: /opt/kite-ffmpeg
           PKG_CONFIG_PATH: /opt/kite-ffmpeg/lib/pkgconfig
-          LD_LIBRARY_PATH: /opt/kite-ffmpeg/lib
-        run: |
-          printf '{"version":"%s"}' "${{ steps.v.outputs.version }}" > ci-version.json
-          cargo tauri build --bundles appimage --features native-webrtc --config ci-version.json
-          # Fail here, not at publish, if a distro FFmpeg ever sneaks into the bundle.
-          app="target/release/bundle/appimage/Kite_${{ steps.v.outputs.version }}_amd64.AppImage"
-          test -f "$app" && test -f "$app.sig"
-          want="$(basename "$(readlink -f /opt/kite-ffmpeg/lib/libavcodec.so)" | cut -d. -f1-3)"
-          "$app" --appimage-extract >/dev/null
-          found="$(find squashfs-root -name 'libavcodec.so*' -printf '%f\n' | sort -u | tr '\n' ' ')"
-          echo "bundled libavcodec: ${found:-none} (want ${want})"
-          case " $found" in *" ${want}"*) ;; *) echo "::error::AppImage does not bundle ${want}"; exit 1 ;; esac
-          # The bundler downloads parts of the AppImage. A failed download once packed a
-          # CDN error page as AppRun.wrapped (nightly from #188); it was signed and
-          # shipped, and every launch died. Both must be real executables.
-          bash scripts/ci/check-elf.sh squashfs-root/AppRun.wrapped squashfs-root/usr/bin/kite
-
+        run: dotnet publish app/src/Kite.App -c Release -r linux-x64 -warnaserror -p:Version="$VERSION" -o pkg/publish
+      # pack.sh also fails when liblibkite.so links no FFmpeg from inside publishDir.
+      - name: Pack (Velopack AppImage)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: bash scripts/ci/pack.sh linux "$VERSION" pkg/publish pkg/out
+      # #191: a failed bundler download once shipped an error page as an executable. The AppImage
+      # and what it was built from must all be ELF. Glob unmatched -> file fails -> job fails.
+      - name: Check the AppImage and its executables are ELF
+        run: bash scripts/ci/check-elf.sh pkg/out/*.AppImage pkg/publish/Kite.App pkg/publish/liblibkite.so
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-appimage
+          name: kite-linux
           if-no-files-found: error
           retention-days: 3
-          path: |
-            target/release/bundle/appimage/*.AppImage
-            target/release/bundle/appimage/*.AppImage.sig
+          path: pkg/out
 
-  release:
-    needs: linux-appimage
-    # Publish Windows even when the AppImage job failed (BUILD_LINUX below turns
-    # every Linux step off in that case); only a cancelled run skips publishing.
-    if: ${{ !cancelled() }}
-    runs-on: [self-hosted, Linux, X64]
+  publish:
+    name: publish (feeds + 1.x handoff)
+    needs: [windows, linux]
+    # Runs when only one OS built; skipped for pull requests and when the run was cancelled.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: kite-preview
+    permissions:
+      contents: write
     env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      XWIN_ACCEPT_LICENSE: "1"
-      APPIMAGE_EXTRACT_AND_RUN: "1"
       RELEASES_REPO: ${{ github.repository }}
-      # 'true' only when the linux-appimage job produced an AppImage. It gates every
-      # Linux step below, so a broken Linux build degrades to a Windows-only release
-      # (latest.json simply has no linux entry) instead of blocking it.
-      # History: Linux was off until 2026-11-16 because WebKitGTK renders WebRTC
-      # video black; the gate was "the AppImage has to actually render video". It
-      # did, with the native-webrtc engine, on Fedora 45 / KDE Wayland / NVIDIA.
-      # Not covered by that test: X11 sessions and non-NVIDIA GPUs.
-      BUILD_LINUX: ${{ needs.linux-appimage.result == 'success' && 'true' || 'false' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history + tags so the changelog step can diff against the
-          # previous commit/tag. The default shallow clone (depth 1) would make
-          # `git log <range>` and `git describe --tags` produce nothing.
+          # Full history + tags so the notes can diff against the previous commit/tag.
           fetch-depth: 0
-
-      # Build deps (GTK/WebKit, AppImage tooling, rust, node, gh, nsis, etc.) are
-      # provisioned on the self-hosted runner by scripts/runner/setup-ct106.sh,
-      # not installed per-build — the non-root `ghrunner` can't `sudo apt` anyway.
+      # Computed here, not taken from a build job's outputs: those are missing when that job failed.
       - name: Compute version + channel
         id: v
-        shell: bash
         run: bash scripts/ci/version.sh >> "$GITHUB_OUTPUT"
-
-      - name: Build frontend
-        # Run from ui/ so corepack reads the pinned pnpm from ui/package.json's
-        # packageManager field (the repo root has no package.json, so running from
-        # there would let corepack fall back to `latest` — which needs newer node).
-        working-directory: ui
-        run: |
-          # pnpm's lockfile records all platform variants of the rolldown native
-          # binding, so one committed pnpm-lock.yaml resolves on Linux here and on
-          # Windows locally. --frozen-lockfile makes the lockfile authoritative.
-          corepack enable
-          pnpm install --frozen-lockfile
-          pnpm run build
-
-      - name: Tauri cross-build (signed NSIS for Windows x64)
-        shell: bash
-        run: |
-          printf '{"version":"%s"}' "${{ steps.v.outputs.version }}" > ci-version.json
-          cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc \
-            --bundles nsis --config ci-version.json
-
-      - name: Fetch the AppImage built by the linux-appimage job
-        if: env.BUILD_LINUX == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-appimage
-          path: target/release/bundle/appimage
-
-      - name: Stage artifacts
-        shell: bash
-        run: |
-          v='${{ steps.v.outputs.version }}'
-          mkdir -p dist
-          cp "target/x86_64-pc-windows-msvc/release/bundle/nsis/Kite_${v}_x64-setup.exe"     "dist/kite_${v}_x64-setup.exe"
-          cp "target/x86_64-pc-windows-msvc/release/bundle/nsis/Kite_${v}_x64-setup.exe.sig" "dist/kite_${v}_x64-setup.exe.sig"
-          if [ "${BUILD_LINUX}" = "true" ]; then
-            cp "target/release/bundle/appimage/Kite_${v}_amd64.AppImage"     "dist/kite_${v}_amd64.AppImage"
-            cp "target/release/bundle/appimage/Kite_${v}_amd64.AppImage.sig" "dist/kite_${v}_amd64.AppImage.sig"
-          fi
-
-      - name: Build latest.json
-        shell: bash
-        run: |
-          VERSION='${{ steps.v.outputs.version }}'
-          POINTER='${{ steps.v.outputs.pointer_tag }}'
-          # Asset URLs point at the rolling pointer release on this repo.
-          base="https://github.com/${RELEASES_REPO}/releases/download/${POINTER}"
-          export VERSION
-          # Linux entry only when enabled; make-latest-json.sh omits it when the
-          # LINUX_* vars are empty, producing a valid Windows-only manifest.
-          LINUX_SIG_FILE=""; LINUX_URL=""
-          if [ "${BUILD_LINUX}" = "true" ]; then
-            LINUX_SIG_FILE="dist/kite_${VERSION}_amd64.AppImage.sig"
-            LINUX_URL="${base}/kite_${VERSION}_amd64.AppImage"
-          fi
-          PUB_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-          NOTES='${{ steps.v.outputs.name }}' \
-          WIN_SIG_FILE="dist/kite_${VERSION}_x64-setup.exe.sig" \
-          WIN_URL="${base}/kite_${VERSION}_x64-setup.exe" \
-          LINUX_SIG_FILE="$LINUX_SIG_FILE" \
-          LINUX_URL="$LINUX_URL" \
-          bash scripts/ci/make-latest-json.sh > dist/latest.json
-          cat dist/latest.json
-
       - name: Build release notes (changelog)
-        id: notes
-        shell: bash
+        if: ${{ steps.v.outputs.publish == 'true' }}
         env:
-          # All github context passed via env (not inlined into the script) so
-          # commit data can never be interpreted as shell. git log reads commit
-          # subjects straight into the notes file — they are never evaluated.
+          # All github context goes through env, never inline in the script, so commit
+          # data can never be interpreted as shell.
           VERSION: ${{ steps.v.outputs.version }}
           IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
           SHA: ${{ github.sha }}
           BEFORE: ${{ github.event.before }}
         run: |
-          mkdir -p dist
           ZERO=0000000000000000000000000000000000000000
           if [ "$IS_TAG" = "true" ]; then
             # Stable: diff from the previous v* tag (omit range if this is the first).
             PREV="$(git describe --tags --abbrev=0 --match 'v*' "${SHA}^" 2>/dev/null || true)"
             RANGE="${PREV:+${PREV}..}${SHA}"
-            HEADER="Stable release v${VERSION}${PREV:+ — changes since ${PREV}}"
-          else
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$ZERO" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             # Nightly: diff exactly the commits this push introduced.
-            if [ -n "$BEFORE" ] && [ "$BEFORE" != "$ZERO" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-              RANGE="${BEFORE}..${SHA}"
-            else
-              RANGE="${SHA}~20..${SHA}"
-            fi
-            HEADER="Rolling nightly built from dev — ${VERSION}"
+            RANGE="${BEFORE}..${SHA}"
+          else
+            RANGE="${SHA}~20..${SHA}"
           fi
+          HEADER="Kite ${VERSION}"
           {
             echo "$HEADER"
             echo
             echo "### What's changed"
-            git log --no-merges --pretty=format:'- %s (%h)' "$RANGE" 2>/dev/null \
+            git log --no-merges --pretty='- %s (%h)' "$RANGE" -- app crates scripts/ci .github/workflows/release.yml 2>/dev/null \
               || echo "- see commit history"
             echo
-          } > dist/notes.md
-          [ -s dist/notes.md ] || echo "$HEADER" > dist/notes.md
-          echo "---- release notes ----"; cat dist/notes.md
-
-      - name: Publish release + assets (to this repo's GitHub Releases)
-        shell: bash
+          } > notes.md
+          echo "---- release notes ----"; cat notes.md
+      # A job that failed or was skipped has no artifact; its release is left as it was.
+      - name: Fetch the Windows packages
+        if: ${{ steps.v.outputs.publish == 'true' && needs.windows.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kite-win
+          path: kite-win
+      - name: Fetch the Linux packages
+        if: ${{ steps.v.outputs.publish == 'true' && needs.linux.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kite-linux
+          path: kite-linux
+      - name: Publish the feeds (one release per OS)
+        if: ${{ steps.v.outputs.publish == 'true' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ steps.v.outputs.channel }}
+          WIN_RESULT: ${{ needs.windows.result }}
+          LINUX_RESULT: ${{ needs.linux.result }}
         run: |
-          VERSION='${{ steps.v.outputs.version }}'
-          POINTER='${{ steps.v.outputs.pointer_tag }}'
-          ARCHIVE='${{ steps.v.outputs.archive_tag }}'
-          RELEASE_NAME='${{ steps.v.outputs.name }}'
-          PRERELEASE='${{ steps.v.outputs.prerelease }}'
-          source scripts/ci/github-release.sh
-
-          assets=(
-            "kite_${VERSION}_x64-setup.exe"
-            "kite_${VERSION}_x64-setup.exe.sig"
-          )
-          if [ "${BUILD_LINUX}" = "true" ]; then
-            assets+=(
-              "kite_${VERSION}_amd64.AppImage"
-              "kite_${VERSION}_amd64.AppImage.sig"
-            )
-          fi
-
-          # Update the rolling pointer IN PLACE: ensure release -> upload binaries
-          # (clobber) -> swap latest.json LAST -> prune stale assets. Never delete
-          # the release, so its latest.json is never missing.
-          ensure_release "$POINTER" "$RELEASE_NAME" "$PRERELEASE" dist/notes.md
-          for f in "${assets[@]}"; do
-            replace_asset "$POINTER" "dist/$f"
+          fail=0
+          for os in win linux; do
+            case "$os" in win) result="$WIN_RESULT" ;; linux) result="$LINUX_RESULT" ;; esac
+            if [ "$result" != success ]; then
+              echo "::warning::$os build was $result; feed-$CHANNEL-$os is left unchanged"
+              continue
+            fi
+            # One OS failing to publish must not stop the other, but the job still fails.
+            bash scripts/ci/publish-feed.sh "feed-$CHANNEL-$os" "kite-$os" notes.md || fail=1
           done
-          replace_asset "$POINTER" "dist/latest.json"
-          prune_channel_assets "$POINTER" "$VERSION"
+          exit $fail
 
-          # Stable also gets a permanent vX.Y.Z archive (binaries only).
-          if [ -n "$ARCHIVE" ]; then
-            create_archive_release "$ARCHIVE" "$RELEASE_NAME" dist/notes.md
-            for f in "${assets[@]}"; do
-              replace_asset "$ARCHIVE" "dist/$f"
+      # ── 1.x handoff ─────────────────────────────────────────────────────────────────────────────────
+      # After the feeds, so a 1.x install that moves to 2.0 finds its feed already there.
+      - name: Build the Windows bridge
+        id: bridge
+        if: ${{ steps.v.outputs.publish == 'true' && needs.windows.result == 'success' }}
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends nsis
+          mkdir -p handoff
+          makensis -V2 -DSETUP=kite-win/io.github.drhatl95.kite-win-Setup.exe \
+            -DOUT="handoff/kite_${VERSION}_x64-setup.exe" scripts/ci/kite-bridge.nsi
+          file "handoff/kite_${VERSION}_x64-setup.exe" | grep -q 'PE32' \
+            || { echo "::error::the bridge is not a Windows executable"; exit 1; }
+          if [ "$LINUX_RESULT" = success ]; then
+            cp kite-linux/io.github.drhatl95.kite.AppImage "handoff/kite_${VERSION}_amd64.AppImage"
+          fi
+      # 1.x checks every update against this key (minisign, via tauri-plugin-updater). The CLI that signs
+      # is the one 1.x was always signed with; cache-bin keeps it compiled between runs.
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        if: ${{ steps.bridge.outcome == 'success' }}
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ steps.bridge.outcome == 'success' }}
+        with:
+          shared-key: tauri-cli
+          cache-bin: true
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      - name: Sign the handoff with the 1.x updater key
+        if: ${{ steps.bridge.outcome == 'success' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          command -v cargo-tauri >/dev/null 2>&1 || cargo install tauri-cli --locked --version =2.12.5
+          for f in handoff/*.exe handoff/*.AppImage; do
+            [ -f "$f" ] || continue
+            cargo tauri signer sign "$f"
+            test -s "$f.sig"
+          done
+      - name: Publish latest.json (1.x installs move to 2.0)
+        if: ${{ steps.bridge.outcome == 'success' }}
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          CHANNEL: ${{ steps.v.outputs.channel }}
+        run: |
+          source scripts/ci/github-release.sh
+          base="https://github.com/${RELEASES_REPO}/releases/download/${CHANNEL}"
+          LINUX_SIG_FILE=""; LINUX_URL=""
+          if [ -f "handoff/kite_${VERSION}_amd64.AppImage" ]; then
+            LINUX_SIG_FILE="handoff/kite_${VERSION}_amd64.AppImage.sig"
+            LINUX_URL="${base}/kite_${VERSION}_amd64.AppImage"
+          fi
+          PUB_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" NOTES="Kite ${VERSION}" \
+          WIN_SIG_FILE="handoff/kite_${VERSION}_x64-setup.exe.sig" \
+          WIN_URL="${base}/kite_${VERSION}_x64-setup.exe" \
+          LINUX_SIG_FILE="$LINUX_SIG_FILE" LINUX_URL="$LINUX_URL" VERSION="$VERSION" \
+          bash scripts/ci/make-latest-json.sh > handoff/latest.json
+          cat handoff/latest.json
+
+          if [ "$CHANNEL" = stable ]; then name="v${VERSION}"; pre=false; else name="Nightly ${VERSION}"; pre=true; fi
+          # Update the rolling release IN PLACE: binaries (clobber) -> latest.json LAST -> prune stale assets.
+          # Never delete the release, so its latest.json is never missing.
+          ensure_release "$CHANNEL" "$name" "$pre" notes.md
+          for f in handoff/kite_*; do replace_asset "$CHANNEL" "$f"; done
+          replace_asset "$CHANNEL" handoff/latest.json
+          prune_channel_assets "$CHANNEL" "$VERSION"
+
+          # Stable also gets a permanent vX.Y.Z release with the 2.0 installers.
+          if [ "$CHANNEL" = stable ]; then
+            create_archive_release "v${VERSION}" "$name" notes.md
+            for f in kite-win/io.github.drhatl95.kite-win-Setup.exe kite-linux/io.github.drhatl95.kite.AppImage; do
+              if [ -f "$f" ]; then replace_asset "v${VERSION}" "$f"; fi
             done
           fi

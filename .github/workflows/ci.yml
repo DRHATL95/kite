@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 # Per ref: a new push to a PR (or to dev) cancels the superseded run instead of letting
-# it burn runner minutes (the windows jobs are 8-19 min each). Not shared with preview.yml, which deliberately never cancels.
+# it burn runner minutes (the windows jobs are 8-19 min each). Not shared with release.yml, which deliberately never cancels.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -233,8 +233,7 @@ jobs:
           dotnet-version: 10.0.x
       # The build takes ~5 min and its output only changes when the script does (the script
       # pins the FFmpeg version and tarball SHA-256, so its hash covers both). Same key as
-      # preview.yml's windows job: a push to dev there seeds this cache for every PR into dev.
-      # release.yml deliberately has no such cache: shipped 1.x artifacts are built fresh.
+      # release.yml's windows job: a push to dev there seeds this cache for every PR into dev.
       - name: Restore FFmpeg (MSVC) cache
         id: ffmpeg
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

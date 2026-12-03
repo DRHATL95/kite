@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Pack a NativeAOT publish of Kite.App into a Velopack release (Kite Preview).
+# Pack a NativeAOT publish of Kite.App into a Velopack release.
 #
-#   scripts/ci/pack-preview.sh <win|linux> <version> <publishDir> <outDir>
+#   scripts/ci/pack.sh <win|linux> <version> <publishDir> <outDir>
 #
 # publishDir is the output of:
 #   dotnet publish app/src/Kite.App -c Release -r <win-x64|linux-x64> -p:Version=<version> -o <publishDir>
@@ -21,7 +21,7 @@ VPK_SHA512='NZ9I8Fbwlz4bHPlxvWeGKx3TXCEUf4AdPHhUHidppgM3CKVt1bGAHHrdBjCjY0S1uokp
 # Linux needs: patchelf, ldd.
 set -euo pipefail
 
-die() { echo "pack-preview: $*" >&2; exit 1; }
+die() { echo "pack: $*" >&2; exit 1; }
 
 b64sha512() { openssl dgst -sha512 -binary "$1" | base64 | tr -d '\n'; }
 
@@ -80,7 +80,7 @@ check_win_deps() {
   vc_imports "$1"
   for d in $VC_IMPORTS; do
     if [ -z "$(find "$1" -maxdepth 1 -iname "$d" -print -quit)" ]; then
-      echo "pack-preview: imported but missing from $1: $d" >&2; missing=1
+      echo "pack: imported but missing from $1: $d" >&2; missing=1
     else
       echo "dependency ok: $d is in publishDir"
     fi
@@ -121,12 +121,12 @@ bundle_linux_libs() {
   shopt -u nullglob
   out="$(env -u LD_LIBRARY_PATH ldd "$pub/liblibkite.so")"
   echo "$out"
-  if grep -q 'not found' <<<"$out"; then echo "pack-preview: ldd reports unresolved libraries" >&2; bad=1; fi
+  if grep -q 'not found' <<<"$out"; then echo "pack: ldd reports unresolved libraries" >&2; bad=1; fi
   # no libav line at all (libkite built without FFmpeg) would make the loop below pass without checking anything
-  grep -qE "$LINUX_FFMPEG_RE" <<<"$out" || { echo "pack-preview: ldd of liblibkite.so lists no libav*/libsw* library" >&2; bad=1; }
+  grep -qE "$LINUX_FFMPEG_RE" <<<"$out" || { echo "pack: ldd of liblibkite.so lists no libav*/libsw* library" >&2; bad=1; }
   local real; real="$(realpath "$pub")"
   while read -r path; do
-    case "$(dirname "$(realpath "$path")")" in "$real") ;; *) echo "pack-preview: FFmpeg lib resolves outside publishDir: $path" >&2; bad=1;; esac
+    case "$(dirname "$(realpath "$path")")" in "$real") ;; *) echo "pack: FFmpeg lib resolves outside publishDir: $path" >&2; bad=1;; esac
   done < <(sed -nE 's/^[[:space:]]*[^ ]+ => (\/[^ ]+) .*/\1/p' <<<"$out" | grep -E "$LINUX_FFMPEG_RE" || true)
   return $bad
 }
@@ -155,7 +155,7 @@ main() {
 
   # dotnet vpk resolves the local tool manifest from app/
   (cd "$root/app" && dotnet vpk "[$os]" pack \
-    --packId io.github.drhatl95.kite.preview --packVersion "$version" --packTitle "Kite Preview" \
+    --packId io.github.drhatl95.kite --packVersion "$version" --packTitle "Kite" \
     --packDir "$pub" --runtime "$rid" --mainExe "$mainexe" --icon "$icon" --outputDir "$out" \
     --exclude '.*\.(pdb|dbg)$')  # vpk's default excludes .pdb only; NativeAOT's Linux .dbg is ~58 MB
 

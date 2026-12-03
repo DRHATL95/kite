@@ -9,10 +9,10 @@ public sealed class UpdateFeedTests
 
     public static TheoryData<string, string, string> Feeds => new()
     {
-        { "nightly", "windows", Base + "preview-nightly-win" },
-        { "nightly", "linux", Base + "preview-nightly-linux" },
-        { "stable", "windows", Base + "preview-stable-win" },
-        { "stable", "linux", Base + "preview-stable-linux" },
+        { "nightly", "windows", Base + "feed-nightly-win" },
+        { "nightly", "linux", Base + "feed-nightly-linux" },
+        { "stable", "windows", Base + "feed-stable-win" },
+        { "stable", "linux", Base + "feed-stable-linux" },
     };
 
     static OSPlatform Os(string name) => name == "windows" ? OSPlatform.Windows : OSPlatform.Linux;
@@ -27,7 +27,7 @@ public sealed class UpdateFeedTests
     [InlineData("beta")]
     [InlineData("NIGHTLY")]
     public void Unknown_channel_uses_stable(string channel) =>
-        Assert.Equal(Base + "preview-stable-win", UpdateFeed.Url(channel, OSPlatform.Windows));
+        Assert.Equal(Base + "feed-stable-win", UpdateFeed.Url(channel, OSPlatform.Windows));
 
     [Fact]
     public void Mac_has_no_feed() =>
