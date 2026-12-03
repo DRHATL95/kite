@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# GitHub release helpers (gh CLI), sourced by the publish step. Publishes
-# CROSS-REPO to the public releases repo so the updater can read assets
-# anonymously while the code repo stays private.
-# Requires env: RELEASES_REPO (owner/name), GH_TOKEN (PAT with contents:write
-# on RELEASES_REPO). gh + jq are preinstalled on the runner.
+# GitHub release helpers (gh CLI), sourced by the publish step. Publishes to the
+# GitHub Releases of RELEASES_REPO (the workflow sets it to its own repo, which is
+# public, so the updater reads assets anonymously).
+# Requires env: RELEASES_REPO (owner/name), GH_TOKEN (the workflow's GITHUB_TOKEN with
+# contents: write on that job). gh + jq are preinstalled on the runner.
 set -euo pipefail
 : "${RELEASES_REPO:?}"; : "${GH_TOKEN:?}"
 
@@ -54,4 +54,16 @@ prune_channel_assets() {
 create_archive_release() {
   gh release create "$1" --repo "$RELEASES_REPO" --title "$2" --notes-file "$3" >/dev/null
   echo "created archive release: $1"
+}
+
+# prune_except <tag> <dir> — delete every asset of <tag> that has no same-named file in <dir>.
+# Run AFTER the feed upload, so the release always holds what the feed points at.
+prune_except() {
+  local tag="$1" dir="$2" name
+  while IFS= read -r name; do
+    [ -z "$name" ] && continue
+    [ -f "$dir/$name" ] && continue
+    gh release delete-asset "$tag" "$name" --repo "$RELEASES_REPO" -y >/dev/null || true
+    echo "pruned: $name"
+  done < <(gh release view "$tag" --repo "$RELEASES_REPO" --json assets -q '.assets[].name')
 }

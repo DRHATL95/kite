@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kite.App.ViewModels"
+        xmlns:views="using:Kite.App.Views"
+        xmlns:controls="using:Kite.App.Controls"
+        xmlns:core="using:Kite.Core"
+        x:Class="Kite.App.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/kite.ico"
+        Title="{x:Static core:AppPaths.DisplayName}" Width="1280" Height="720" MinWidth="880" MinHeight="600">
+  <DockPanel>
+    <!-- Above every screen except the stream, so the video never shifts mid-game. -->
+    <Border DockPanel.Dock="Top" IsVisible="{Binding !IsStream}">
+      <controls:UpdateBanner DataContext="{Binding Update}" />
+    </Border>
+    <Panel>
+      <!-- Window backdrop: Bg→Bg2 wash and the top glow. Off while streaming. -->
+      <Border Background="{DynamicResource AtmosphereWash}" IsHitTestVisible="False" IsVisible="{Binding !IsStream}" />
+      <Border Background="{DynamicResource AtmosphereGlow}" IsHitTestVisible="False">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="!IsStream" />
+            <Binding Path="!IsFailed" />
+          </MultiBinding>
+        </Border.IsVisible>
+      </Border>
+      <!-- Sign-in failed: the Bad tint replaces the Accent glow. -->
+      <Border Background="{DynamicResource AtmosphereGlowBad}" IsHitTestVisible="False" IsVisible="{Binding IsFailed}" />
+      <views:LoginView IsVisible="{Binding IsLogin}" />
+      <views:WaitingView IsVisible="{Binding IsWaiting}" />
+      <views:SignInFailedView IsVisible="{Binding IsFailed}" />
+      <!-- Disabled under Settings, so focus can't reach the list behind the overlay. -->
+      <views:ConsoleListView IsVisible="{Binding IsConsoles}" IsEnabled="{Binding !SettingsOpen}" />
+      <Panel IsVisible="{Binding SettingsOpen}">
+        <views:SettingsView DataContext="{Binding Settings}" />
+      </Panel>
+      <!-- Stream-scoped: the view (and its GL context) exists only while Stream is set; detaching runs OnOpenGlDeinit. -->
+      <ContentControl Content="{Binding Stream}">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:StreamViewModel">
+            <views:StreamView />
+          </DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+      <!-- Above every screen, bottom centre. -->
+      <controls:ToastHost DataContext="{Binding Toast}" />
+    </Panel>
+  </DockPanel>
+</Window>

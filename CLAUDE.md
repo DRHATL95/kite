@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Kite is a desktop application for streaming Xbox consoles via Microsoft's cloud Remote Play service, built with Rust and Tauri. It implements the same protocol as [Greenlight](https://github.com/unknownskl/greenlight): OAuth device-code auth, the xHome REST API for session setup, and browser-side WebRTC for media. Developed on Windows, targeting cross-platform (Linux/macOS/Windows).
+Kite is a desktop application for streaming Xbox consoles via Microsoft's cloud Remote Play service, built with Rust and Tauri. It implements the same protocol as [Greenlight](https://github.com/unknownskl/greenlight): OAuth authorization-code auth with PKCE, the xHome REST API for session setup, and browser-side WebRTC for media. Developed on Windows, targeting cross-platform (Linux/macOS/Windows).
 
 ## Build & Run
 
@@ -33,7 +33,7 @@ pnpm --dir ui run build
 cargo tauri build
 
 # Run Rust tests
-cargo test
+cargo test --workspace
 
 # Override the default Azure app client ID
 $env:XBOX_CLIENT_ID = "your-client-id-here"
@@ -79,8 +79,8 @@ the whole set builds**. On Windows/macOS the feature pulls just `str0m`, `opus`,
 | `rust-native-webrtc` | ubuntu-latest | `native-webrtc` | all ten, plus the three gated examples |
 
 The Linux job installs the FFmpeg/GTK/ALSA/Opus dev packages it needs, then runs
-`cargo clippy --all-targets --features native-webrtc -- -D warnings` and
-`cargo test --features native-webrtc`. `--all-targets` is load-bearing: the
+`cargo clippy --workspace --all-targets --features native-webrtc -- -D warnings` and
+`cargo test --workspace --features native-webrtc`. `--all-targets` is load-bearing: the
 `rtc_spike` / `render_spike` / `render_live` examples are `required-features` gated and
 would otherwise never compile. `tests/rtc_e2e.rs` self-skips without `XBOX_E2E=1`.
 
@@ -163,9 +163,10 @@ Releases are built by **GitHub Actions** (`.github/workflows/release.yml`) on a
 - **Gotchas**: every `dev` push — even docs-only — produces a new nightly and an
   update prompt; `main`/`staging` pushes build nothing (stable is tag-cut on
   `main`). macOS is still build-from-source. The GitHub **default branch is
-  `main`**; `.github/dependabot.yml` pins `target-branch: dev` for all three
-  ecosystems (cargo, npm, github-actions) so dependency-update PRs land on `dev`
-  (not the default) and flow through the normal release path.
+  `main`**, and `.github/dependabot.yml` sets no `target-branch`, so every
+  Dependabot PR (version and security) opens against `main`. Anything merged
+  there must be merged back into `dev` before the next promotion, or `dev` stops
+  merging cleanly into `main` (see pitfall 8).
 
 > **Important — the frontend does NOT auto-rebuild.** There is no Tauri CLI / dev server
 > here, and `tauri.conf.json` has no `devUrl`. After changing anything under `ui/src/`, run
@@ -209,32 +210,46 @@ variable directly. (NVIDIA users who want to keep native Wayland can instead try
 
 ### How It Works
 
-1. **OAuth device-code auth** (`src/auth.rs`): User clicks "Sign in". App requests a device code from Microsoft, displays it with a verification URL. Polls until the user completes sign-in in their browser. Chains tokens: Microsoft Access Token → Xbox Live Token → XSTS token (audience: `gssv`).
+1. **OAuth authorization-code auth with PKCE** (`crates/kite-core/src/auth.rs`, `start_auth_code_flow`): User clicks "Sign in". App starts a loopback redirect listener and opens the Microsoft authorize URL in the browser; the redirect delivers the code and the app exchanges it. Nothing is typed by the user. Chains tokens: Microsoft Access Token → Xbox Live Token → XSTS token (audience: `gssv`).
 
-2. **Token storage** (`src/token_store.rs`): XSTS and refresh tokens are persisted in the OS keychain (Windows Credential Manager / macOS Keychain / Linux Secret Service) so users stay logged in across sessions.
+2. **Token storage** (`crates/kite-core/src/token_store.rs`): XSTS and refresh tokens are persisted in the OS keychain (Windows Credential Manager / macOS Keychain / Linux Secret Service) so users stay logged in across sessions.
 
-3. **Console discovery** (`src/xhome.rs`): Calls `GET /v2/login/user` on the xHome REST API with the XSTS token. Returns the list of consoles associated with the account. There is no local network discovery; everything is cloud-only.
+3. **Console discovery** (`crates/kite-core/src/xhome.rs`): Calls `GET /v2/login/user` on the xHome REST API with the XSTS token. Returns the list of consoles associated with the account. There is no local network discovery; everything is cloud-only.
 
-4. **Session creation** (`src/xhome.rs`): `POST /v5/sessions/home/{serverId}/play` creates a streaming session. The response includes an SDP offer from Xbox and `keepAlivePulseInSeconds`.
+4. **Session creation** (`crates/kite-core/src/xhome.rs`): `POST /v5/sessions/home/{serverId}/play` creates a streaming session. The response includes an SDP offer from Xbox and `keepAlivePulseInSeconds`.
 
 5. **WebRTC in the browser** (`ui/src/lib/connection/`): The frontend creates an `RTCPeerConnection`, sets the remote SDP offer, generates an SDP answer, and sends it back via `POST /{sessionPath}/sdp`. ICE candidates are exchanged via `POST /{sessionPath}/ice`. Four data channels are opened: `chat`, `control`, `message`, `input`. Video and audio flow as WebRTC media tracks. The `ConnectionManager` class orchestrates the full session lifecycle.
 
 6. **Keepalive** (`ui/src/lib/connection/ConnectionManager.ts`): The session stays alive by sending a keepalive both on the WebRTC data channel and to the xHome API at the interval specified by `keepAlivePulseInSeconds` (with a 2-second safety margin, minimum 5 seconds).
 
-7. **Clipping (opt-in)** (`ui/src/lib/clip/`): When enabled, an `EncodedTap` taps the console's already-encoded H.264 + Opus off the WebRTC receivers via **Insertable Streams** (`encodedInsertableStreams`) — no re-encode, so it never disturbs the live stream (the receiver transform always re-enqueues; a tap error can never break playback). On Clip it slices from the last keyframe, transcodes audio Opus→AAC with WebCodecs, and ships the encoded frames to Rust (`save_clip` → `src/clip.rs`), which remuxes them into a native fast-start **MP4** (H.264 + AAC) with `muxide`. Falls back to a HW-H.264 `MediaRecorder` (`ClipBuffer`) when Insertable Streams are unavailable. A/V is aligned on a shared wall-clock origin (a small residual, audio slightly behind video, is expected — likely AAC encoder priming).
+7. **Clipping (opt-in)** (`ui/src/lib/clip/`): When enabled, an `EncodedTap` taps the console's already-encoded H.264 + Opus off the WebRTC receivers via **Insertable Streams** (`encodedInsertableStreams`) — no re-encode, so it never disturbs the live stream (the receiver transform always re-enqueues; a tap error can never break playback). On Clip it slices from the last keyframe, transcodes audio Opus→AAC with WebCodecs, and ships the encoded frames to Rust (`save_clip` → `crates/kite-core/src/clip.rs`), which remuxes them into a native fast-start **MP4** (H.264 + AAC) with `muxide`. Falls back to a HW-H.264 `MediaRecorder` (`ClipBuffer`) when Insertable Streams are unavailable. A/V is aligned on a shared wall-clock origin (a small residual, audio slightly behind video, is expected — likely AAC encoder priming).
 
 ### Module Structure
 
-### Rust Backend (`src/`)
+### Rust Backend (`src/` and `crates/kite-core/`)
+
+The repo root is a Cargo workspace. The root package `kite` is the Tauri app; the engine
+(auth, token store, xHome, `rtc/`, clip) lives in `crates/kite-core` and is re-exported
+from `src/lib.rs`, so `kite::rtc`, `kite::auth` etc. still resolve. Both packages have a
+`native-webrtc` feature; the app's turns on the engine's. Pass `--workspace` to
+`cargo test` and `cargo clippy`, or the crates under `crates/` are skipped.
+
+`crates/libkite` is the engine behind a C ABI (a `cdylib`) for the Kite 2.0 Avalonia
+frontend; the Tauri app does not use it. Its header `crates/libkite/include/kite.h` is
+generated by cbindgen and checked in: a test fails when it is stale (regenerate with
+`KITE_UPDATE_HEADER=1 cargo test -p libkite --test header`). Streaming through it needs
+its `native-webrtc` feature, which also pulls `gilrs` to read controllers (on Linux that
+needs `libudev-dev`; on Windows it uses XInput, so Xbox-compatible pads only); `cargo run -p libkite --features native-webrtc --example
+headless` streams without a window when `XBOX_E2E=1`.
 
 | File | Purpose |
 |------|---------|
 | `src/main.rs` | Tauri entry point; registers all Tauri commands |
-| `src/auth.rs` | OAuth device-code flow, token chain, `check_auth_status` |
-| `src/xhome.rs` | xHome REST API client: login, list consoles, create session, SDP/ICE exchange, keepalive |
-| `src/token_store.rs` | OS keychain read/write for XSTS and refresh tokens |
-| `src/clip.rs` | Clip payload parser + H.264/AAC remux to a native MP4 via `muxide` |
-| `src/error.rs` | `XboxError` enum with `thiserror` |
+| `crates/kite-core/src/auth.rs` | OAuth authorization-code (PKCE) flow, token chain, `check_auth_status` |
+| `crates/kite-core/src/xhome.rs` | xHome REST API client: login, list consoles, create session, SDP/ICE exchange, keepalive |
+| `crates/kite-core/src/token_store.rs` | OS keychain read/write for XSTS and refresh tokens |
+| `crates/kite-core/src/clip.rs` | Clip payload parser + H.264/AAC remux to a native MP4 via `muxide` |
+| `crates/kite-core/src/error.rs` | `XboxError` enum with `thiserror` |
 
 ### Frontend (`ui/src/`) — Svelte 5 + TypeScript + Vite
 
@@ -257,8 +272,8 @@ The frontend is a Svelte 5 app built with Vite. Production output goes to `ui/di
 
 ### Tauri Commands (src/main.rs)
 
-- `start_xbox_auth()` — initiates device code flow, returns `{ user_code, verification_uri }`
-- `complete_xbox_auth(device_code)` — polls until auth completes, stores tokens
+- `start_xbox_auth()` — starts the authorization-code flow, returns the authorize URL to open in the browser
+- `take_auth_flow_error()` — the app polls this alongside `check_auth_status` while awaiting sign-in; returns and clears a failed flow's error
 - `check_auth_status()` — returns `bool`; true if valid tokens exist
 - `discover_xhome_consoles()` — returns JSON array of consoles from xHome API
 - `create_xhome_session(console_id)` — creates session, returns SDP offer + session path + `keepAlivePulseInSeconds`
@@ -294,13 +309,13 @@ The frontend is a Svelte 5 app built with Vite. Production output goes to `ui/di
 5. **Frontend rebuild** — Tauri embeds frontend files at compile time. After changing any file under `ui/src/`, run `pnpm --dir ui run build` (regenerates `ui/dist`), then `cargo clean -p kite && cargo run` so the new assets are re-embedded. Nothing rebuilds the frontend automatically — there is no Tauri CLI / `tauri dev` in this project.
 6. **Edition 2024** — requires Rust 1.85+. Run `rustup update stable` if the build fails with edition errors.
 7. **`glib` RUSTSEC-2024-0429 can't be fixed here** — the advisory wants `glib >= 0.20`, but `glib` comes in via `gtk` 0.18, and **`gtk` 0.18.2 is the final release of that crate** (unmaintained; upstream says "use gtk4 instead"). Tauri's own Linux backend (`wry`/`tao`) pulls the same GTK3 stack, so removing our optional `gtk` dep changes nothing. It needs Tauri to move to GTK4. Impact is limited: it's a crash-class unsoundness, the GTK deps are `cfg(target_os = "linux")` so the shipped Windows binary never compiles `glib`, and the Linux AppImage (shipped since 1.3.0) does compile it, so Linux users are exposed to that crash-class issue until a GTK4 backend exists. **Dependabot alert #1 is dismissed** (`tolerable_risk`) — re-open it once a GTK4 backend exists. The `ignore` entry in `.github/dependabot.yml` documents the same reasoning and blocks *version* updates, but note it does **not** silence the security job: security updates run with `"ignore-conditions": []` regardless of that file (see pitfall 8), so dismissing the alert is the only thing that stops the recurring `security_update_not_possible` failure.
-8. **Dependabot *security* updates ignore `target-branch`** — `.github/dependabot.yml` pins `target-branch: dev`, but that governs scheduled **version** updates only. Security updates always open against the **default branch (`main`)**. A Dependabot PR based on `main` is expected behavior, not a misconfigured target.
+8. **Dependabot PRs target `main`, not `dev`** — `.github/dependabot.yml` has no `target-branch` (removed 2026-08-29; the file's header comment has the reasoning), so version and security updates both open against the **default branch (`main`)**. A Dependabot PR based on `main` is expected, not a misconfigured target. The cost: anything merged straight into `main` makes it diverge from `dev`, so merge `main` back into `dev` afterwards, or redo the bump as a PR on `dev` and close the Dependabot one. The 1.4.0 promotion needed a manual conflict-resolving merge (#153) for exactly this reason.
 9. **Never tap WebRTC audio with `createMediaElementSource`** — in Chromium (and therefore WebView2), `AudioContext.createMediaElementSource(video)` yields a node carrying **zero samples** when the element's source is a `MediaStream` (`srcObject`), which is always the case here. It **does not throw**, so any `try`/`catch` fallback around it silently never fires: the graph looks live, the `GainNode` becomes the volume authority, and the slider goes inert (this shipped in v1.1.0–v1.2.0 as "volume slider does nothing"). Tap the stream instead — `createMediaStreamSource(connectionStore.mediaStream)`. Because a stream tap leaves the element's own output intact (an element tap would have re-routed it), the `<video>` must be muted while the graph is live or the audio plays twice, once at a level the slider can't reach. `ui/src/lib/connection/streamAudio.ts` owns that element state; nothing else may write `video.muted` / `video.volume` on the browser path.
 10. **A local Linux build does not test the AppImage** — `cargo run` links the system GTK/WebKit; the AppImage ships Ubuntu 24.04's. The native-Wayland video underlays split on exactly that (measured 2026-11-26, NVIDIA 620.73.04 + KDE): the GL underlay (`render_gdkgl`) works on Fedora's libs but blacks out the window and segfaults WebKitWebProcess on the bundled ones, and the cairo underlay is the reverse (video see-through). This shipped in 1.4.0 because #147 was only measured locally; `native_render::use_gl_underlay` now picks cairo when `APPDIR` or `APPIMAGE` is set. Any Linux rendering change must also run against the bundled libs: `unsquashfs -o <ELF end> -d <tree> Kite.AppImage` (ELF end = `e_shoff + e_shentsize * e_shnum`), copy the build to `<tree>/usr/bin/kite`, then `APPIMAGE=<tree> LD_PRELOAD=/lib64/libssh.so.4 LD_LIBRARY_PATH=<tree>/usr/lib <tree>/AppRun`. The preload only papers over Fedora's FFmpeg → curl → libssh needing a newer libssh than the bundle's. The bundled WebKitGTK is **pinned** in `release.yml` (`WEBKIT_VER`), and the job fails if apt installs anything else: Ubuntu's `0ubuntu0.24.04.2` (NVIDIA → SHM transport, no security content) segfaults WebKitWebProcess on window close on NVIDIA, 5 of 6 closes vs 0 of 6 on `.1`.
 
 ## Error Handling
 
-All errors use `XboxError` from `src/error.rs`:
+All errors use `XboxError` from `crates/kite-core/src/error.rs`:
 - `AuthError` — OAuth / token exchange failures
 - `ApiError` — xHome REST API errors (includes HTTP status + body)
 - `SerializationError` — JSON parsing (`serde_json::Error`)

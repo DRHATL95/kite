@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <KiteRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\..'))</KiteRepoRoot>
+    <KiteArtifacts>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\..\artifacts'))</KiteArtifacts>
+  </PropertyGroup>
+
+  <!-- Build the Rust cdylib and stage libkite.dll (+ FFmpeg DLLs on Windows) into app/artifacts/. -->
+  <Target Name="BuildNativeKite" BeforeTargets="Build" Condition="'$(SkipBuildNativeKite)' != 'true'">
+    <Error Condition="'$(OS)' == 'Windows_NT' and '$(FFMPEG_DIR)' == ''"
+           Text="FFMPEG_DIR is not set. Point it at the FFmpeg MSVC dev tree (e.g. C:\Dev\Tools\kite-ffmpeg-7.1.5-msvc), or pass -p:SkipBuildNativeKite=true." />
+    <Error Condition="'$(OS)' == 'Windows_NT' and '$(LIBCLANG_PATH)' == ''"
+           Text="LIBCLANG_PATH is not set. Point it at the LLVM bin dir (e.g. C:\Dev\Tools\llvm-23.1.6\LLVM\bin), or pass -p:SkipBuildNativeKite=true." />
+    <Exec Command="cargo build -p libkite --release --features native-webrtc" WorkingDirectory="$(KiteRepoRoot)" />
+    <MakeDir Directories="$(KiteArtifacts)" />
+    <!-- Clear previously staged DLLs so a renamed FFmpeg DLL (e.g. avcodec-61 -> -62) cannot linger. -->
+    <ItemGroup>
+      <_KiteStale Include="$(KiteArtifacts)*.dll;$(KiteArtifacts)*.so;$(KiteArtifacts)*.so.*;$(KiteArtifacts)*.dylib" />
+    </ItemGroup>
+    <Delete Files="@(_KiteStale)" />
+    <ItemGroup>
+      <_KiteNative Include="$(KiteRepoRoot)target\release\libkite.dll;$(KiteRepoRoot)target\release\liblibkite.so;$(KiteRepoRoot)target\release\liblibkite.dylib" />
+      <_KiteNative Include="$(FFMPEG_DIR)\bin\*.dll" Condition="'$(OS)' == 'Windows_NT'" />
+      <!-- ponytail: copies both the SONAME file and the full-version file, so FFmpeg is about 2x; fine for a decoder-only build. -->
+      <_KiteNative Include="$(FFMPEG_DIR)/lib/*.so.*" Condition="'$(OS)' != 'Windows_NT' and '$(FFMPEG_DIR)' != ''" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_KiteNative)" DestinationFolder="$(KiteArtifacts)" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kite.Engine.Tests" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)..\..\NativeKite.targets" />
+
+</Project>

@@ -1,0 +1,36 @@
+using System.Runtime.InteropServices;
+
+namespace Kite.Core;
+
+public static class AppPaths
+{
+    const string LegacyFolder = "io.github.drhatl95.kite";
+    // 2.0 takes over the 1.x identifier, so its settings file is the 1.x store and is imported in place.
+    const string DataFolder = LegacyFolder;
+    /// <summary>Names the single-instance mutex and pipe (see <see cref="SingleInstance"/>).</summary>
+    public const string InstanceName = DataFolder;
+
+    static string BaseDir(OSPlatform os, Func<Environment.SpecialFolder, string> folder) =>
+        folder(os == OSPlatform.Windows
+            ? Environment.SpecialFolder.ApplicationData
+            : Environment.SpecialFolder.LocalApplicationData);
+
+    /// <summary>Where Kite 1.x (Tauri) kept its settings store.</summary>
+    public static string LegacySettingsFile(OSPlatform os, Func<Environment.SpecialFolder, string> folder) =>
+        Path.Combine(BaseDir(os, folder), LegacyFolder, "settings.json");
+
+    static OSPlatform Current => OperatingSystem.IsWindows() ? OSPlatform.Windows
+        : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+
+    public static string DataDir { get; } =
+        Path.Combine(BaseDir(Current, f => Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify)), DataFolder);
+
+    /// <summary>Window title and tray tooltip.</summary>
+    public const string DisplayName = "Kite";
+
+    public static string SettingsFile => Path.Combine(DataDir, "settings.json");
+    public static string LogDir => Path.Combine(DataDir, "logs");
+
+    public static string LegacyFile =>
+        LegacySettingsFile(Current, f => Environment.GetFolderPath(f, Environment.SpecialFolderOption.DoNotVerify));
+}

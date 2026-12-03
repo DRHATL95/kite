@@ -1,0 +1,38 @@
+<!-- Kite Redesign README "03 Connecting splash": a 28 px pill (13 px icon, Space Mono 11 label). done = Accent on Accent 12%
+     with a check; active = Text on Surface2 with a spinning circle-notch; pending = TextFaint, transparent, an empty circle. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Kite.App.Controls"
+             x:DataType="c:SplashStep"
+             x:Class="Kite.App.Controls.SplashStep">
+  <UserControl.Styles>
+    <Style Selector="c|SplashStep Border#Pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="c|SplashStep:done Border#Pill">
+      <Setter Property="Background" Value="{DynamicResource AccentTint12}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="c|SplashStep:active Border#Pill">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="c|SplashStep:na TextBlock#LabelText"><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
+    <!-- The spinner turns once a second; under reduced motion it holds still. -->
+    <Style Selector="Window:not(.reduced-motion) c|SplashStep.loops:active c|Icon#StepIcon">
+      <Style.Animations>
+        <Animation Duration="0:0:1" IterationCount="INFINITE" Easing="LinearEasing">
+          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+  <Border x:Name="Pill" Height="28" Padding="12,0" CornerRadius="{StaticResource RadiusPill}">
+    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+      <c:Icon x:Name="StepIcon" Size="13" VerticalAlignment="Center"><c:Icon.RenderTransform><RotateTransform /></c:Icon.RenderTransform></c:Icon>
+      <TextBlock x:Name="LabelText" Classes="mono" FontSize="{StaticResource TextXs}" Text="{Binding Label, RelativeSource={RelativeSource AncestorType=c:SplashStep}}" VerticalAlignment="Center" />
+    </StackPanel>
+  </Border>
+</UserControl>

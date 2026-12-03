@@ -1,0 +1,40 @@
+<Project>
+
+  <!--
+    Copies the staged native files (artifacts/libkite.dll + FFmpeg DLLs, produced by the
+    BuildNativeKite pre-build step in Kite.Engine) into this project's own output directory.
+
+    Import from every project that references Kite.Engine and calls into the native library.
+
+    A Target (AfterTargets="Build"), not a static <None Include Condition="Exists(...)"> item:
+    item conditions are evaluated before any BeforeTargets="Build" step has run, so on a clean
+    checkout the files would not exist yet and the item would be silently dropped. The wildcard
+    here is likewise expanded at execution time, inside the target.
+  -->
+  <Target Name="CopyNativeKite" AfterTargets="Build">
+    <ItemGroup>
+      <_NativeKiteFile Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.so.*;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_NativeKiteFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Warning Text="artifacts/libkite.dll not found - did the Kite.Engine native build run? Native-dependent code will fail with DllNotFoundException."
+             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.so') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.dylib')" />
+  </Target>
+
+  <!--
+    dotnet publish only picks up files registered in @(ResolvedFileToPublish), not loose files in
+    the build output, so register the staged native files explicitly. They land loose next to the
+    exe, which is where the OS loader looks for them.
+  -->
+  <Target Name="AddNativeKiteToPublishOutput" BeforeTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <_NativeKitePublish Include="$(MSBuildThisFileDirectory)artifacts\*.dll;$(MSBuildThisFileDirectory)artifacts\*.so;$(MSBuildThisFileDirectory)artifacts\*.so.*;$(MSBuildThisFileDirectory)artifacts\*.dylib" />
+      <ResolvedFileToPublish Include="@(_NativeKitePublish)">
+        <RelativePath>%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+    <Warning Text="artifacts/libkite.dll not found at publish time - the published app will crash with DllNotFoundException."
+             Condition="!Exists('$(MSBuildThisFileDirectory)artifacts\libkite.dll') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.so') and !Exists('$(MSBuildThisFileDirectory)artifacts\liblibkite.dylib')" />
+  </Target>
+
+</Project>

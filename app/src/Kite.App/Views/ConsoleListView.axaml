@@ -1,0 +1,272 @@
+<!-- Console list, Kite Redesign turn 3 / 3a (README "Console list"): header, a 1.3fr : 1fr grid of the hero card and
+     the other consoles, the version label, and the loading / error / empty cards in the hero area. Entrances and the
+     refresh sweep live in ConsoleListView.axaml.cs; the loops and the lift sit under Window:not(.reduced-motion). -->
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:controls="using:Kite.App.Controls" xmlns:core="using:Kite.Core.Consoles" x:DataType="vm:MainViewModel" x:Class="Kite.App.Views.ConsoleListView">
+  <UserControl.Styles>
+    <!-- The hero Play: 50 x 132, radius 14, Accent fill (the app's primary), OnAccent label. -->
+    <Style Selector="Button.hero">
+      <Setter Property="Width" Value="132" />
+      <Setter Property="Height" Value="50" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R14}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- A row's Play: 38 x 84, radius 11, Surface2 with the RowPlayLabel colour (AccentLight where legible); hover fills with Accent. -->
+    <Style Selector="Button.rowplay">
+      <Setter Property="Width" Value="84" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource RowPlayLabel}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.rowplay:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    </Style>
+    <!-- Offline (Play can't run): the label drops to TextFaint and nothing reacts. Declared last so it wins over hover. -->
+    <Style Selector="Button.rowplay:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.hero:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+
+    <!-- Cards: Surface, 1 px Border. -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource R20}" />
+    </Style>
+
+    <!-- One console and nothing in the right column: the hero card spans both columns and is centred, no wider than the 1.3 : 1 split gives at 1024 px ((1024 - 64 - 16) x 1.3 / 2.3 = 534). Stretch + MaxWidth centres in Avalonia. -->
+    <Style Selector="Grid.solo > Panel.herohost">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="MaxWidth" Value="534" />
+    </Style>
+
+    <!-- A console row: radius 16, the border goes Accent 40% on hover, and (with motion) it lifts 2 px over 200 ms. -->
+    <Style Selector="Border.row">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource R16}" />
+      <Setter Property="Padding" Value="12,12,14,12" />
+    </Style>
+    <Style Selector="Border.row:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentTint40}" />
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) Border.row">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+      <Setter Property="RenderTransform" Value="translate(0px, 0px)" />
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) Border.row:pointerover">
+      <Setter Property="RenderTransform" Value="translate(0px, -2px)" />
+    </Style>
+
+    <!-- State colour: Accent (On), Warn (Standby), TextDim (Offline), for the label and the hero's dot. -->
+    <Style Selector=".tone TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector=".tone Ellipse.dot"><Setter Property="Fill" Value="{DynamicResource Accent}" /></Style>
+    <Style Selector=".tone.warn TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Warn}" /></Style>
+    <Style Selector=".tone.warn Ellipse.dot"><Setter Property="Fill" Value="{DynamicResource Warn}" /></Style>
+    <Style Selector=".tone.off TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource TextDim}" /></Style>
+    <Style Selector=".tone.off Ellipse.dot"><Setter Property="Fill" Value="{DynamicResource ConsoleLedOff}" /></Style>
+    <!-- The hero dot pulses on On (1 > .6 > 1, 3.2 s) and breathes on Standby (.85 > .45 > .85, 4.8 s), like the LED. -->
+    <Style Selector="Window:not(.reduced-motion) .loops StackPanel.tone:not(.warn):not(.off) Ellipse.dot">
+      <Style.Animations>
+        <Animation Duration="0:0:3.2" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.6" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) .loops StackPanel.tone.warn Ellipse.dot">
+      <Style.Animations>
+        <Animation Duration="0:0:4.8" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.85" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.45" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.85" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <!-- The banner's Dismiss: the update banner's secondary "Later" look (TextDim, SurfaceHover on hover) with the flat button's focus ring. -->
+    <Style Selector="Button.flat.dismissbanner">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R12}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.flat.dismissbanner /template/ Border#Ring"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="Button.flat.dismissbanner:pointerover, Button.flat.dismissbanner:pressed">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <Grid RowDefinitions="Auto,Auto,*" Margin="32,28">
+      <!-- Header: mark + name on the left; signed-in dot, Refresh and Settings on the right. -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,24">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <controls:KiteMark Width="30" Height="30" />
+          <TextBlock Classes="display" Text="{Binding DisplayName}" FontSize="20" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+          <TextBlock Classes="mono dim" Text="signed in" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <Button Classes="round" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+            <controls:Icon x:Name="RefreshIcon" Glyph="arrows-clockwise-regular" Size="20" RenderTransformOrigin="50%,50%">
+              <controls:Icon.RenderTransform><RotateTransform /></controls:Icon.RenderTransform>
+            </controls:Icon>
+          </Button>
+          <Button Classes="round" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+            <controls:Icon Glyph="gear-six-duotone" Size="20" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- The notice after a stream ends: a Surface card with a Bad border. -->
+      <Border Grid.Row="1" IsVisible="{Binding HasBanner}" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Bad}" BorderThickness="1" CornerRadius="{StaticResource R16}" Padding="16,12" Margin="0,0,0,16">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="flat dismissbanner" Content="Dismiss" Command="{Binding DismissBannerCommand}" VerticalAlignment="Center" Margin="16,0,0,0" />
+          <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+
+      <!-- The right column never drops below 380 px, so a row's name and "STANDBY / Xbox Series X" stay whole (thumbnail 68 + Play 84 + gaps and padding = 208 px, leaving 170 for the text); the hero column takes the squeeze. -->
+      <Grid x:Name="Body" Grid.Row="2" ColumnSpacing="16" Classes.solo="{Binding !HasOtherConsoles}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.3*" />
+          <ColumnDefinition Width="*" MinWidth="380" />
+        </Grid.ColumnDefinitions>
+        <!-- Loading, error and empty sit in the hero area (README: a 56 px Surface2 icon above the text). -->
+        <Border Classes="card" IsVisible="{Binding ShowLoading}">
+          <TextBlock Classes="dim" Text="Loading consoles…" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <Border Classes="card" IsVisible="{Binding ShowError}">
+          <StackPanel Spacing="14" MaxWidth="360" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" HorizontalAlignment="Center">
+              <controls:Icon Glyph="x-duotone" Size="28" TextElement.Foreground="{DynamicResource Bad}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Classes="bad" Text="{Binding Error}" TextWrapping="Wrap" TextAlignment="Center" />
+            <Button Classes="primary" Content="Try again" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" Height="44" Padding="22,0" CornerRadius="{StaticResource R14}" VerticalContentAlignment="Center" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding ShowEmpty}">
+          <StackPanel Spacing="14" MaxWidth="360" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Width="56" Height="56" CornerRadius="{StaticResource R16}" Background="{DynamicResource Surface2}" HorizontalAlignment="Center">
+              <controls:Icon Glyph="game-controller-duotone" Size="28" TextElement.Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Classes="display" Text="No consoles found." FontSize="20" TextAlignment="Center" />
+            <TextBlock Classes="dim" Text="Make sure Remote Play is enabled on your Xbox and you're signed in with the same Microsoft account." TextWrapping="Wrap" TextAlignment="Center" />
+            <Button Classes="primary" Content="Refresh" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" Height="44" Padding="22,0" CornerRadius="{StaticResource R14}" VerticalContentAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <!-- Hero: the first console that is On (else the first), as a card with its stage on top. The Panel carries
+             the visibility so the card's own DataContext (the console) doesn't capture it. -->
+        <Panel Classes="herohost" IsVisible="{Binding ShowList}">
+          <!-- The wrapper carries the console and its dim (an Off console is 0.6): the entrance animates HeroCard's own Opacity, which a dim set on HeroCard would be overwritten by. -->
+          <Panel DataContext="{Binding HeroConsole}" x:DataType="vm:ConsoleItemViewModel" Opacity="{Binding RowOpacity}">
+            <Border x:Name="HeroCard" Classes="card" ClipToBounds="True">
+              <Grid RowDefinitions="*,Auto">
+                <Panel Background="{DynamicResource StageHero}">
+                  <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controls:ConsoleArt Model="{Binding Model}" Tone="{Binding Tone}" Width="270" Height="270" />
+                  </Viewbox>
+                  <StackPanel Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" Orientation="Horizontal" Spacing="10" Margin="18,16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                      <Ellipse Classes="dot" Width="7" Height="7" VerticalAlignment="Center" />
+                      <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Panel>
+                <Border Grid.Row="1" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="22,20,22,22">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Bottom">
+                      <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="32" LetterSpacing="-0.64" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding DeviceName}" />
+                      <TextBlock Classes="mono dim" Text="{Binding StatusLine}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="primary hero" Command="{Binding Play}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <controls:Icon Glyph="play-fill" Size="16" VerticalAlignment="Center" />
+                        <TextBlock Classes="display" Text="Play" FontSize="16" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </Border>
+              </Grid>
+            </Border>
+          </Panel>
+        </Panel>
+
+        <!-- The rest: hidden with its kicker when there are none; scrolls when long. -->
+        <Panel Grid.Column="1" IsVisible="{Binding ShowList}">
+          <Grid RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding HasOtherConsoles}">
+            <TextBlock Classes="kicker" Text="OTHER CONSOLES" Margin="2,4" />
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="OtherList" ItemsSource="{Binding OtherConsoles}" Margin="0,2">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ConsoleItemViewModel">
+                    <Border Classes="row" Opacity="{Binding RowOpacity}">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                        <Border Width="68" Height="68" CornerRadius="{StaticResource R12}" Background="{DynamicResource StageThumb}" ClipToBounds="True">
+                          <controls:ConsoleArt Model="{Binding Model}" Tone="{Binding Tone}" Width="66" Height="66" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                          <!-- The badge wraps under the name when the column is too narrow for both, so the name is never trimmed to make room for it. -->
+                          <WrapPanel>
+                            <TextBlock Classes="display" Text="{Binding DeviceName}" FontSize="16" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding DeviceName}" />
+                            <Border IsVisible="{Binding IsDevKit}" Padding="7,2" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource AccentTint14}" VerticalAlignment="Center">
+                              <TextBlock Classes="mono" Text="DEV KIT" FontSize="9" LetterSpacing="0.72" Foreground="{DynamicResource Accent}" />
+                            </Border>
+                          </WrapPanel>
+                          <Grid Classes="tone" Classes.warn="{Binding Tone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static core:PowerTone.Warn}}" Classes.off="{Binding IsOff}" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                            <TextBlock Classes="mono state" Text="{Binding StateLabel}" FontSize="11" LetterSpacing="0.88" />
+                            <TextBlock Grid.Column="1" Classes="mono" Text="/" FontSize="11" Foreground="{DynamicResource MetaSeparator}" />
+                            <TextBlock Grid.Column="2" Classes="mono dim" Text="{Binding TypeLabel}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                          </Grid>
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="rowplay" Command="{Binding Play}" VerticalAlignment="Center" AutomationProperties.Name="{Binding DeviceName, StringFormat='Play {0}'}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Glyph="play-fill" Size="13" VerticalAlignment="Center" />
+                            <TextBlock Classes="display" Text="Play" FontSize="13" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Panel>
+
+        <!-- The refresh sweep: an Accent 8% band crosses the body once (driven from the code-behind). -->
+        <Border x:Name="SweepHost" Grid.ColumnSpan="2" CornerRadius="{StaticResource R20}" ClipToBounds="True" IsHitTestVisible="False" IsVisible="False">
+          <Border x:Name="SweepBand" HorizontalAlignment="Left" Background="{DynamicResource SweepBand}">
+            <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+          </Border>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- The app version, the same string as Settings > About. -->
+    <TextBlock Classes="mono faint" Text="{Binding Settings.Version}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,10" IsHitTestVisible="False" />
+  </Panel>
+</UserControl>

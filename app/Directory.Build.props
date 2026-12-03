@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 2.0 version scheme: local builds are 2.0.0-dev; CI overrides with -p:Version=. No +commit suffix on the shown version. -->
+    <KiteVersion>2.0.0</KiteVersion>
+    <Version>$(KiteVersion)-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- NuGet Audit is the only mechanism that sees transitive NuGet CVEs (GitHub's dependency
+         graph ignores them). Promoting NU1903/NU1904 to errors turns the warnings into a gate. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>moderate</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

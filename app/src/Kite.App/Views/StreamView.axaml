@@ -1,0 +1,328 @@
+<!-- Kite Redesign README "03 Connecting splash", "04 Stream" and "04b Audio only". Floating chrome (status strip, controls pill, HUD pill and
+     panel) sits over the video, the audio-only panel and the splash. The connecting glow, LED, bar and the audio meter loop under
+     Window:not(.reduced-motion); the HUD entrance is in StreamView.axaml.cs. -->
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
+  <UserControl.Styles>
+    <!-- Connecting: the glow breathes .10 > .20 and .92 > 1.04 over 3.6 s, the bar's segment sweeps across over 1.8 s. At rest (reduced motion) the glow sits at .15 and the segment in the middle. -->
+    <Style Selector="Window:not(.reduced-motion) .loops Ellipse.glowdisc">
+      <Style.Animations>
+        <Animation Duration="0:0:3.6" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.1" /><Setter Property="ScaleTransform.ScaleX" Value="0.92" /><Setter Property="ScaleTransform.ScaleY" Value="0.92" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.2" /><Setter Property="ScaleTransform.ScaleX" Value="1.04" /><Setter Property="ScaleTransform.ScaleY" Value="1.04" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.1" /><Setter Property="ScaleTransform.ScaleX" Value="0.92" /><Setter Property="ScaleTransform.ScaleY" Value="0.92" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) .loops Border.sweep">
+      <Style.Animations>
+        <Animation Duration="0:0:1.8" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="TranslateTransform.X" Value="-104" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="TranslateTransform.X" Value="260" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <!-- Cancel: a 34 px pill, 1 px Border, TextDim; hover Text on a TextDim border. -->
+    <Style Selector="Button.cancel">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="18,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.cancel:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.cancel:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TextDim}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+
+    <!-- Audio meter: five 3 x 14 bars scale .35 > 1 > .35 over 1.4 s, each at its own phase (the design starts them part-way in; here they start late, holding the .35 rest scale until then). -->
+    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p1">
+      <Style.Animations>
+        <Animation Duration="0:0:1.4" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p2"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.3" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p3"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.7" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p4"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.15" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p5"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.5" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
+
+    <!-- The HUD's "live" dot pulses 1 > .55 > 1 every 2.4 s. -->
+    <Style Selector="Window:not(.reduced-motion) .loops Ellipse.livedot">
+      <Style.Animations>
+        <Animation Duration="0:0:2.4" IterationCount="INFINITE" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- Controls pill: 36 px text buttons (radius 11, transparent, SurfaceHover on hover) and the Disconnect (Bad 12%, 22% on hover). -->
+    <Style Selector="Button.chrome">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chrome:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.chrome:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.chrome:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+    <Style Selector="Button.chrome:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="Button.chrome.disconnect">
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Background" Value="{DynamicResource BadTint12}" />
+      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.chrome.disconnect /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BadTint12}" />
+      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+    </Style>
+    <Style Selector="Button.chrome.disconnect:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.chrome.disconnect:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource BadTint22}" />
+      <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+    </Style>
+    <!-- The speaker button and the HUD's close button: small and quiet. -->
+    <Style Selector="Button.quiet">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R8}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+
+    <!-- The HUD button: 30 px, radius 9, Space Mono 11 bold. Off: pill fill, Border, TextDim. On: Accent 20% fill, Accent border and text. -->
+    <Style Selector="Button.hud">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="CornerRadius" Value="{StaticResource R9}" />
+      <Setter Property="Background" Value="{DynamicResource ChromePill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.hud /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ChromePill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="Button.hud /template/ Border#Ring"><Setter Property="BorderBrush" Value="{StaticResource VideoRing}" /></Style>
+    <Style Selector="Button.hud.on">
+      <Setter Property="Background" Value="{DynamicResource AccentTint20}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.hud.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTint20}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+
+    <!-- HUD tiles: label (Space Mono 10, TextDim) over a value (Space Mono 15 bold; Accent for the "live" ones). -->
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="CornerRadius" Value="{StaticResource R11}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Border.tile > StackPanel > TextBlock.k">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="Foreground" Value="{DynamicResource TextDim}" />
+    </Style>
+    <Style Selector="Border.tile > StackPanel > TextBlock.v">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Border.tile.live > StackPanel > TextBlock.v"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+
+    <!-- The volume slider: a 4 px Surface2 track, Accent fill, 12 px Text thumb. -->
+    <Style Selector="Slider#Volume">
+      <Style.Resources>
+        <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+        <x:Double x:Key="SliderHorizontalThumbWidth">12</x:Double>
+        <x:Double x:Key="SliderHorizontalThumbHeight">12</x:Double>
+        <CornerRadius x:Key="SliderThumbCornerRadius">6</CornerRadius>
+        <SolidColorBrush x:Key="SliderTrackFill" Color="{DynamicResource Surface2Color}" />
+        <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="{DynamicResource Surface2Color}" />
+        <SolidColorBrush x:Key="SliderTrackFillPressed" Color="{DynamicResource Surface2Color}" />
+        <SolidColorBrush x:Key="SliderTrackValueFill" Color="{DynamicResource AccentColor}" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="{DynamicResource AccentColor}" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="{DynamicResource AccentColor}" />
+        <SolidColorBrush x:Key="SliderThumbBackground" Color="{DynamicResource TextColor}" />
+        <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{DynamicResource TextColor}" />
+        <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="{DynamicResource TextColor}" />
+      </Style.Resources>
+    </Style>
+    <Style Selector="Slider#Volume:horizontal /template/ Thumb">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <!-- No video: the theme, not black, behind everything, incl. while the controls are hidden. -->
+    <Border Background="{DynamicResource Bg}" IsVisible="{Binding !ShowVideo}" />
+    <views:VideoControl x:Name="Video" IsVisible="{Binding ShowVideo}" />
+
+    <!-- 04b Audio only: Bg wash and a centred Accent 7% glow, the Series X art (On), the meter. -->
+    <Border x:Name="AudioPanel" IsVisible="{Binding ShowAudioPanel}" Background="{DynamicResource AtmosphereWash}">
+      <Border Background="{DynamicResource AtmosphereAudio}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,0,0,40">
+          <controls:ConsoleArt Model="{Binding Model}" Width="200" Height="200" HorizontalAlignment="Center" Margin="0,0,0,8" />
+          <TextBlock Classes="kicker" Text="AUDIO ONLY" LetterSpacing="2.2" HorizontalAlignment="Center" />
+          <TextBlock Classes="display" Text="{Binding ConsoleName}" FontSize="30" LetterSpacing="-0.6" HorizontalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="3" Height="14" VerticalAlignment="Center">
+              <Border Classes="eq p1" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.6" /></Border.RenderTransform></Border>
+              <Border Classes="eq p2" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="1" /></Border.RenderTransform></Border>
+              <Border Classes="eq p3" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.5" /></Border.RenderTransform></Border>
+              <Border Classes="eq p4" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.85" /></Border.RenderTransform></Border>
+              <Border Classes="eq p5" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.7" /></Border.RenderTransform></Border>
+            </StackPanel>
+            <TextBlock Classes="dim" Text="Connected · audio flowing" FontSize="14" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- 03 Connecting splash -->
+    <Border x:Name="SplashPanel" IsVisible="{Binding ShowSplash}" Background="{DynamicResource AtmosphereWash}">
+      <!-- The splash stands alone (README 03: no status strip, no controls pill over it), so it only keeps a small margin; the content shrinks to fit short windows. Unclipped, so the Cancel focus ring (4 px past the button) shows. -->
+      <Viewbox StretchDirection="DownOnly" Margin="16" ClipToBounds="False">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+        <Panel Width="240" Height="240" HorizontalAlignment="Center" Margin="0,0,0,28">
+          <Ellipse x:Name="GlowDisc" Classes="glowdisc" Width="240" Height="240" Fill="{DynamicResource AccentDisc}" Opacity="0.15" IsHitTestVisible="False"><Ellipse.RenderTransform><ScaleTransform /></Ellipse.RenderTransform></Ellipse>
+          <controls:ConsoleArt Classes="fast" Model="{Binding Model}" Width="230" Height="230" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Panel>
+        <TextBlock Classes="display" Text="{Binding Title}" FontSize="26" LetterSpacing="-0.52" HorizontalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <TextBlock Classes="mono dim" Text="{Binding Subtitle}" FontSize="11" />
+          <TextBlock Classes="mono" Text="{Binding AttemptText}" IsVisible="{Binding ShowAttempt}" FontSize="11" Foreground="{DynamicResource Warn}" />
+        </StackPanel>
+        <Border Width="260" Height="3" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource Surface2}" ClipToBounds="True" HorizontalAlignment="Center" Margin="0,6,0,0">
+          <Border x:Name="BarSweep" Classes="sweep" Width="104" HorizontalAlignment="Left" CornerRadius="{StaticResource RadiusPill}" Background="{DynamicResource Accent}"><Border.RenderTransform><TranslateTransform X="78" /></Border.RenderTransform></Border>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+          <controls:SplashStep Label="{Binding SessionStepName}" State="{Binding SessionStep}" />
+          <controls:SplashStep Label="{Binding HandshakeStepName}" State="{Binding HandshakeStep}" />
+          <controls:SplashStep Label="{Binding VideoStepName}" State="{Binding VideoStep}" />
+        </StackPanel>
+        <Button Classes="cancel" Content="Cancel" Command="{Binding CancelCommand}" Margin="0,22,0,0" />
+      </StackPanel>
+      </Viewbox>
+    </Border>
+
+    <!-- 04 Status strip: a floating pill at the top left; not shown over the connecting splash, which is also where "attempt n/3" lives now (reconnecting always shows the splash). -->
+    <Border x:Name="Strip" Height="36" Margin="16,16,0,0" Padding="14,0" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource ChromeStrip}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R12}">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="ShowStatusStrip" />
+          <Binding Path="!ShowSplash" />
+        </MultiBinding>
+      </Border.IsVisible>
+      <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Ellipse Width="7" Height="7" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusLabel}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border Width="1" Height="16" Background="{DynamicResource Border}" IsVisible="{Binding HasStats}" />
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasStats}" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowVideoStats}"><TextBlock Classes="mono dim" FontSize="11" Text="fps" /><TextBlock Classes="mono" FontSize="11" Text="{Binding FpsText}" Foreground="{DynamicResource Accent}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ShowVideoStats}"><TextBlock Classes="mono dim" FontSize="11" Text="loss" /><TextBlock Classes="mono" FontSize="11" Text="{Binding LossText}" Foreground="{Binding LossBrush}" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="mono dim" FontSize="11" Text="rtt" /><TextBlock Classes="mono" FontSize="11" Text="{Binding RttText}" Foreground="{DynamicResource Accent}" /></StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Diagnostics HUD: top right, 440 wide; panel and pill both stay off the connecting splash. -->
+    <Border x:Name="HudPanel" Width="440" Margin="16" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource ChromeHud}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R18}" ClipToBounds="True">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="HudOpen" />
+          <Binding Path="!ShowSplash" />
+        </MultiBinding>
+      </Border.IsVisible>
+      <StackPanel>
+        <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
+            <TextBlock Classes="mono" Text="DIAGNOSTICS" FontSize="11" FontWeight="Bold" LetterSpacing="1.32" Foreground="{DynamicResource TextDim}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Ellipse Classes="livedot" Width="6" Height="6" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
+              <TextBlock Classes="mono" Text="live" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Classes="mono" Text="` close" FontSize="11" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
+            <Button Grid.Column="3" Classes="quiet" Width="26" Height="26" Command="{Binding HudCommand}" AutomationProperties.Name="Close diagnostics" ToolTip.Tip="Close diagnostics"><controls:Icon Glyph="x-regular" Size="14" /></Button>
+          </Grid>
+        </Border>
+        <UniformGrid Columns="2" RowSpacing="6" ColumnSpacing="6" Margin="12">
+          <Border Classes="tile live" IsVisible="{Binding ShowVideoStats}"><StackPanel Spacing="4"><TextBlock Classes="k" Text="FPS" /><TextBlock Classes="v" Text="{Binding HudFps}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Resolution" /><TextBlock Classes="v" Text="{Binding HudResolution}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Decoded" /><TextBlock Classes="v" Text="{Binding HudDecoded}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Freezes" /><TextBlock Classes="v" Text="{Binding HudFreezes}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Bitrate (kbps)" /><TextBlock Classes="v" Text="{Binding HudBitrate}" /></StackPanel></Border>
+          <Border Classes="tile live" IsVisible="{Binding ShowVideoStats}"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Loss %" /><TextBlock Classes="v" Text="{Binding HudLoss}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="Jitter (ms)" /><TextBlock Classes="v" Text="{Binding HudJitter}" /></StackPanel></Border>
+          <Border Classes="tile live"><StackPanel Spacing="4"><TextBlock Classes="k" Text="RTT (ms)" /><TextBlock Classes="v" Text="{Binding HudRtt}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="NACK" /><TextBlock Classes="v" Text="{Binding HudNack}" /></StackPanel></Border>
+          <Border Classes="tile"><StackPanel Spacing="4"><TextBlock Classes="k" Text="PLI" /><TextBlock Classes="v" Text="{Binding HudPli}" /></StackPanel></Border>
+        </UniformGrid>
+      </StackPanel>
+    </Border>
+    <Button x:Name="HudButton" Classes="hud" Classes.on="{Binding HudOpen}" Content="HUD" Command="{Binding HudCommand}" Margin="0,0,16,24" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+      <Button.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="ShowHudPill" />
+          <Binding Path="!ShowSplash" />
+        </MultiBinding>
+      </Button.IsVisible>
+    </Button>
+
+    <!-- Controls pill: floating, centred 18 px up from the bottom; not shown over the connecting splash. It hides after the pointer rests while streaming (ControlsOpacity). -->
+    <Border x:Name="Bar" IsVisible="{Binding !ShowSplash}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="6" Background="{DynamicResource ChromePill}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="{StaticResource R16}" IsHitTestVisible="{Binding ControlsVisible}" Opacity="{Binding ControlsOpacity}">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="6,0,10,0">
+          <Button Classes="quiet" Width="28" Height="28" VerticalAlignment="Center" Command="{Binding MuteCommand}" ToolTip.Tip="{Binding MuteTip}" AutomationProperties.Name="{Binding MuteTip}"><controls:Icon Glyph="{Binding MuteIcon}" Size="18" TextElement.Foreground="{DynamicResource Accent}" /></Button>
+          <Slider x:Name="Volume" Minimum="0" Maximum="100" Width="88" Height="20" MinHeight="0" Value="{Binding VolumePct}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
+          <TextBlock Classes="mono dim" FontSize="11" Text="{Binding VolumeText}" MinWidth="32" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border Width="1" Height="22" Background="{DynamicResource Border}" />
+        <Button Classes="chrome" Command="{Binding ToggleVideoCommand}" IsEnabled="{Binding CanToggleVideo}" ToolTip.Tip="{Binding HideVideoTip}" IsVisible="{Binding ShowHideVideo}"><StackPanel Orientation="Horizontal" Spacing="7"><controls:Icon Glyph="{Binding HideVideoIcon}" Size="17" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource RowPlayLabel}" /><TextBlock Text="{Binding HideVideoLabel}" VerticalAlignment="Center" /></StackPanel></Button>
+        <Button Classes="chrome" Command="{Binding ImmersiveCommand}" ToolTip.Tip="{Binding ImmersiveTip}" IsVisible="{Binding ShowImmersive}"><StackPanel Orientation="Horizontal" Spacing="7"><controls:Icon Glyph="frame-corners-duotone" Size="17" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource RowPlayLabel}" /><TextBlock Text="{Binding ImmersiveLabel}" VerticalAlignment="Center" /></StackPanel></Button>
+        <Button Classes="chrome" Command="{Binding FullscreenCommand}" ToolTip.Tip="{Binding FullscreenTip}"><StackPanel Orientation="Horizontal" Spacing="7"><controls:Icon Glyph="{Binding FullscreenIcon}" Size="17" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource RowPlayLabel}" /><TextBlock Text="{Binding FullscreenLabel}" VerticalAlignment="Center" /></StackPanel></Button>
+        <Button Classes="chrome" Command="{Binding ClipCommand}" ToolTip.Tip="Save the last few seconds as a clip" IsVisible="{Binding ShowClip}"><StackPanel Orientation="Horizontal" Spacing="7"><controls:Icon Glyph="record-duotone" Size="17" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource RowPlayLabel}" /><TextBlock Text="Clip" VerticalAlignment="Center" /></StackPanel></Button>
+        <Border Width="1" Height="22" Background="{DynamicResource Border}" />
+        <Button Classes="chrome disconnect" Command="{Binding DisconnectCommand}" ToolTip.Tip="Disconnect from Xbox"><StackPanel Orientation="Horizontal" Spacing="7"><controls:Icon Glyph="power-duotone" Size="17" VerticalAlignment="Center" /><TextBlock Text="Disconnect" VerticalAlignment="Center" /></StackPanel></Button>
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>

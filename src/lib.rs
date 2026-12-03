@@ -7,20 +7,12 @@
 //! [`run`]. (Idiomatic Tauri 2 lib+bin layout.)
 
 pub mod audio_out;
-pub mod auth;
-pub mod clip;
-pub mod error;
 pub mod logging;
 pub mod releases;
-// `rtc` compiles in the default build: its pure protocol modules (input/protocol/
-// clip_tap) and trait seams carry no codec/transport deps and are unit-tested
-// without the feature. Only the str0m/ffmpeg-backed engine + adapters inside it
-// are gated behind `native-webrtc` (see src/rtc/mod.rs).
-pub mod rtc;
-pub mod token_store;
 pub mod tray;
 pub mod updater;
-pub mod xhome;
+// The engine lives in `crates/kite-core`; re-exported so `kite::rtc` etc. still resolve.
+pub use kite_core::{auth, clip, error, rtc, token_store, xhome};
 
 /// Launch the Tauri application (window, plugins, commands). Called from
 /// `main.rs`. Returns when the app exits.
@@ -690,7 +682,7 @@ mod tauri_commands {
                 frames_decoded: s.frames_decoded,
                 freeze_count: s.freeze_count,
             },
-            RtcEvent::Disconnected(reason) => RtcEventDto::Disconnected { reason },
+            RtcEvent::Disconnected { detail, .. } => RtcEventDto::Disconnected { reason: detail },
         }
     }
 
@@ -722,7 +714,7 @@ mod tauri_commands {
     ///
     /// Axes are dead-zoned (|v| < 0.1 → 0), then scaled to i16 via
     /// `round(v * 32767)` clamped to [−32767, +32767]. Y axes are stored
-    /// without negation; `encode_gamepad` (src/rtc/input.rs) negates them on
+    /// without negation; `encode_gamepad` (crates/kite-core/src/rtc/input.rs) negates them on
     /// the wire, matching `normalizeAxis(-ly)` / `normalizeAxis(-ry)` in input.ts.
     #[cfg(feature = "native-webrtc")]
     fn gamepad_dto_to_frame(g: &GamepadStateDto) -> crate::rtc::input::GamepadFrame {
@@ -857,8 +849,14 @@ mod tauri_commands {
             // opaque data that originates from the xHome API, not user input, so
             // the engine sources its own default rather than trusting a JS string
             // in the request URL. (Pass `None` → engine/signaling default.)
-            let mut handle = crate::rtc::engine::spawn(auth, server_id, None, frame_sink)
-                .map_err(|e| format!("engine spawn: {e}"))?;
+            let mut handle = crate::rtc::engine::spawn(
+                auth,
+                server_id,
+                None,
+                frame_sink,
+                crate::rtc::options::StreamOptions::default(),
+            )
+            .map_err(|e| format!("engine spawn: {e}"))?;
 
             // Take the event receiver out of the handle before locking it away.
             let rx = handle
