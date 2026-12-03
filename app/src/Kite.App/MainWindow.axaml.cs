@@ -102,6 +102,7 @@ public partial class MainWindow : Window
                     if (stream.IsImmersive) stream.IsImmersive = false;
                     else if (WindowState == WindowState.FullScreen) ToggleFullscreen();
                 }
+                else if (key == "F11") ToggleFullscreen();
                 else stream.ToggleHud();
                 return;
             }

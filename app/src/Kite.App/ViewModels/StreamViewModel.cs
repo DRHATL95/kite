@@ -168,7 +168,7 @@ public sealed class StreamViewModel : ObservableObject
         }
     }
     public string FullscreenLabel => _fullscreen ? "Exit FS" : "Fullscreen";
-    public string FullscreenTip => _fullscreen ? "Exit fullscreen" : "Fullscreen — make the window fill your whole screen";
+    public string FullscreenTip => _fullscreen ? "Exit fullscreen (F11)" : "Fullscreen (F11) — make the window fill your whole screen";
     public bool ShowClip => _settings.ClipEnabled && _session.Phase == StreamPhase.Streaming && !_session.AudioOnly && !_session.VideoHidden;
 
     /// <summary>The bar hides after the pointer rests while Streaming or immersive.</summary>

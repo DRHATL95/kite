@@ -12,5 +12,5 @@ public static class KeyMap
     };
 
     /// <summary>Keys the app handles itself instead of forwarding to the console.</summary>
-    public static bool IsAppKey(string avaloniaPhysicalKey) => avaloniaPhysicalKey is "Escape" or "Backquote";
+    public static bool IsAppKey(string avaloniaPhysicalKey) => avaloniaPhysicalKey is "Escape" or "Backquote" or "F11";
 }
