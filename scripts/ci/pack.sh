@@ -116,10 +116,18 @@ bundle_linux_libs() {
   [ -f "$pub/liblibkite.so" ] || die "$pub/liblibkite.so not found"
   shopt -s nullglob
   for f in "$pub/liblibkite.so" "$pub"/libav*.so.* "$pub"/libsw*.so.*; do
-    [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"
+    [ -L "$f" ] || patchelf --force-rpath --set-rpath '$ORIGIN' "$f"  # DT_RPATH, see the decoy check below
   done
   shopt -u nullglob
-  out="$(env -u LD_LIBRARY_PATH ldd "$pub/liblibkite.so")"
+  # Resolve with a hostile LD_LIBRARY_PATH holding copies of the same FFmpeg sonames: 1.x restarts into 2.0 with
+  # its own AppImage's library path inherited (seen 2026-12-03: the first session loaded 1.x's FFmpeg, no NVDEC).
+  # Only a DT_RPATH, searched before LD_LIBRARY_PATH, keeps the bundled copies first; a DT_RUNPATH loses.
+  local decoy; decoy="$(mktemp -d)"
+  for f in "$pub"/libav*.so.* "$pub"/libsw*.so.*; do
+    if [[ "$f" =~ \.so\.[0-9]+$ ]]; then cp -L "$f" "$decoy/"; fi  # the soname, e.g. libavcodec.so.61
+  done
+  [ -n "$(ls -A "$decoy")" ] || { echo "pack: no FFmpeg soname found to test the library search order with" >&2; bad=1; }
+  out="$(LD_LIBRARY_PATH="$decoy" ldd "$pub/liblibkite.so")"
   echo "$out"
   if grep -q 'not found' <<<"$out"; then echo "pack: ldd reports unresolved libraries" >&2; bad=1; fi
   # no libav line at all (libkite built without FFmpeg) would make the loop below pass without checking anything
