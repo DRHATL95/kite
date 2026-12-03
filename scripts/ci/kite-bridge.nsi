@@ -21,8 +21,9 @@ Unicode true
 !ifndef OLD_DIR
   !define OLD_DIR "$LOCALAPPDATA\io.github.drhatl95.kite"
 !endif
+; Velopack names the start stub in the install folder after --packTitle, not after --mainExe.
 !ifndef APP_EXE
-  !define APP_EXE "Kite.App.exe"
+  !define APP_EXE "Kite.exe"
 !endif
 
 Name "Kite"
