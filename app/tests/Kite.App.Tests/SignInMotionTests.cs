@@ -10,23 +10,26 @@ namespace Kite.App.Tests;
 [Collection(AvaloniaCollection.Name)]
 public sealed class SignInMotionTests
 {
-    // The five dots of the waiting band, d1 to d5, after ~0.9 s of wall-clock time on a Window with or without reduced motion.
-    private static double[] DotOpacities(bool reduced) => RenderHost.Run(() =>
+    // The five dots of the waiting band, d1 to d5, at each of 45 render ticks over ~0.9 s of wall-clock time on a Window with or without reduced motion.
+    // Every tick is kept: the pulse is symmetric, so at some instants two dots are equal, and one sample can land on one (it did on the Linux runner).
+    private static double[][] DotOpacities(bool reduced) => RenderHost.Run(() =>
     {
         var window = new Window { Width = 1024, Height = 680, Content = new WaitingView(), DataContext = Fixtures.Waiting() };
         if (reduced) window.Classes.Add("reduced-motion");
         try
         {
             window.Show();
+            var samples = new List<double[]>();
             for (var i = 0; i < 45; i++)
             {
                 Thread.Sleep(20);
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                samples.Add(Enumerable.Range(1, 5)
+                    .Select(n => window.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.Classes.Contains($"d{n}")).Opacity)
+                    .ToArray());
             }
-            return Enumerable.Range(1, 5)
-                .Select(n => window.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single(e => e.Classes.Contains($"d{n}")).Opacity)
-                .ToArray();
+            return samples.ToArray();
         }
         finally
         {
@@ -91,11 +94,10 @@ public sealed class SignInMotionTests
     [Fact]
     public void Waiting_dots_pulse_out_of_step()
     {
-        var o = DotOpacities(reduced: false);
-        Assert.Equal(5, o.Distinct().Count()); // each dot is at a different point of its pulse
-        Assert.Contains(o, v => v < 1);
+        // Dots pulsing in step would never show five different values; out of step they do on most ticks once the last has started.
+        Assert.Contains(DotOpacities(reduced: false), o => o.Distinct().Count() == 5);
     }
 
     [Fact]
-    public void Waiting_dots_hold_still_under_reduced_motion() => Assert.All(DotOpacities(reduced: true), v => Assert.Equal(1, v));
+    public void Waiting_dots_hold_still_under_reduced_motion() => Assert.All(DotOpacities(reduced: true).SelectMany(o => o), v => Assert.Equal(1, v));
 }
