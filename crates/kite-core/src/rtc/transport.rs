@@ -16,6 +16,9 @@ pub trait Transport: Send {
     async fn recv(&self, buf: &mut [u8]) -> Result<(usize, SocketAddr)>;
 }
 
+/// Receive buffer asked of the OS for the media socket.
+const RECV_BUFFER_BYTES: usize = 4 << 20;
+
 /// Real UDP socket adapter over tokio, bound to a caller-chosen local address.
 pub struct UdpTransport {
     socket: tokio::net::UdpSocket,
@@ -25,9 +28,24 @@ impl UdpTransport {
     /// Bind to `addr` (use the route-toward-internet LAN IP with port 0 so the
     /// host ICE candidate is reachable on the LAN — see the Phase-0 findings).
     pub async fn bind(addr: SocketAddr) -> Result<Self> {
-        let socket = tokio::net::UdpSocket::bind(addr)
-            .await
-            .map_err(|e| RtcError::Transport(e.to_string()))?;
+        use socket2::{Domain, Protocol, Socket, Type};
+        let err = |e: std::io::Error| RtcError::Transport(e.to_string());
+        let s = Socket::new(Domain::for_address(addr), Type::DGRAM, Some(Protocol::UDP))
+            .map_err(err)?;
+        // The OS default (208 KB on Linux) holds ~60 ms of a ~27 Mbps stream: a keyframe
+        // burst overflows it and the kernel drops the packets (pixelation, audio gaps).
+        // Best effort: the kernel caps the request at net.core.rmem_max.
+        if let Err(e) = s.set_recv_buffer_size(RECV_BUFFER_BYTES) {
+            tracing::warn!("media socket: set receive buffer: {e}");
+        }
+        tracing::info!(
+            requested = RECV_BUFFER_BYTES,
+            got = s.recv_buffer_size().unwrap_or(0),
+            "media socket receive buffer"
+        );
+        s.set_nonblocking(true).map_err(err)?;
+        s.bind(&addr.into()).map_err(err)?;
+        let socket = tokio::net::UdpSocket::from_std(s.into()).map_err(err)?;
         Ok(Self { socket })
     }
 }
