@@ -9,6 +9,7 @@ description = "Kite engine: auth, token store, xHome, native WebRTC stack and cl
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+socket2 = "0.6"
 reqwest.workspace = true
 chrono.workspace = true
 tracing.workspace = true
