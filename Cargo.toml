@@ -12,7 +12,7 @@ chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 regex = "1"
 getrandom = "0.4"
-str0m = "0.23"
+str0m = "0.26"
 ffmpeg-the-third = "6"
 cpal = "0.18"
 gtk = "0.18"
