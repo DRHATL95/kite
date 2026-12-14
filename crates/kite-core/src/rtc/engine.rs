@@ -1116,8 +1116,10 @@ fn handle_event(
                 stats.record_video_bytes(data.data.len());
                 let pts = media_time_micros(&data);
                 let v_rtp = (pts as i128 * 9 / 100) as u32; // µs → 90 kHz ticks
+                let mut wants_keyframe = false;
                 if let Some(ring) = media.clip_ring.as_mut() {
                     ring.push_video(data.data.to_vec(), v_rtp, data.is_keyframe());
+                    wants_keyframe = ring.take_keyframe_request();
                 }
                 // Hand the access unit to the decode thread (non-blocking) so the
                 // engine loop keeps draining the socket. Decode, the frame
@@ -1127,11 +1129,11 @@ fn handle_event(
                 {
                     v.feed(data.data.to_vec(), pts, data.is_keyframe());
                 }
-                if media
-                    .keyframe_recovery
-                    .on_frame(data.contiguous, data.is_keyframe(), now_ms)
-                    && let Ok(bytes) = serde_json::to_vec(&keyframe_request())
-                {
+                wants_keyframe |=
+                    media
+                        .keyframe_recovery
+                        .on_frame(data.contiguous, data.is_keyframe(), now_ms);
+                if wants_keyframe && let Ok(bytes) = serde_json::to_vec(&keyframe_request()) {
                     apply_write(
                         rtc,
                         ids,

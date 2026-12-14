@@ -293,26 +293,32 @@ fn slice_for_clip<'v, 'a>(
 }
 
 /// Drop video frames older than `now_sec - retain_secs`, keeping back to the
-/// IDR that anchors the window.  Input is not mutated; returns the suffix.
+/// IDR that anchors the window. Frames with no IDR before them are dropped too:
+/// no clip can start from them.
 ///
-/// Matches `encodedTapLogic.ts evictVideo`.
-fn evict_video(frames: &[VideoAu], now_sec: f64, retain_secs: f64) -> Vec<VideoAu> {
-    match anchor_keyframe_index(frames, now_sec - retain_secs) {
-        None => frames.to_vec(),
-        Some(anchor) => frames[anchor..].to_vec(),
+/// An anchor older than `max_span_secs` is given up, back to the next IDR. The
+/// console sends an IDR only when asked, so without this limit the ring held the
+/// whole session (measured 2026-12-13: 18 GB after 3 h 20 min).
+fn evict_video(frames: &mut Vec<VideoAu>, now_sec: f64, retain_secs: f64, max_span_secs: f64) {
+    let Some(mut anchor) = anchor_keyframe_index(frames, now_sec - retain_secs) else {
+        frames.clear();
+        return;
+    };
+    if frames[anchor].pts_sec < now_sec - max_span_secs {
+        anchor = frames[anchor + 1..]
+            .iter()
+            .position(|au| au.is_keyframe)
+            .map_or(frames.len(), |next| anchor + 1 + next);
     }
+    frames.drain(..anchor);
 }
 
 /// Drop audio frames older than `now_sec - retain_secs` (no keyframe constraint).
 ///
 /// Matches `encodedTapLogic.ts evictAudio`.
-fn evict_audio(frames: &[AudioAu], now_sec: f64, retain_secs: f64) -> Vec<AudioAu> {
+fn evict_audio(frames: &mut Vec<AudioAu>, now_sec: f64, retain_secs: f64) {
     let cutoff = now_sec - retain_secs;
-    frames
-        .iter()
-        .filter(|f| f.pts_sec >= cutoff)
-        .cloned()
-        .collect()
+    frames.retain(|f| f.pts_sec >= cutoff);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -325,6 +331,12 @@ const EVICT_HEADROOM_SEC: f64 = 2.0;
 /// Cap eviction churn: prune at most ~once per second of stream time.
 /// Matches `EncodedTap.ts EVICT_INTERVAL_SEC = 1`.
 const EVICT_INTERVAL_SEC: f64 = 1.0;
+/// Ask the console for a keyframe when the newest one is this old. A clip starts
+/// at a keyframe, so this is how much longer than asked a clip can be, and with
+/// [`EVICT_HEADROOM_SEC`] it bounds the ring.
+const KEYFRAME_INTERVAL_SEC: f64 = 10.0;
+/// Requests the console may leave unanswered before the ring gives up its anchor.
+const KEYFRAME_PATIENCE: f64 = 3.0;
 
 /// Video RTP clock rate (H.264): 90 000 ticks/second.
 const VIDEO_CLOCK_HZ: u32 = 90_000;
@@ -355,6 +367,9 @@ pub struct ClipRing {
     pps: Option<Vec<u8>>,
     retain_secs: f64,
     last_evict_sec: f64,
+    /// PTS of the newest keyframe, or of the last request for one if that is later.
+    keyframe_sec: f64,
+    wants_keyframe: bool,
     // Shared-timeline anchoring
     origin_ms: Option<f64>,
     video_wall_offset_sec: f64,
@@ -394,6 +409,8 @@ impl ClipRing {
             pps: None,
             retain_secs,
             last_evict_sec: f64::NEG_INFINITY,
+            keyframe_sec: 0.0,
+            wants_keyframe: false,
             origin_ms: None,
             video_wall_offset_sec: 0.0,
             audio_wall_offset_sec: 0.0,
@@ -434,7 +451,19 @@ impl ClipRing {
             pts_sec,
             is_keyframe: keyframe,
         });
+        if keyframe {
+            self.keyframe_sec = pts_sec;
+        } else if pts_sec - self.keyframe_sec >= KEYFRAME_INTERVAL_SEC {
+            self.keyframe_sec = pts_sec;
+            self.wants_keyframe = true;
+        }
         self.maybe_evict(pts_sec);
+    }
+
+    /// Whether the ring needs a keyframe requested from the console since the last
+    /// call. The caller sends the request.
+    pub fn take_keyframe_request(&mut self) -> bool {
+        std::mem::take(&mut self.wants_keyframe)
     }
 
     /// Buffer one encoded audio (Opus) packet.
@@ -537,14 +566,15 @@ impl ClipRing {
         }
         self.last_evict_sec = now_sec;
         let retain = self.retain_secs + EVICT_HEADROOM_SEC;
-        self.video = evict_video(&self.video, now_sec, retain);
+        let max_span = retain + KEYFRAME_PATIENCE * KEYFRAME_INTERVAL_SEC;
+        evict_video(&mut self.video, now_sec, retain, max_span);
         // Keep sound back to the oldest picture kept: keyframes are rare, so that
         // can be well before the window, and a clip starting there needs its sound.
         let audio_retain = self
             .video
             .first()
             .map_or(retain, |v| retain.max(now_sec - v.pts_sec));
-        self.audio = evict_audio(&self.audio, now_sec, audio_retain);
+        evict_audio(&mut self.audio, now_sec, audio_retain);
     }
 
     /// Guarantee the first keyframe carries SPS (type 7) + PPS (type 8)
@@ -911,9 +941,51 @@ mod tests {
         );
     }
 
+    /// Seconds of video held after `secs` of 60 fps stream whose only keyframe is
+    /// the first frame, which is what a console sends when nobody asks for more.
+    fn span_after_keyframeless_stream(ring: &mut ClipRing, secs: u32) -> f64 {
+        ring.push_video(keyframe_bytes(), 0, true);
+        for i in 1..secs * 60 {
+            ring.push_video(delta_bytes(), i * 1500, false);
+        }
+        match (ring.video.first(), ring.video.last()) {
+            (Some(a), Some(b)) => b.pts_sec - a.pts_sec,
+            _ => 0.0,
+        }
+    }
+
+    #[test]
+    fn ring_stays_bounded_when_the_console_sends_no_keyframes() {
+        // 2.0.1 kept every frame since the last keyframe: 18 GB after 3 h 20 min.
+        let mut ring = ClipRing::new(30.0);
+        let span = span_after_keyframeless_stream(&mut ring, 300);
+        assert!(span <= 62.0, "ring holds {span} s");
+        assert!(ring.take_keyframe_request(), "the ring asks for a keyframe");
+        assert!(!ring.take_keyframe_request(), "and asks once");
+    }
+
+    #[test]
+    fn ring_holds_one_keyframe_interval_past_the_window_when_requests_are_answered() {
+        let mut ring = ClipRing::new(30.0);
+        for i in 0..300 * 60 {
+            let keyframe = i == 0 || ring.take_keyframe_request();
+            let bytes = if keyframe {
+                keyframe_bytes()
+            } else {
+                delta_bytes()
+            };
+            ring.push_video(bytes, i * 1500, keyframe);
+        }
+        let clip = ring.assemble().unwrap();
+        let length = ring.video.last().unwrap().pts_sec - clip.start_sec;
+        assert!((30.0..=41.0).contains(&length), "clip is {length} s");
+        let held = ring.video.last().unwrap().pts_sec - ring.video[0].pts_sec;
+        assert!(held <= 44.0, "ring holds {held} s");
+    }
+
     #[test]
     fn evict_audio_drops_old_audio() {
-        let frames: Vec<AudioAu> = vec![
+        let mut kept: Vec<AudioAu> = vec![
             AudioAu {
                 bytes: vec![1],
                 pts_sec: 0.0,
@@ -928,7 +1000,7 @@ mod tests {
             },
         ];
         // now=8, retain=4 → cutoff=4 → keep pts ≥ 4
-        let kept = evict_audio(&frames, 8.0, 4.0);
+        evict_audio(&mut kept, 8.0, 4.0);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].pts_sec, 6.0);
     }
@@ -936,7 +1008,7 @@ mod tests {
     #[test]
     fn evict_video_preserves_leading_keyframe() {
         // Even if the IDR is older than the cutoff, it's preserved as the anchor.
-        let frames: Vec<VideoAu> = vec![
+        let mut kept: Vec<VideoAu> = vec![
             VideoAu {
                 bytes: vec![0, 0, 0, 1, 0x65],
                 pts_sec: 0.0,
@@ -954,7 +1026,7 @@ mod tests {
             },
         ];
         // now=10, retain=3 → cutoff=7. IDR@0≤7 yes → anchor=IDR@0. Keep all.
-        let kept = evict_video(&frames, 10.0, 3.0);
+        evict_video(&mut kept, 10.0, 3.0, 60.0);
         assert_eq!(kept.len(), 3, "IDR must be preserved even though it's old");
         assert!(kept[0].is_keyframe);
     }
