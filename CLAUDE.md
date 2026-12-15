@@ -121,7 +121,7 @@ Releases are built by **GitHub Actions** (`.github/workflows/release.yml`) on a
   stable). Only `dev` pushes and `v*` tags trigger CI — pushing `main`/`staging`
   builds nothing. PRs target `dev`; promote `dev`→`main` via PR (main is
   branch-protected: require-PR + enforce-admins, no direct/force pushes) then tag.
-- **Nightly**: every push to `dev` builds **both** platforms (two jobs) and
+- **Nightly**: every push to `dev` that touches a release path (see Gotchas) builds **both** platforms (two jobs) and
   force-updates the rolling `nightly` release on this repo. Windows NSIS
   is cross-compiled (`cargo tauri build --runner cargo-xwin --target
   x86_64-pc-windows-msvc --bundles nsis`); the Linux AppImage is built by the
@@ -160,8 +160,11 @@ Releases are built by **GitHub Actions** (`.github/workflows/release.yml`) on a
   source of truth — re-run it to rebuild the box); the runner is on **Node 22**
   and runs as the unprivileged user **`ghrunner`** (not root) with a per-user
   rust toolchain in `/home/ghrunner/.cargo`.
-- **Gotchas**: every `dev` push — even docs-only — produces a new nightly and an
-  update prompt; `main`/`staging` pushes build nothing (stable is tag-cut on
+- **Gotchas**: a `dev` push produces a new nightly and an update prompt only when
+  it touches a path in `release.yml`'s `paths:` filter (`app/**`, `crates/**`,
+  `Cargo.toml`, `Cargo.lock`, `scripts/ci/**`, the workflow itself); a docs-only
+  or `scripts/dev/` push builds nothing. Pull-request builds use up run numbers
+  too, so nightly numbers skip. `main`/`staging` pushes build nothing (stable is tag-cut on
   `main`). macOS is still build-from-source. The GitHub **default branch is
   `main`**, and `.github/dependabot.yml` sets no `target-branch`, so every
   Dependabot PR (version and security) opens against `main`. Anything merged
