@@ -71,17 +71,6 @@
       <GradientStop Offset="0.35" Color="#33000000" />
       <GradientStop Offset="1" Color="#00000000" />
     </RadialGradientBrush>
-    <DrawingBrush x:Key="Dots" TileMode="Tile" DestinationRect="0,0,2.4,2.4" SourceRect="0,0,2.4,2.4">
-      <DrawingBrush.Drawing>
-        <GeometryDrawing Brush="#050607"><GeometryDrawing.Geometry><EllipseGeometry Center="1.2,1.2" RadiusX="0.6" RadiusY="0.6" /></GeometryDrawing.Geometry></GeometryDrawing>
-      </DrawingBrush.Drawing>
-    </DrawingBrush>
-    <!-- The Series S vent's lighter dots: 2.6 cell, 0.65 radius. -->
-    <DrawingBrush x:Key="DotsVent" TileMode="Tile" DestinationRect="0,0,2.6,2.6" SourceRect="0,0,2.6,2.6">
-      <DrawingBrush.Drawing>
-        <GeometryDrawing Brush="#2c3036"><GeometryDrawing.Geometry><EllipseGeometry Center="1.3,1.3" RadiusX="0.65" RadiusY="0.65" /></GeometryDrawing.Geometry></GeometryDrawing>
-      </DrawingBrush.Drawing>
-    </DrawingBrush>
   </Application.Resources>
 
   <Application.Styles>
