@@ -42,4 +42,26 @@ public sealed class ConsoleArtTests
             }
         }
     });
+
+    // Avalonia (12.2.0, 12.2.1) leaks about 85 KB each time a tiled brush is redrawn, and the LED glow redraws the art on every
+    // frame: 20 MB a second on the stream screen. Repeating detail is drawn as geometry (ConsoleArt.Dots).
+    [Fact]
+    public void No_shape_is_filled_with_a_tiled_brush() => RenderHost.Run(() =>
+    {
+        ThemeService.Apply("midnight");
+        var art = new ConsoleArt();
+        var window = new Window { Content = art };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var shapes = art.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Shape>().ToList();
+            Assert.NotEmpty(shapes);
+            Assert.DoesNotContain(shapes, s => new[] { s.Fill, s.Stroke, s.OpacityMask }.Any(b => b is ITileBrush { TileMode: not TileMode.None }));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 }

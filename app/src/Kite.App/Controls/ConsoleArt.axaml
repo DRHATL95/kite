@@ -59,7 +59,8 @@
         <Path Fill="{StaticResource Shadow}"><Path.Data><EllipseGeometry Center="50,93" RadiusX="22" RadiusY="2.6" /></Path.Data></Path>
         <Path Fill="{StaticResource Reflection}"><Path.Data><RectangleGeometry Rect="36,92.4,28,7" /></Path.Data></Path>
         <Path Fill="{StaticResource XBody}" Stroke="#2a3036" StrokeThickness="0.5"><Path.Data><RectangleGeometry Rect="36,6,28,86" RadiusX="3.5" RadiusY="3.5" /></Path.Data></Path>
-        <Path Fill="{StaticResource Dots}"><Path.Data><RectangleGeometry Rect="37.2,6.8,25.6,4.6" RadiusX="2" RadiusY="2" /></Path.Data></Path>
+        <!-- The dots are geometry (ConsoleArt.Dots), clipped to the vent: a tiled DrawingBrush leaks on every redraw, and the glow redraws this 240 times a second. -->
+        <Path x:Name="XDots" Fill="#050607"><Path.Clip><RectangleGeometry Rect="37.2,6.8,25.6,4.6" RadiusX="2" RadiusY="2" /></Path.Clip></Path>
         <Path Data="M36.9,12 V89" Stroke="#14ffffff" StrokeThickness="0.7" />
         <Path Data="M57,44 V76" Stroke="#050607" StrokeThickness="0.9" />
         <Path Fill="#050607"><Path.Data><RectangleGeometry Rect="40,84,4,1.8" RadiusX="0.4" RadiusY="0.4" /></Path.Data></Path>
@@ -74,7 +75,7 @@
         <Path Fill="{StaticResource SBody}" Stroke="#b9b9b0" StrokeThickness="0.5"><Path.Data><RectangleGeometry Rect="16,30,68,50" RadiusX="4" RadiusY="4" /></Path.Data></Path>
         <Path Data="M18,30.7 H82" Stroke="#ffffff" StrokeThickness="0.8" />
         <Path Fill="#141619"><Path.Data><EllipseGeometry Center="38,55" RadiusX="16" RadiusY="16" /></Path.Data></Path>
-        <Path Fill="{StaticResource DotsVent}"><Path.Data><EllipseGeometry Center="38,55" RadiusX="15" RadiusY="15" /></Path.Data></Path>
+        <Path x:Name="SDots" Fill="#2c3036"><Path.Clip><EllipseGeometry Center="38,55" RadiusX="15" RadiusY="15" /></Path.Clip></Path>
         <Path Stroke="#0a0b0d" StrokeThickness="1"><Path.Data><EllipseGeometry Center="38,55" RadiusX="16" RadiusY="16" /></Path.Data></Path>
         <Path Fill="#9c9a92"><Path.Data><RectangleGeometry Rect="64,71,4,1.8" RadiusX="0.4" RadiusY="0.4" /></Path.Data></Path>
         <Path Classes="glow"><Path.Data><EllipseGeometry Center="76,72" RadiusX="9" RadiusY="9" /></Path.Data></Path>
