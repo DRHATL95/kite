@@ -125,7 +125,8 @@ public sealed class SettingsViewModel : ObservableObject
     }
     public bool ClipEnabled { get => S.ClipEnabled; set => Save(s => s with { ClipEnabled = value }); }
     public bool CanToggleClip => !S.AudioOnly;
-    public bool ShowClipOptions => S.ClipEnabled;
+    public bool ShowClipOptions => CanToggleClip && S.ClipEnabled;
+    public bool ClipWhileHidden { get => S.ClipWhileHidden; set => Save(s => s with { ClipWhileHidden = value }); }
     public IReadOnlyList<ChipViewModel> ClipLengthChips { get; }
 
     // Controller

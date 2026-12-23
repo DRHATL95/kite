@@ -939,8 +939,8 @@ pub unsafe extern "C" fn kite_set_audio_device(
 }
 
 /// Hide or show the running stream's video, at once and without a new session: the
-/// sound carries on and no events are sent. Hidden, video is still received (and
-/// clips still hold it) but not decoded or drawn, so the console keeps sending it:
+/// sound carries on and no events are sent. Hiding clears and pauses clipping.
+/// Video is still received without decoding or drawing it until shown again:
 /// connect with `KiteConnectOptions.audio_only` to save that bandwidth. Shown again,
 /// a keyframe is requested and the picture returns within about one keyframe; until
 /// then it is black. It is kept across reconnects and has no effect on an
@@ -948,6 +948,18 @@ pub unsafe extern "C" fn kite_set_audio_device(
 /// yet.
 #[unsafe(no_mangle)]
 pub extern "C" fn kite_set_video_enabled(handle: KiteHandle, enabled: bool) -> KiteStatus {
+    kite_set_video_enabled_with_clipping(handle, enabled, false)
+}
+
+/// As kite_set_video_enabled, with an explicit choice to keep buffering while
+/// hidden. This never enables clips on audio-only streams or when clipping is off.
+/// Showing video after a pause starts a fresh buffer at the next keyframe.
+#[unsafe(no_mangle)]
+pub extern "C" fn kite_set_video_enabled_with_clipping(
+    handle: KiteHandle,
+    enabled: bool,
+    keep_clipping: bool,
+) -> KiteStatus {
     let engine = match engine(handle) {
         Ok(e) => e,
         Err(status) => return status,
@@ -955,12 +967,21 @@ pub extern "C" fn kite_set_video_enabled(handle: KiteHandle, enabled: bool) -> K
     #[cfg(feature = "native-webrtc")]
     if engine
         .sessions
-        .with_stream(|s| s.handle.set_video_enabled(enabled))
+        .with_stream(|s| {
+            use kite_core::rtc::engine::VideoMode;
+            s.handle.set_video_mode(if enabled {
+                VideoMode::Visible
+            } else if keep_clipping {
+                VideoMode::HiddenWithClips
+            } else {
+                VideoMode::Hidden
+            })
+        })
         .is_some()
     {
         return KiteStatus::Ok;
     }
-    let _ = (engine, enabled);
+    let _ = (engine, enabled, keep_clipping);
     KiteStatus::NotConnected
 }
 
@@ -1393,6 +1414,10 @@ mod tests {
         assert_eq!(kite_set_volume(h, 0.5), KiteStatus::NotConnected);
         assert_eq!(kite_set_volume(h, f32::NAN), KiteStatus::InvalidArgument);
         assert_eq!(kite_set_video_enabled(h, false), KiteStatus::NotConnected);
+        assert_eq!(
+            kite_set_video_enabled_with_clipping(h, false, true),
+            KiteStatus::NotConnected
+        );
         assert_eq!(kite_free(h), KiteStatus::Ok);
         assert_eq!(kite_set_volume(h, 0.5), KiteStatus::InvalidHandle);
         assert_eq!(kite_set_video_enabled(h, true), KiteStatus::InvalidHandle);

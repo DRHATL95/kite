@@ -13,6 +13,7 @@ public sealed record KiteSettings
     public bool MinimizeToTray { get; set; }
     public bool LogVerbose { get; set; }
     public bool ClipEnabled { get; set; }
+    public bool ClipWhileHidden { get; set; }
     public int ClipSeconds { get; set; } = 30;
     public string ClipQuality { get; set; } = "med";
     public string AudioDevice { get; set; } = "";

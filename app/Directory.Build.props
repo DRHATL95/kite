@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <!-- 2.0 version scheme: local builds are 2.0.0-dev; CI overrides with -p:Version=. No +commit suffix on the shown version. -->
-    <KiteVersion>2.0.0</KiteVersion>
+    <!-- 2.0 version scheme: local builds are <KiteVersion>-dev; CI overrides with -p:Version=. No +commit suffix on the shown version. -->
+    <KiteVersion>2.0.2</KiteVersion>
     <Version>$(KiteVersion)-dev</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>

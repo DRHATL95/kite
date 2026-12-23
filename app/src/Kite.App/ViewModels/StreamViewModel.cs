@@ -133,7 +133,13 @@ public sealed class StreamViewModel : ObservableObject
     public bool ShowHideVideo => !_session.AudioOnly;
     public bool VideoHidden => _session.VideoHidden;
     public string HideVideoLabel => _session.VideoHidden ? "Show Video" : "Hide Video";
-    public string HideVideoTip => _session.VideoHidden ? "Show video" : "Hide video — drop to the audio-only view (saves CPU/GPU); audio keeps playing";
+    private bool KeepClipping => _settings.ClipEnabled && _settings.ClipWhileHidden && !_session.AudioOnly;
+    public string AudioPanelLabel => _session.AudioOnly ? "AUDIO ONLY"
+        : KeepClipping ? "VIDEO HIDDEN · CLIPPING ON" : "VIDEO HIDDEN";
+    public string HideVideoTip => _session.VideoHidden ? "Show video"
+        : KeepClipping ? "Hide video and keep buffering clips"
+        : _settings.ClipEnabled ? "Hide video and clear the clip buffer. Audio keeps playing."
+        : "Hide video to save CPU and GPU. Audio keeps playing.";
     public bool IsImmersive
     {
         get => _immersive;
@@ -169,7 +175,7 @@ public sealed class StreamViewModel : ObservableObject
     }
     public string FullscreenLabel => _fullscreen ? "Exit FS" : "Fullscreen";
     public string FullscreenTip => _fullscreen ? "Exit fullscreen (F11)" : "Fullscreen (F11) — make the window fill your whole screen";
-    public bool ShowClip => _settings.ClipEnabled && _session.Phase == StreamPhase.Streaming && !_session.AudioOnly && !_session.VideoHidden;
+    public bool ShowClip => _settings.ClipEnabled && _session.Phase == StreamPhase.Streaming && !_session.AudioOnly && (!_session.VideoHidden || KeepClipping);
 
     /// <summary>The bar hides after the pointer rests while Streaming or immersive.</summary>
     public bool AutoHide => _session.Phase == StreamPhase.Streaming || _immersive;
@@ -296,7 +302,7 @@ public sealed class StreamViewModel : ObservableObject
         (uint)(s.StreamQuality switch { "high" => KiteQuality.High, "medium" => KiteQuality.Medium, "low" => KiteQuality.Low, _ => KiteQuality.Auto }),
         s.AudioOnly,
         (float)Math.Clamp(s.Volume, 0, 1),
-        s.ClipEnabled ? (uint)Math.Clamp(s.ClipSeconds, 0, 60) : 0,
+        s.ClipEnabled && !s.AudioOnly ? (uint)Math.Clamp(s.ClipSeconds, 0, 60) : 0,
         s.AudioDevice);
 
     private void End(StreamCommand cmd)
@@ -308,7 +314,7 @@ public sealed class StreamViewModel : ObservableObject
     private void ToggleVideo()
     {
         if (_session.ToggleVideo() != StreamCommand.SetVideo) return;
-        if (Call("set video", e => e.SetVideoEnabled(!_session.VideoHidden)) is not null) _session.ToggleVideo(); // refused: flip back
+        if (Call("set video", e => e.SetVideoEnabled(!_session.VideoHidden, _session.VideoHidden && KeepClipping)) is not null) _session.ToggleVideo(); // refused: flip back
         if (_session.VideoHidden) IsImmersive = false; // its button is gone with the video
         Changed();
     }

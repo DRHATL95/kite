@@ -150,6 +150,13 @@ public sealed class SettingsViewModelTests
         Assert.False(h.Vm.ShowClipOptions);
         h.Vm.ClipEnabled = true;
         Assert.True(h.Vm.ShowClipOptions);
+        Assert.False(h.Vm.ClipWhileHidden);
+        h.Vm.ClipWhileHidden = true;
+        Assert.True(h.Saved.ClipWhileHidden);
+        h.Vm.AudioOnly = true;
+        Assert.False(h.Vm.ShowClipOptions);
+        h.Vm.AudioOnly = false;
+        Assert.True(h.Vm.ClipWhileHidden);
         h.Vm.ClipEnabled = false;
         Assert.False(h.Vm.ShowClipOptions);
     }

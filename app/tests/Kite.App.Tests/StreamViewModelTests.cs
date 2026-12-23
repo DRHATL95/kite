@@ -23,9 +23,9 @@ public sealed class StreamViewModelTests
             if (FailDisconnect) throw new KiteException(KiteStatus.NotConnected, "not connected");
         }
         public void SetVolume(float v) => Calls.Add($"SetVolume {v}");
-        public void SetVideoEnabled(bool on)
+        public void SetVideoEnabled(bool on, bool keepClipping = false)
         {
-            Calls.Add($"SetVideoEnabled {on}");
+            Calls.Add(keepClipping ? $"SetVideoEnabled {on} keep clips" : $"SetVideoEnabled {on}");
             if (FailSetVideo) throw new KiteException(KiteStatus.NotConnected, "not connected");
         }
         public void SaveClip(string dir) => Calls.Add("SaveClip");
@@ -82,6 +82,35 @@ public sealed class StreamViewModelTests
         vm.OnEvent(new KiteEvent(KiteEventKind.Disconnected, null, 0, KiteEndReason.HostClosed));
         Assert.Single(engine.Calls, "Disconnect");
         Assert.Equal([("The connection failed. Please try again.", true)], ends);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Hidden_video_only_buffers_and_saves_when_enabled_and_opted_in(bool enabled, bool keep)
+    {
+        var (vm, engine, _) = Live(new KiteSettings { ClipEnabled = enabled, ClipWhileHidden = keep });
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Equal(keep ? "SetVideoEnabled False keep clips" : "SetVideoEnabled False", engine.Calls[^1]);
+        Assert.Equal(keep, vm.ShowClip);
+        Assert.Equal(keep, vm.ClipCommand.CanExecute(null));
+        Assert.Equal(keep, vm.AudioPanelLabel.Contains("CLIPPING ON"));
+        vm.ClipCommand.Execute(null);
+        Assert.Equal(keep, engine.Calls.Contains("SaveClip"));
+        vm.ToggleVideoCommand.Execute(null);
+        Assert.Equal("SetVideoEnabled True", engine.Calls[^1]);
+        Assert.Equal(enabled, vm.ShowClip);
+    }
+
+    [Fact]
+    public void Audio_only_never_offers_clips_even_if_both_preferences_are_saved()
+    {
+        var (vm, engine, _) = Live(new KiteSettings { AudioOnly = true, ClipEnabled = true, ClipWhileHidden = true });
+        Assert.False(vm.ShowClip);
+        Assert.Equal("AUDIO ONLY", vm.AudioPanelLabel);
+        vm.ClipCommand.Execute(null);
+        Assert.DoesNotContain("SaveClip", engine.Calls);
     }
 
     [Fact]

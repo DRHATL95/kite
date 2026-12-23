@@ -50,6 +50,24 @@ const CHANNELS: [(&str, &str); 4] = [
     ("input", "1.0"),
 ];
 
+/// Hiding is local. The mode also determines retention on reconnect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoMode {
+    Visible,
+    Hidden,
+    HiddenWithClips,
+}
+
+impl VideoMode {
+    fn sync_clip_ring(self, options: &StreamOptions, ring: &mut Option<ClipRing>) {
+        if options.audio_only || options.clip_seconds == 0 || self == Self::Hidden {
+            *ring = None;
+        } else {
+            ring.get_or_insert_with(|| clip_ring(options));
+        }
+    }
+}
+
 /// Commands the caller sends to a running engine.
 pub enum EngineCommand {
     SendInput(GamepadFrame),
@@ -60,9 +78,9 @@ pub enum EngineCommand {
     /// Play audio on the output device with this friendly name ("" = system default).
     SetAudioDevice(String),
     /// Hide or show video, locally: the session keeps running and the console keeps
-    /// sending video (clips keep it), but nothing is decoded or drawn while hidden.
+    /// sending video, but nothing is decoded or drawn while hidden.
     /// Shown again, a keyframe is requested.
-    SetVideoEnabled(bool),
+    SetVideoMode(VideoMode),
     Disconnect,
 }
 
@@ -70,7 +88,7 @@ pub enum EngineCommand {
 struct Live {
     volume: f32,
     audio_device: String,
-    video_enabled: bool,
+    video_mode: VideoMode,
 }
 
 /// Caller-facing handle to a spawned engine. Call [`RtcHandle::take_events`] once
@@ -125,7 +143,15 @@ impl RtcHandle {
     /// showing it. The console still sends video while hidden (only an audio-only
     /// connect saves that bandwidth). Ignored for an audio-only stream. No-ops if gone.
     pub fn set_video_enabled(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(EngineCommand::SetVideoEnabled(enabled));
+        self.set_video_mode(if enabled {
+            VideoMode::Visible
+        } else {
+            VideoMode::Hidden
+        });
+    }
+
+    pub fn set_video_mode(&self, mode: VideoMode) {
+        let _ = self.cmd_tx.send(EngineCommand::SetVideoMode(mode));
     }
 
     /// Take sole ownership of the event stream (once). The caller (the Tauri
@@ -226,7 +252,7 @@ async fn drive(
     let mut live = Live {
         volume: options.volume,
         audio_device: options.audio_device.clone(),
-        video_enabled: true,
+        video_mode: VideoMode::Visible,
     };
 
     loop {
@@ -280,8 +306,8 @@ async fn drive(
                                     Some(EngineCommand::SetAudioDevice(name)) => {
                                         live.audio_device = name;
                                     }
-                                    Some(EngineCommand::SetVideoEnabled(on)) => {
-                                        live.video_enabled = on;
+                                    Some(EngineCommand::SetVideoMode(mode)) => {
+                                        live.video_mode = mode;
                                     }
                                     // Input, clip and keyframe requests have no session to act on.
                                     Some(_) => {}
@@ -704,10 +730,11 @@ async fn stream<S: Signaling, T: Transport>(
                     media.switch_audio_device(&name, live.volume);
                     live.audio_device = name;
                 }
-                Some(EngineCommand::SetVideoEnabled(on)) => {
-                    if on != live.video_enabled && !options.audio_only {
-                        live.video_enabled = on;
-                        if media.gate.set_hidden(!on) {
+                Some(EngineCommand::SetVideoMode(mode)) => {
+                    if mode != live.video_mode && !options.audio_only {
+                        live.video_mode = mode;
+                        mode.sync_clip_ring(options, &mut media.clip_ring);
+                        if media.gate.set_hidden(mode != VideoMode::Visible) {
                             tracing::info!("video shown, keyframe requested");
                             media.publish.store(true, Ordering::Relaxed);
                             // Asked again until it arrives; the watchdog re-arms on
@@ -766,6 +793,7 @@ async fn stream<S: Signaling, T: Transport>(
 /// being decoded.
 fn clip_ring(options: &StreamOptions) -> ClipRing {
     let (width, height) = options.quality.dimensions();
+    let started = Instant::now();
     ClipRing::with_clock(
         f64::from(options.clip_seconds),
         VideoTrackConfig {
@@ -773,14 +801,7 @@ fn clip_ring(options: &StreamOptions) -> ClipRing {
             height,
             ..VideoTrackConfig::default()
         },
-        Box::new(|| {
-            use std::time::{SystemTime, UNIX_EPOCH};
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs_f64()
-                * 1000.0
-        }),
+        Box::new(move || started.elapsed().as_secs_f64() * 1000.0),
     )
 }
 
@@ -812,7 +833,7 @@ impl ChannelMap {
 /// publishes frames to the GL `frame_sink`. Dropping the worker closes the
 /// channel, so the thread exits at session end.
 struct VideoDecodeWorker {
-    tx: stdmpsc::Sender<(Vec<u8>, u64, bool)>,
+    tx: stdmpsc::Sender<(Arc<[u8]>, u64, bool)>,
     frames: Arc<AtomicU64>,
     /// Last decoded frame size, `width << 32 | height` (0 before the first).
     size: Arc<AtomicU64>,
@@ -830,7 +851,7 @@ impl VideoDecodeWorker {
         publish: Arc<AtomicBool>,
     ) -> Option<Self> {
         let mut dec = FfmpegDecoder::new_h264().ok()?;
-        let (tx, rx) = stdmpsc::channel::<(Vec<u8>, u64, bool)>();
+        let (tx, rx) = stdmpsc::channel::<(Arc<[u8]>, u64, bool)>();
         let frames = Arc::new(AtomicU64::new(0));
         let frames_worker = Arc::clone(&frames);
         let size = Arc::new(AtomicU64::new(0));
@@ -881,7 +902,7 @@ impl VideoDecodeWorker {
     }
 
     /// Queue one access unit for decode — cheap: just hands off an owned buffer.
-    fn feed(&self, data: Vec<u8>, pts_micros: u64, keyframe: bool) {
+    fn feed(&self, data: Arc<[u8]>, pts_micros: u64, keyframe: bool) {
         // Send failures mean the worker exited (session ending) — safe to drop.
         let _ = self.tx.send((data, pts_micros, keyframe));
     }
@@ -953,7 +974,9 @@ impl MediaPipeline {
         }
         let announced = Arc::new(AtomicBool::new(false));
         // A reconnect while video is hidden keeps it hidden.
-        let hidden = !audio_only && !live.video_enabled;
+        let hidden = !audio_only && live.video_mode != VideoMode::Visible;
+        let mut clip_ring = None;
+        live.video_mode.sync_clip_ring(options, &mut clip_ring);
         let publish = Arc::new(AtomicBool::new(!hidden));
         Self {
             video_mid,
@@ -971,8 +994,7 @@ impl MediaPipeline {
             audio_dec: OpusDecoder::new_48k_stereo().ok(),
             audio_sink,
             audio_fallback_used: false,
-            // No picture, no clip: and with no video, nothing would ever trim the ring.
-            clip_ring: (!audio_only && options.clip_seconds > 0).then(|| clip_ring(options)),
+            clip_ring,
             keyframe_recovery: KeyframeRecovery::default(),
             gate: VideoGate::new(hidden),
             frame_sink,
@@ -1117,7 +1139,7 @@ fn handle_event(
                 let pts = media_time_micros(&data);
                 let v_rtp = (pts as i128 * 9 / 100) as u32; // µs → 90 kHz ticks
                 if let Some(ring) = media.clip_ring.as_mut() {
-                    ring.push_video(data.data.to_vec(), v_rtp, data.is_keyframe());
+                    ring.push_video(Arc::clone(&data.data), v_rtp, data.is_keyframe());
                 }
                 // Hand the access unit to the decode thread (non-blocking) so the
                 // engine loop keeps draining the socket. Decode, the frame
@@ -1125,7 +1147,7 @@ fn handle_event(
                 if let Some(v) = &media.video
                     && media.gate.decode(data.is_keyframe())
                 {
-                    v.feed(data.data.to_vec(), pts, data.is_keyframe());
+                    v.feed(Arc::clone(&data.data), pts, data.is_keyframe());
                 }
                 if media
                     .keyframe_recovery
@@ -1154,7 +1176,7 @@ fn handle_event(
                 let a_pts = media_time_micros(&data);
                 let a_rtp = (a_pts as i128 * 48 / 1000) as u32; // µs → 48 kHz ticks
                 if let Some(ring) = media.clip_ring.as_mut() {
-                    ring.push_audio(data.data.to_vec(), a_rtp);
+                    ring.push_audio(Arc::clone(&data.data), a_rtp);
                 }
                 media.recover_audio();
                 if let (Some(dec), Some(sink)) =
@@ -1321,6 +1343,36 @@ mod tests {
     use super::*;
     use crate::rtc::transport::UdpTransport;
     use tokio::net::UdpSocket;
+
+    #[test]
+    fn video_modes_release_or_preserve_clips_across_hides_and_reconnects() {
+        let mut options = StreamOptions::default();
+        let mut ring = None;
+        VideoMode::Visible.sync_clip_ring(&options, &mut ring);
+        ring.as_mut()
+            .unwrap()
+            .push_video(vec![0, 0, 0, 1, 0x65], 0, true);
+        VideoMode::HiddenWithClips.sync_clip_ring(&options, &mut ring);
+        assert!(ring.as_ref().unwrap().assemble().is_some());
+        VideoMode::Visible.sync_clip_ring(&options, &mut ring);
+        assert!(ring.as_ref().unwrap().assemble().is_some());
+        VideoMode::Hidden.sync_clip_ring(&options, &mut ring);
+        assert!(ring.is_none());
+        VideoMode::Hidden.sync_clip_ring(&options, &mut ring);
+        assert!(ring.is_none());
+        VideoMode::Visible.sync_clip_ring(&options, &mut ring);
+        assert!(ring.as_ref().unwrap().assemble().is_none());
+        ring = None;
+        VideoMode::HiddenWithClips.sync_clip_ring(&options, &mut ring);
+        assert!(ring.is_some());
+        options.audio_only = true;
+        VideoMode::HiddenWithClips.sync_clip_ring(&options, &mut ring);
+        assert!(ring.is_none());
+        options.audio_only = false;
+        options.clip_seconds = 0;
+        VideoMode::Visible.sync_clip_ring(&options, &mut ring);
+        assert!(ring.is_none());
+    }
 
     const MAPPED: &str = "203.0.113.7:40000";
 

@@ -18,6 +18,18 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Clipping_while_hidden_requires_explicit_opt_in_and_round_trips()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Own)!);
+        File.WriteAllText(Own, """{"ClipEnabled":true}""");
+        var store = new SettingsStore(Own, Legacy);
+        var settings = store.Load().Settings;
+        Assert.False(settings.ClipWhileHidden);
+        store.Save(settings with { ClipWhileHidden = true });
+        Assert.True(store.Load().Settings.ClipWhileHidden);
+    }
+
+    [Fact]
     public void Load_imports_when_no_own_file()
     {
         WriteLegacy("""{"kite-theme":"carbon","kite-volume":"0.5"}""");

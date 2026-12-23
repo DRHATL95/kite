@@ -81,7 +81,8 @@ internal static unsafe partial class Native
     internal static partial KiteStatus kite_set_volume(ulong handle, float volume);
 
     [LibraryImport(Lib)]
-    internal static partial KiteStatus kite_set_video_enabled(ulong handle, [MarshalAs(UnmanagedType.U1)] bool enabled);
+    internal static partial KiteStatus kite_set_video_enabled_with_clipping(ulong handle,
+        [MarshalAs(UnmanagedType.U1)] bool enabled, [MarshalAs(UnmanagedType.U1)] bool keepClipping);
 
     [LibraryImport(Lib)]
     internal static partial KiteStatus kite_gl_init(ulong handle, delegate* unmanaged[Cdecl]<byte*, nint> loader);

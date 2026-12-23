@@ -82,7 +82,7 @@ public sealed unsafe class KiteEngine : IStreamEngine, IDisposable
 
     public void SetVolume(float v) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_volume(_handle, v)); }
 
-    public void SetVideoEnabled(bool on) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_video_enabled(_handle, on)); }
+    public void SetVideoEnabled(bool on, bool keepClipping = false) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_set_video_enabled_with_clipping(_handle, on, keepClipping)); }
 
     /// <summary>Emits ClipSaved or Error.</summary>
     public void SaveClip(string dir) { ObjectDisposedException.ThrowIf(_disposed != 0, this); Check(Native.kite_save_clip(_handle, dir)); }
