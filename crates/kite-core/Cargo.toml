@@ -20,6 +20,7 @@ thiserror = "2.0"
 # pinned at 3: keyring 4 restructured its public API (Entry type moved, features removed)
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 muxide = "0.2.5"
+tempfile = "3"
 sha2 = "0.10"
 base64 = "0.22"
 str0m = { workspace = true, optional = true }
@@ -36,7 +37,6 @@ glow = { workspace = true, optional = true }
 libloading = { workspace = true, optional = true }
 
 [dev-dependencies]
-tempfile = "3"
 insta = { version = "1", features = ["json"] }
 
 [features]

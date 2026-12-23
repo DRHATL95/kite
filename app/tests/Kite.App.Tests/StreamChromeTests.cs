@@ -73,6 +73,24 @@ public sealed class StreamChromeTests
         Assert.True(cancelBottom <= viewHeight, $"Cancel ends at {cancelBottom}, below the {viewHeight} px window");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Hidden_video_discloses_clipping_and_keeps_the_button_reachable_when_opted_in(bool keep)
+    {
+        var (label, visible, fits) = Show(() => Render.Fixtures.HiddenVideo(keep),
+            MinimumWindowTests.MinWidth, MinimumWindowTests.MinHeight, v =>
+            {
+                var text = v.FindControl<Control>("AudioPanel")!.GetVisualDescendants()
+                    .OfType<TextBlock>().Single(t => t.Classes.Contains("kicker") && t.IsEffectivelyVisible);
+                var clip = v.GetVisualDescendants().OfType<Button>().Single(b => b.Command == ((StreamViewModel)v.DataContext!).ClipCommand);
+                return (text.Text, clip.IsEffectivelyVisible, !keep || clip.TranslatePoint(new Point(clip.Bounds.Width, 0), v)!.Value.X <= v.Bounds.Width);
+            });
+        Assert.Equal(keep ? "VIDEO HIDDEN · CLIPPING ON" : "VIDEO HIDDEN", label);
+        Assert.Equal(keep, visible);
+        Assert.True(fits);
+    }
+
     // The strip carried "attempt n/3" while reconnecting; with the strip gone the splash's subtitle line carries it instead.
     [Fact]
     public void A_reconnecting_splash_shows_the_attempt_in_its_subtitle_line()

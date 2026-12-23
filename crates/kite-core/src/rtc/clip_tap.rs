@@ -1,23 +1,7 @@
-// src/rtc/clip_tap.rs — pure retroactive-clip ring buffer + keyframe-aligned assemble.
-//
-// Ported from the authoritative TypeScript sources:
-//   ui/src/lib/clip/EncodedTap.ts       — ring buffers, origin anchoring, assemble
-//   ui/src/lib/clip/encodedTapLogic.ts  — eviction + keyframe-anchor slice logic
-//   ui/src/lib/clip/rtpTime.ts          — RTP-timestamp → monotonic seconds (per-stream)
-//   ui/src/lib/clip/annexB.ts           — Annex-B helpers (isAnnexB, toAnnexB, extractSpsPps)
-//
-// Pure module: std only.  No IO, no str0m / opus / ffmpeg / bytes crates.
-// Compiles and tests under default `cargo test` (no feature flags).
-//
-// ## Phase-5 note
-// `AssembledClip` intentionally uses Opus for audio — this is the native-WebRTC
-// path.  In Phase 5 the caller will drive `clip::ClipPayload` assembly:
-//   - video: each `VideoAu` → `clip::VideoFrame { keyframe, pts_sec, nal }`
-//             (ensure SPS/PPS on the first frame via `clip::ensure_sps_pps` logic)
-//   - audio: Opus packets need WebCodecs-style Opus→AAC transcode (as in
-//             `ui/src/lib/clip/audioTranscode.ts`) or a Rust equivalent, then
-//             produce `clip::AudioFrame { pts_sec, aac }` + `aac_config`.
-//   Do NOT touch `src/clip.rs` here — that wiring is Phase 5.
+//! Keyframe-aligned native replay buffer. Encoded payloads are immutable and
+//! shared with the decoder and any export already in progress.
+
+use std::sync::Arc;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RTP clock (ported from rtpTime.ts `RtpClock`)
@@ -161,8 +145,8 @@ fn iterate_nals(data: &[u8]) -> impl Iterator<Item = &[u8]> {
 /// retained storage.  This type owns its payload.
 #[derive(Debug, Clone)]
 pub struct VideoAu {
-    /// Annex-B H.264 NAL bitstream (owned copy).
-    pub bytes: Vec<u8>,
+    /// Annex-B H.264 NAL bitstream (shared).
+    pub bytes: Arc<[u8]>,
     /// Presentation time in seconds on the shared wall-clock origin.
     pub pts_sec: f64,
     /// True for IDR (H.264 keyframe) frames.
@@ -172,8 +156,8 @@ pub struct VideoAu {
 /// An owned encoded audio (Opus) packet retained in the ring buffer.
 #[derive(Debug, Clone)]
 pub struct AudioAu {
-    /// Raw Opus packet (owned copy).
-    pub bytes: Vec<u8>,
+    /// Raw Opus packet (shared).
+    pub bytes: Arc<[u8]>,
     /// Presentation time in seconds on the shared wall-clock origin.
     pub pts_sec: f64,
 }
@@ -186,21 +170,6 @@ pub struct AudioAu {
 ///
 /// All PTS values are on the SHARED wall-clock origin (see §6.3 of the design
 /// spec): both `video` and `audio` share one timeline, so A/V is aligned.
-///
-/// ## Phase-5 mapping to `clip::ClipPayload`
-///
-/// When the native-WebRTC path replaces the browser path (Phase 5):
-///   - `video`: each `VideoAu` → `clip::VideoFrame { keyframe, pts_sec, nal }`
-///     The first frame's `bytes` should be passed through the Annex-B
-///     SPS/PPS prepend logic (analogous to `ensure_sps_pps` in `clip.rs`).
-///   - `audio`: Opus packets need transcoding to AAC (e.g. a Rust WebCodecs
-///     equivalent of `audioTranscode.ts`) to produce `clip::AudioFrame { pts_sec, aac }`.
-///     `aac_config` is the resulting AudioSpecificConfig blob.
-///   - `sps` / `pps` → `ClipPayload::sps` / `ClipPayload::pps`
-///   - `width`, `height`, `fps_num`, `fps_den` pass through directly.
-///
-/// The current `clip.rs` / muxide path expects AAC — do NOT modify it here.
-/// That wiring is explicitly Phase 5.
 #[derive(Debug, Clone)]
 pub struct AssembledClip {
     /// Frame width in pixels (from out-of-band video track config; default 1920).
@@ -275,56 +244,16 @@ fn anchor_keyframe_index(video: &[VideoAu], cutoff: f64) -> Option<usize> {
     video.iter().position(|au| au.is_keyframe)
 }
 
-/// Build a clip ending at "now" covering ~`retain_secs`: video from the anchor
-/// IDR through the end, audio aligned to that IDR's PTS.
-///
-/// Returns `None` if no keyframe exists.  Matches `encodedTapLogic.ts sliceForClip`.
-fn slice_for_clip<'v, 'a>(
-    video: &'v [VideoAu],
-    audio: &'a [AudioAu],
-    now_sec: f64,
-    retain_secs: f64,
-) -> Option<(&'v [VideoAu], Vec<&'a AudioAu>, f64)> {
-    let anchor = anchor_keyframe_index(video, now_sec - retain_secs)?;
-    let start_sec = video[anchor].pts_sec;
-    let video_slice = &video[anchor..];
-    let audio_slice: Vec<&'a AudioAu> = audio.iter().filter(|a| a.pts_sec >= start_sec).collect();
-    Some((video_slice, audio_slice, start_sec))
-}
-
-/// Drop video frames older than `now_sec - retain_secs`, keeping back to the
-/// IDR that anchors the window.  Input is not mutated; returns the suffix.
-///
-/// Matches `encodedTapLogic.ts evictVideo`.
-fn evict_video(frames: &[VideoAu], now_sec: f64, retain_secs: f64) -> Vec<VideoAu> {
-    match anchor_keyframe_index(frames, now_sec - retain_secs) {
-        None => frames.to_vec(),
-        Some(anchor) => frames[anchor..].to_vec(),
-    }
-}
-
-/// Drop audio frames older than `now_sec - retain_secs` (no keyframe constraint).
-///
-/// Matches `encodedTapLogic.ts evictAudio`.
-fn evict_audio(frames: &[AudioAu], now_sec: f64, retain_secs: f64) -> Vec<AudioAu> {
-    let cutoff = now_sec - retain_secs;
-    frames
-        .iter()
-        .filter(|f| f.pts_sec >= cutoff)
-        .cloned()
-        .collect()
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ClipRing — the stateful ring buffer (ported from EncodedTap.ts)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Buffer a little beyond the target length so a clip always has a leading IDR.
-/// Matches `EncodedTap.ts EVICT_HEADROOM_SEC = 2`.
+// Normal eviction runs once per second. Allow the preceding IDR to cover a
+// typical 30 s GOP, but abandon it if the encoder stops sending keyframes.
 const EVICT_HEADROOM_SEC: f64 = 2.0;
-/// Cap eviction churn: prune at most ~once per second of stream time.
-/// Matches `EncodedTap.ts EVICT_INTERVAL_SEC = 1`.
 const EVICT_INTERVAL_SEC: f64 = 1.0;
+const MAX_ANCHOR_SEC: f64 = 30.0;
+// 92 s at 17 Mbps plus Opus fits in 192 MiB. Bound metadata independently
+// for very small packets or a clock that stops advancing.
+const MAX_BYTES: usize = 192 * 1024 * 1024;
+const MAX_PACKETS: usize = 16_384;
+const MAX_PARAMETER_SET_BYTES: usize = 64 * 1024;
 
 /// Video RTP clock rate (H.264): 90 000 ticks/second.
 const VIDEO_CLOCK_HZ: u32 = 90_000;
@@ -342,8 +271,7 @@ const AUDIO_CLOCK_HZ: u32 = 48_000;
 /// per-stream [`RtpClock`], and the per-stream wall-clock offset is added to
 /// yield the final shared-timeline PTS.
 ///
-/// Eviction keeps the ring to `retain_secs + EVICT_HEADROOM_SEC`, preserving
-/// the leading IDR so the buffer can always produce a decodable clip.
+/// Both tracks advance retention. A ring with no usable IDR waits for the next one.
 pub struct ClipRing {
     video: Vec<VideoAu>,
     audio: Vec<AudioAu>,
@@ -355,6 +283,7 @@ pub struct ClipRing {
     pps: Option<Vec<u8>>,
     retain_secs: f64,
     last_evict_sec: f64,
+    payload_bytes: usize,
     // Shared-timeline anchoring
     origin_ms: Option<f64>,
     video_wall_offset_sec: f64,
@@ -368,13 +297,13 @@ pub struct ClipRing {
 }
 
 impl ClipRing {
-    /// Create a ring that retains at most `retain_secs` of content.
+    /// Create a ring targeting `retain_secs` plus bounded keyframe history.
     ///
-    /// FOOTGUN: `new()` wires the wall-clock source to a constant `0.0`, so the
+    /// `new()` wires the wall-clock source to a constant `0.0`, so the
     /// per-stream wall-clock offsets used for A/V alignment are always zero —
     /// fine for pure RTP-only tests, but it means audio that starts before the
-    /// first video frame will NOT be offset correctly. Production / Phase-2
-    /// wiring MUST use [`with_clock`] with a real monotonic millisecond clock.
+    /// first video frame will NOT be offset correctly. Production streams
+    /// use [`with_clock`] with a real monotonic millisecond clock.
     pub fn new(retain_secs: f64) -> Self {
         ClipRing::with_clock(retain_secs, VideoTrackConfig::default(), Box::new(|| 0.0))
     }
@@ -394,6 +323,7 @@ impl ClipRing {
             pps: None,
             retain_secs,
             last_evict_sec: f64::NEG_INFINITY,
+            payload_bytes: 0,
             origin_ms: None,
             video_wall_offset_sec: 0.0,
             audio_wall_offset_sec: 0.0,
@@ -411,24 +341,39 @@ impl ClipRing {
 
     /// Buffer one encoded video frame.
     ///
-    /// `nal` must be Annex-B H.264 or AVCC; it is normalized to Annex-B and
-    /// owned by the ring (the caller's buffer may be reused).
-    pub fn push_video(&mut self, nal: Vec<u8>, rtp_ts: u32, keyframe: bool) {
-        let wall_offset = self.stream_offset_sec_video();
-        let bytes = to_annex_b(&nal);
-        let pts_sec = wall_offset + self.video_clock.to_seconds(rtp_ts);
-
-        // Extract SPS/PPS from the first keyframe that contains them.
+    /// Annex-B passes through without copying. AVCC needs new start codes.
+    pub fn push_video(&mut self, nal: impl Into<Arc<[u8]>>, rtp_ts: u32, keyframe: bool) {
+        let pts_sec = self.stream_offset_sec_video() + self.video_clock.to_seconds(rtp_ts);
+        let nal = nal.into();
+        if nal.len() > MAX_BYTES {
+            // A missing reference invalidates subsequent deltas.
+            self.discard_media();
+            return;
+        }
+        if !keyframe && self.video.is_empty() {
+            return;
+        }
+        let bytes = if is_annex_b(&nal) {
+            nal
+        } else {
+            to_annex_b(&nal).into()
+        };
+        if bytes.is_empty() {
+            self.discard_media();
+            return;
+        }
         if keyframe && (self.sps.is_none() || self.pps.is_none()) {
             let (sps, pps) = extract_sps_pps(&bytes);
-            if sps.is_some() && self.sps.is_none() {
-                self.sps = sps;
-            }
-            if pps.is_some() && self.pps.is_none() {
-                self.pps = pps;
-            }
+            self.sps = self
+                .sps
+                .take()
+                .or(sps.filter(|s| s.len() <= MAX_PARAMETER_SET_BYTES));
+            self.pps = self
+                .pps
+                .take()
+                .or(pps.filter(|p| p.len() <= MAX_PARAMETER_SET_BYTES));
         }
-
+        self.payload_bytes += bytes.len();
         self.video.push(VideoAu {
             bytes,
             pts_sec,
@@ -437,41 +382,37 @@ impl ClipRing {
         self.maybe_evict(pts_sec);
     }
 
-    /// Buffer one encoded audio (Opus) packet.
-    pub fn push_audio(&mut self, opus: Vec<u8>, rtp_ts: u32) {
-        let wall_offset = self.stream_offset_sec_audio();
-        let pts_sec = wall_offset + self.audio_clock.to_seconds(rtp_ts);
-        self.audio.push(AudioAu {
-            bytes: opus,
-            pts_sec,
-        });
+    /// Keep the audio clock running even while waiting for the first IDR.
+    pub fn push_audio(&mut self, opus: impl Into<Arc<[u8]>>, rtp_ts: u32) {
+        let pts_sec = self.stream_offset_sec_audio() + self.audio_clock.to_seconds(rtp_ts);
+        let Some(first) = self.video.first() else {
+            return;
+        };
+        if pts_sec < first.pts_sec {
+            return;
+        }
+        let bytes = opus.into();
+        if bytes.len() <= MAX_BYTES {
+            self.payload_bytes += bytes.len();
+            self.audio.push(AudioAu { bytes, pts_sec });
+        }
+        self.maybe_evict(pts_sec);
     }
 
-    /// Slice a keyframe-aligned clip covering the last `retain_secs` seconds.
-    ///
-    /// Returns `None` if no keyframe has been buffered yet (never panics).
+    /// Snapshot shared packets. Only a leading IDR missing headers needs a new payload.
     pub fn assemble(&self) -> Option<AssembledClip> {
-        let now_sec = self.video.last().map(|f| f.pts_sec).unwrap_or(0.0);
-        let (v_slice, a_refs, start_sec) =
-            slice_for_clip(&self.video, &self.audio, now_sec, self.retain_secs)?;
-
-        // Prepend SPS/PPS to the first video AU if needed (Annex-B, with start codes).
-        let mut video_out: Vec<VideoAu> = Vec::with_capacity(v_slice.len());
-        for (i, au) in v_slice.iter().enumerate() {
-            if i == 0 && au.is_keyframe {
-                let bytes = self.ensure_sps_pps(&au.bytes);
-                video_out.push(VideoAu {
-                    bytes,
-                    pts_sec: au.pts_sec,
-                    is_keyframe: true,
-                });
-            } else {
-                video_out.push(au.clone());
-            }
+        let now = self.video.last()?.pts_sec;
+        let anchor = anchor_keyframe_index(&self.video, now - self.retain_secs)?;
+        let mut video = self.video[anchor..].to_vec();
+        let start_sec = video[0].pts_sec;
+        if let std::borrow::Cow::Owned(patched) = crate::clip::ensure_sps_pps(
+            &video[0].bytes,
+            self.sps.as_deref().unwrap_or_default(),
+            self.pps.as_deref().unwrap_or_default(),
+        ) {
+            video[0].bytes = patched.into();
         }
-
-        let audio_out: Vec<AudioAu> = a_refs.into_iter().cloned().collect();
-
+        let audio_start = self.audio.partition_point(|a| a.pts_sec < start_sec);
         Some(AssembledClip {
             width: self.track_config.width,
             height: self.track_config.height,
@@ -479,16 +420,21 @@ impl ClipRing {
             fps_den: self.track_config.fps_den,
             sps: self.sps.clone().unwrap_or_default(),
             pps: self.pps.clone().unwrap_or_default(),
-            video: video_out,
-            audio: audio_out,
+            video,
+            audio: self.audio[audio_start..].to_vec(),
             start_sec,
         })
     }
 
-    /// Drop all buffered state (e.g. on disconnect / reconnect).
-    pub fn clear(&mut self) {
+    fn discard_media(&mut self) {
         self.video.clear();
         self.audio.clear();
+        self.payload_bytes = 0;
+    }
+
+    /// Drop all buffered state (e.g. on disconnect / reconnect).
+    pub fn clear(&mut self) {
+        self.discard_media();
         self.video_clock = RtpClock::new(VIDEO_CLOCK_HZ);
         self.audio_clock = RtpClock::new(AUDIO_CLOCK_HZ);
         self.sps = None;
@@ -506,13 +452,10 @@ impl ClipRing {
     /// Wall-clock offset (seconds) for the video stream.
     /// Sets the shared origin on the first call of EITHER stream.
     fn stream_offset_sec_video(&mut self) -> f64 {
-        let now_ms = (self.now_ms)();
-        if self.origin_ms.is_none() {
-            self.origin_ms = Some(now_ms);
-        }
         if !self.video_started {
             self.video_started = true;
-            self.video_wall_offset_sec = (now_ms - self.origin_ms.unwrap()) / 1000.0;
+            let now_ms = (self.now_ms)();
+            self.video_wall_offset_sec = (now_ms - *self.origin_ms.get_or_insert(now_ms)) / 1000.0;
         }
         self.video_wall_offset_sec
     }
@@ -520,69 +463,49 @@ impl ClipRing {
     /// Wall-clock offset (seconds) for the audio stream.
     /// Sets the shared origin on the first call of EITHER stream.
     fn stream_offset_sec_audio(&mut self) -> f64 {
-        let now_ms = (self.now_ms)();
-        if self.origin_ms.is_none() {
-            self.origin_ms = Some(now_ms);
-        }
         if !self.audio_started {
             self.audio_started = true;
-            self.audio_wall_offset_sec = (now_ms - self.origin_ms.unwrap()) / 1000.0;
+            let now_ms = (self.now_ms)();
+            self.audio_wall_offset_sec = (now_ms - *self.origin_ms.get_or_insert(now_ms)) / 1000.0;
         }
         self.audio_wall_offset_sec
     }
 
-    fn maybe_evict(&mut self, now_sec: f64) {
-        if now_sec - self.last_evict_sec < EVICT_INTERVAL_SEC {
+    fn maybe_evict(&mut self, now: f64) {
+        let cutoff = now - self.retain_secs - EVICT_HEADROOM_SEC;
+        let oldest = cutoff - MAX_ANCHOR_SEC;
+        if now - self.last_evict_sec < EVICT_INTERVAL_SEC
+            && self.video[0].pts_sec >= oldest
+            && self.payload_bytes <= MAX_BYTES
+            && self.video.len() + self.audio.len() <= MAX_PACKETS
+        {
             return;
         }
-        self.last_evict_sec = now_sec;
-        let retain = self.retain_secs + EVICT_HEADROOM_SEC;
-        self.video = evict_video(&self.video, now_sec, retain);
-        // Keep sound back to the oldest picture kept: keyframes are rare, so that
-        // can be well before the window, and a clip starting there needs its sound.
-        let audio_retain = self
-            .video
-            .first()
-            .map_or(retain, |v| retain.max(now_sec - v.pts_sec));
-        self.audio = evict_audio(&self.audio, now_sec, audio_retain);
-    }
-
-    /// Guarantee the first keyframe carries SPS (type 7) + PPS (type 8)
-    /// in-band.  If the bitstream already contains them, returns a clone
-    /// unchanged.  Otherwise prepends the stored copies as Annex-B NALs.
-    fn ensure_sps_pps(&self, first: &[u8]) -> Vec<u8> {
-        // Check if SPS (NAL type 7) is already present.
-        if self.contains_nal_type(first, 7) {
-            return first.to_vec();
-        }
-        let sps = self.sps.as_deref().unwrap_or(&[]);
-        let pps = self.pps.as_deref().unwrap_or(&[]);
-        let mut out = Vec::with_capacity(8 + sps.len() + pps.len() + first.len());
-        if !sps.is_empty() {
-            out.extend_from_slice(&[0, 0, 0, 1]);
-            out.extend_from_slice(sps);
-        }
-        if !pps.is_empty() {
-            out.extend_from_slice(&[0, 0, 0, 1]);
-            out.extend_from_slice(pps);
-        }
-        out.extend_from_slice(first);
-        out
-    }
-
-    fn contains_nal_type(&self, data: &[u8], nal_type: u8) -> bool {
-        let mut i = 0usize;
-        while i + 3 < data.len() {
-            if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
-                if (data[i + 3] & 0x1f) == nal_type {
-                    return true;
+        self.last_evict_sec = now;
+        // Drop whole groups of pictures. An old IDR may be the only one
+        // before the target, in which case use a shorter decodable suffix.
+        let anchor = anchor_keyframe_index(&self.video, cutoff).unwrap_or(0);
+        let mut audio_start = 0;
+        let mut remaining = self.payload_bytes;
+        for (i, frame) in self.video.iter().enumerate() {
+            if i >= anchor && frame.is_keyframe && frame.pts_sec >= oldest {
+                while let Some(a) = self.audio.get(audio_start)
+                    && a.pts_sec < frame.pts_sec
+                {
+                    remaining -= a.bytes.len();
+                    audio_start += 1;
                 }
-                i += 3;
-            } else {
-                i += 1;
+                let packets = self.video.len() - i + self.audio.len() - audio_start;
+                if remaining <= MAX_BYTES && packets <= MAX_PACKETS {
+                    self.video.drain(..i);
+                    self.audio.drain(..audio_start);
+                    self.payload_bytes = remaining;
+                    return;
+                }
             }
+            remaining -= frame.bytes.len();
         }
-        false
+        self.discard_media();
     }
 }
 
@@ -821,15 +744,15 @@ mod tests {
         );
         // The pre-keyframe audio (0xa0@0s, 0xa1@1s) is gone; post-keyframe (0xa2@3s) stays.
         assert!(
-            clip.audio.iter().any(|a| a.bytes == [0xa2]),
+            clip.audio.iter().any(|a| a.bytes.as_ref() == [0xa2]),
             "0xa2 must be kept"
         );
         assert!(
-            !clip.audio.iter().any(|a| a.bytes == [0xa0]),
+            !clip.audio.iter().any(|a| a.bytes.as_ref() == [0xa0]),
             "0xa0 must be dropped"
         );
         assert!(
-            !clip.audio.iter().any(|a| a.bytes == [0xa1]),
+            !clip.audio.iter().any(|a| a.bytes.as_ref() == [0xa1]),
             "0xa1 must be dropped"
         );
     }
@@ -868,7 +791,7 @@ mod tests {
 
         let clip = ring.assemble().unwrap();
         // The second audio packet (0xa2) should have the same pts as the keyframe (0.5)
-        let same_instant = clip.audio.iter().find(|a| a.bytes == [0xa2]);
+        let same_instant = clip.audio.iter().find(|a| a.bytes.as_ref() == [0xa2]);
         assert!(same_instant.is_some(), "audio 0xa2 should be in clip");
         let audio_pts = same_instant.unwrap().pts_sec;
         let video_pts = clip.video[0].pts_sec;
@@ -894,7 +817,7 @@ mod tests {
         ring.push_video(delta_bytes(), 9 * 90_000, false); // P@9s
 
         // At t=9s the eviction cutoff is 9-4=5s. Both IDR@0 and IDR@5 are ≤ 5s,
-        // so the anchor advances to the NEWEST qualifying IDR (IDR@5); evict_video
+        // so the anchor advances to the NEWEST qualifying IDR (IDR@5). Eviction
         // then drops everything before it (IDR@0 + P@1/2). assemble() (retain=2s,
         // cutoff=7s) likewise anchors on IDR@5, so the clip starts there.
         let clip = ring.assemble().unwrap();
@@ -912,51 +835,112 @@ mod tests {
     }
 
     #[test]
-    fn evict_audio_drops_old_audio() {
-        let frames: Vec<AudioAu> = vec![
-            AudioAu {
-                bytes: vec![1],
-                pts_sec: 0.0,
-            },
-            AudioAu {
-                bytes: vec![2],
-                pts_sec: 3.0,
-            },
-            AudioAu {
-                bytes: vec![3],
-                pts_sec: 6.0,
-            },
-        ];
-        // now=8, retain=4 → cutoff=4 → keep pts ≥ 4
-        let kept = evict_audio(&frames, 8.0, 4.0);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].pts_sec, 6.0);
+    fn regular_keyframes_keep_all_clip_presets_decodable_and_bounded() {
+        for seconds in [15, 30, 60] {
+            let mut ring = ClipRing::new(f64::from(seconds));
+            for t in 0..300 {
+                let key = t % 30 == 0;
+                ring.push_video(
+                    if key { keyframe_bytes() } else { delta_bytes() },
+                    t * 90_000,
+                    key,
+                );
+                ring.push_audio(opus_bytes(), t * 48_000);
+                assert!(ring.video.len() <= seconds as usize + 33);
+                let clip = ring.assemble().unwrap();
+                assert!(clip.video[0].is_keyframe);
+                assert_eq!(clip.audio[0].pts_sec, clip.start_sec);
+                assert_eq!(
+                    clip.start_sec,
+                    f64::from(t.saturating_sub(seconds) / 30 * 30)
+                );
+            }
+        }
     }
 
     #[test]
-    fn evict_video_preserves_leading_keyframe() {
-        // Even if the IDR is older than the cutoff, it's preserved as the anchor.
-        let frames: Vec<VideoAu> = vec![
-            VideoAu {
-                bytes: vec![0, 0, 0, 1, 0x65],
-                pts_sec: 0.0,
-                is_keyframe: true,
-            },
-            VideoAu {
-                bytes: vec![0, 0, 0, 1, 0x41],
-                pts_sec: 5.0,
-                is_keyframe: false,
-            },
-            VideoAu {
-                bytes: vec![0, 0, 0, 1, 0x41],
-                pts_sec: 10.0,
-                is_keyframe: false,
-            },
-        ];
-        // now=10, retain=3 → cutoff=7. IDR@0≤7 yes → anchor=IDR@0. Keep all.
-        let kept = evict_video(&frames, 10.0, 3.0);
-        assert_eq!(kept.len(), 3, "IDR must be preserved even though it's old");
-        assert!(kept[0].is_keyframe);
+    fn audio_expires_the_last_picture_during_a_video_stall() {
+        let mut ring = ClipRing::new(30.0);
+        ring.push_video(keyframe_bytes(), 0, true);
+        for i in 0..9_000 {
+            ring.push_audio(opus_bytes(), i * 960);
+            assert!(ring.audio.len() <= 3_101);
+        }
+        assert_eq!(ring.payload_bytes, 0);
+        assert!(ring.assemble().is_none());
+    }
+
+    #[test]
+    fn no_keyframe_or_a_single_keyframe_cannot_grow_forever() {
+        for first in [false, true] {
+            let mut ring = ClipRing::new(30.0);
+            ring.push_video(
+                if first {
+                    keyframe_bytes()
+                } else {
+                    delta_bytes()
+                },
+                0,
+                first,
+            );
+            for i in 1..180 {
+                ring.push_video(delta_bytes(), i * 90_000, false);
+                if i > 62 || !first {
+                    assert!(ring.video.is_empty());
+                }
+            }
+            ring.push_video(keyframe_bytes(), 180 * 90_000, true);
+            assert_eq!(ring.assemble().unwrap().start_sec, 180.0);
+        }
+    }
+
+    #[test]
+    fn budget_pressure_advances_to_a_decodable_suffix_and_resets_on_clear() {
+        let mut ring = ClipRing::new(30.0);
+        ring.push_video(keyframe_bytes(), 0, true);
+        ring.push_audio(opus_bytes(), 0);
+        let next = keyframe_bytes();
+        // Charge each packet at its encoded length, sharing the large fixture.
+        let mut data = delta_bytes();
+        data.resize(1024 * 1024, 1);
+        let delta: Arc<[u8]> = data.into();
+        for _ in 0..191 {
+            ring.push_video(delta.clone(), 0, false);
+        }
+        ring.push_video(next.clone(), 90_000, true);
+        ring.push_video(delta.clone(), 90_001, false);
+        assert_eq!(ring.payload_bytes, next.len() + delta.len());
+        assert_eq!(ring.assemble().unwrap().start_sec, 1.0);
+        assert!(ring.audio.is_empty());
+        ring.clear();
+        assert_eq!(ring.payload_bytes, 0);
+        ring.push_video(next, 0, true);
+        for _ in 0..MAX_PACKETS {
+            ring.push_audio(opus_bytes(), 0);
+        }
+        assert_eq!(ring.payload_bytes, 0);
+        assert!(ring.video.is_empty());
+    }
+
+    #[test]
+    fn snapshots_share_payloads_and_survive_in_place_eviction() {
+        let mut ring = ClipRing::new(2.0);
+        let idr: Arc<[u8]> = keyframe_bytes().into();
+        let opus: Arc<[u8]> = opus_bytes().into();
+        ring.push_video(idr.clone(), 0, true);
+        ring.push_audio(opus.clone(), 0);
+        let clip = ring.assemble().unwrap();
+        assert!(Arc::ptr_eq(&idr, &clip.video[0].bytes));
+        assert!(Arc::ptr_eq(&opus, &clip.audio[0].bytes));
+        ring.push_video(keyframe_bytes(), 90_000, true);
+        ring.push_video(delta_bytes(), 5 * 90_000, false);
+        assert_eq!(ring.video[0].pts_sec, 1.0);
+        assert_eq!(
+            ring.payload_bytes,
+            keyframe_bytes().len() + delta_bytes().len()
+        );
+        assert_eq!(clip.video[0].pts_sec, 0.0);
+        assert_eq!(clip.audio.len(), 1);
     }
 
     #[test]

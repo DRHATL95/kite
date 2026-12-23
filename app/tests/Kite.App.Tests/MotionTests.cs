@@ -72,10 +72,21 @@ public sealed class MotionTests
     public void Normal_motion_runs_the_connecting_loops()
     {
         Assert.All(Loops(Fixtures.Connecting, false, ConnectingProbes), kv => Assert.True(kv.Value.Distinct().Count() > 1, $"{kv.Key} never moved: {string.Join(", ", kv.Value)}"));
-        var meter = Loops(Fixtures.AudioOnly, false, MeterProbes);
-        Assert.Equal(5, meter.Count);
-        Assert.All(meter, kv => Assert.True(kv.Value.Distinct().Count() > 1, $"{kv.Key} never moved: {string.Join(", ", kv.Value)}"));
-        Assert.True(Enumerable.Range(0, 6).All(i => meter.Values.Select(v => v[i]).Distinct().Count() > 1), "the meter bars move in step");
+    }
+
+    [Fact]
+    public void Audio_panel_led_and_meter_stay_still_during_playback()
+    {
+        var values = Loops(Fixtures.AudioOnly, false, view =>
+        {
+            var probes = MeterProbes(view);
+            var led = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()
+                .First(p => p.Classes.Contains("glow") && p.IsEffectivelyVisible);
+            probes.Add("led", () => led.Opacity);
+            return probes;
+        });
+        Assert.Equal(6, values.Count);
+        Assert.All(values, kv => Assert.Single(kv.Value.Distinct()));
     }
 
     [Theory]

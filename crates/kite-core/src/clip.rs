@@ -189,7 +189,7 @@ pub fn mux_to_mp4(p: &ClipPayload) -> Result<Vec<u8>, String> {
             let data = if i == 0 {
                 ensure_sps_pps(&f.nal, &p.sps, &p.pps)
             } else {
-                f.nal.clone()
+                std::borrow::Cow::Borrowed(f.nal.as_slice())
             };
             muxer
                 .write_video(pts, &data, f.keyframe)
@@ -215,6 +215,15 @@ pub fn mux_to_mp4(p: &ClipPayload) -> Result<Vec<u8>, String> {
 /// MP4. Audio is written as **raw Opus** directly (muxide `AudioCodec::Opus`,
 /// always 48 kHz) — no AAC transcode, removing the AAC-priming A/V residual.
 pub fn mux_opus_to_mp4(clip: &crate::rtc::clip_tap::AssembledClip) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    write_opus_mp4(clip, &mut out)?;
+    Ok(out)
+}
+
+fn write_opus_mp4(
+    clip: &crate::rtc::clip_tap::AssembledClip,
+    out: impl std::io::Write,
+) -> Result<(), String> {
     use muxide::api::{AudioCodec, MuxerBuilder, VideoCodec};
 
     if clip.video.is_empty() {
@@ -228,10 +237,9 @@ pub fn mux_opus_to_mp4(clip: &crate::rtc::clip_tap::AssembledClip) -> Result<Vec
     let has_audio = !clip.audio.is_empty();
     let t0 = clip.video[0].pts_sec;
 
-    let mut out: Vec<u8> = Vec::new();
     {
         let mut builder =
-            MuxerBuilder::new(&mut out).video(VideoCodec::H264, clip.width, clip.height, fps);
+            MuxerBuilder::new(out).video(VideoCodec::H264, clip.width, clip.height, fps);
         if has_audio {
             builder = builder.audio(AudioCodec::Opus, 48_000, 2);
         }
@@ -242,7 +250,7 @@ pub fn mux_opus_to_mp4(clip: &crate::rtc::clip_tap::AssembledClip) -> Result<Vec
             let data = if i == 0 {
                 ensure_sps_pps(&f.bytes, &clip.sps, &clip.pps)
             } else {
-                f.bytes.clone()
+                std::borrow::Cow::Borrowed(f.bytes.as_ref())
             };
             muxer
                 .write_video(pts, &data, f.is_keyframe)
@@ -258,7 +266,7 @@ pub fn mux_opus_to_mp4(clip: &crate::rtc::clip_tap::AssembledClip) -> Result<Vec
         }
         muxer.finish().map_err(|e| format!("finish: {e}"))?;
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Mux + write the clip to `dir` as `clip-<unix_ms>.mp4`, returning the path.
@@ -268,14 +276,28 @@ pub fn save_assembled_clip(
 ) -> Result<std::path::PathBuf, String> {
     use std::time::{SystemTime, UNIX_EPOCH};
     std::fs::create_dir_all(dir).map_err(|e| format!("create dir: {e}"))?;
-    let mp4 = mux_opus_to_mp4(clip)?;
+    // Let muxide write directly to a sibling file. No second MP4-sized
+    // allocation, and a failed export never publishes a partial clip.
+    let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("create clip: {e}"))?;
+    write_opus_mp4(clip, file.as_file_mut())?;
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let path = dir.join(format!("clip-{ms}.mp4"));
-    std::fs::write(&path, &mp4).map_err(|e| format!("write mp4: {e}"))?;
-    Ok(path)
+    for suffix in 0..100 {
+        let name = if suffix == 0 {
+            format!("clip-{ms}.mp4")
+        } else {
+            format!("clip-{ms}-{suffix}.mp4")
+        };
+        let path = dir.join(name);
+        match file.persist_noclobber(&path) {
+            Ok(_) => return Ok(path),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => file = e.file,
+            Err(e) => return Err(format!("write mp4: {}", e.error)),
+        }
+    }
+    Err("could not reserve a unique clip name".into())
 }
 
 // ── Annex-B / ADTS helpers ──────────────────────────────────────────────────
@@ -299,9 +321,13 @@ fn contains_nal_type(data: &[u8], nal_type: u8) -> bool {
 
 /// Guarantee the first keyframe carries SPS (NAL 7) + PPS (NAL 8). WebRTC keyframes
 /// normally include them in-band; if not, prepend the payload's copies as Annex-B.
-fn ensure_sps_pps(first: &[u8], sps: &[u8], pps: &[u8]) -> Vec<u8> {
-    if contains_nal_type(first, 7) {
-        return first.to_vec();
+pub(crate) fn ensure_sps_pps<'a>(
+    first: &'a [u8],
+    sps: &[u8],
+    pps: &[u8],
+) -> std::borrow::Cow<'a, [u8]> {
+    if (sps.is_empty() && pps.is_empty()) || contains_nal_type(first, 7) {
+        return std::borrow::Cow::Borrowed(first);
     }
     let mut out = Vec::with_capacity(8 + sps.len() + pps.len() + first.len());
     if !sps.is_empty() {
@@ -313,7 +339,7 @@ fn ensure_sps_pps(first: &[u8], sps: &[u8], pps: &[u8]) -> Vec<u8> {
         out.extend_from_slice(pps);
     }
     out.extend_from_slice(first);
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 /// ADTS sampling-frequency index for a given sample rate (defaults to 48 kHz / idx 3).
@@ -604,17 +630,17 @@ mod tests {
             sps: vec![],
             pps: vec![], // in-band in the keyframe above
             video: vec![VideoAu {
-                bytes: kf,
+                bytes: kf.into(),
                 pts_sec: 0.0,
                 is_keyframe: true,
             }],
             audio: vec![
                 AudioAu {
-                    bytes: opus.clone(),
+                    bytes: opus.clone().into(),
                     pts_sec: 0.0,
                 },
                 AudioAu {
-                    bytes: opus,
+                    bytes: opus.into(),
                     pts_sec: 0.02,
                 },
             ],
@@ -651,6 +677,9 @@ mod tests {
             start_sec: 0.0,
         };
         assert!(mux_opus_to_mp4(&clip).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        assert!(save_assembled_clip(&clip, dir.path()).is_err());
+        assert_eq!(dir.path().read_dir().unwrap().count(), 0);
     }
 
     #[test]
@@ -664,7 +693,7 @@ mod tests {
             sps: vec![],
             pps: vec![],
             video: vec![VideoAu {
-                bytes: vec![0, 0, 0, 1, 0x41],
+                bytes: vec![0, 0, 0, 1, 0x41].into(),
                 pts_sec: 0.0,
                 is_keyframe: false,
             }],
@@ -691,17 +720,20 @@ mod tests {
             sps: vec![],
             pps: vec![],
             video: vec![VideoAu {
-                bytes: kf,
+                bytes: kf.into(),
                 pts_sec: 0.0,
                 is_keyframe: true,
             }],
             audio: vec![],
             start_sec: 0.0,
         };
-        let dir = std::env::temp_dir().join("kite-clip-test");
-        let path = save_assembled_clip(&clip, &dir).expect("save ok");
-        assert!(path.exists());
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_assembled_clip(&clip, dir.path()).expect("save ok");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            mux_opus_to_mp4(&clip).unwrap()
+        );
         assert_eq!(path.extension().and_then(|e| e.to_str()), Some("mp4"));
-        let _ = std::fs::remove_file(&path);
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
     }
 }

@@ -357,8 +357,8 @@ enum KiteStatus kite_set_audio_device(KiteHandle handle, const char *name);
 
 /**
  * Hide or show the running stream's video, at once and without a new session: the
- * sound carries on and no events are sent. Hidden, video is still received (and
- * clips still hold it) but not decoded or drawn, so the console keeps sending it:
+ * sound carries on and no events are sent. Hiding clears and pauses clipping.
+ * Video is still received without decoding or drawing it until shown again:
  * connect with `KiteConnectOptions.audio_only` to save that bandwidth. Shown again,
  * a keyframe is requested and the picture returns within about one keyframe; until
  * then it is black. It is kept across reconnects and has no effect on an
@@ -366,6 +366,15 @@ enum KiteStatus kite_set_audio_device(KiteHandle handle, const char *name);
  * yet.
  */
 enum KiteStatus kite_set_video_enabled(KiteHandle handle, bool enabled);
+
+/**
+ * As kite_set_video_enabled, with an explicit choice to keep buffering while
+ * hidden. This never enables clips on audio-only streams or when clipping is off.
+ * Showing video after a pause starts a fresh buffer at the next keyframe.
+ */
+enum KiteStatus kite_set_video_enabled_with_clipping(KiteHandle handle,
+                                                     bool enabled,
+                                                     bool keep_clipping);
 
 /**
  * Prepare to draw video with the OpenGL context that is current on this thread:

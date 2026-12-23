@@ -362,13 +362,22 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                   <StackPanel Classes="txt">
                     <TextBlock Classes="title" Text="Clip length" />
-                    <TextBlock Classes="desc" Text="How many seconds to keep buffered." />
+                    <TextBlock Classes="desc" Text="Target duration. Clips start at a keyframe, so the length can vary." />
                   </StackPanel>
                   <Border Grid.Column="1" Classes="seg">
                     <ItemsControl ClipToBounds="False" ItemsSource="{Binding ClipLengthChips}" ItemTemplate="{StaticResource ClipChips}" AutomationProperties.Name="Clip length">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
                   </Border>
+                </Grid>
+              </Border>
+              <Border Classes="row" IsVisible="{Binding ShowClipOptions}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                  <StackPanel Classes="txt">
+                    <TextBlock Classes="title" Text="Keep clipping while video is hidden" />
+                    <TextBlock Classes="desc" Text="Keep recent gameplay in memory and the Clip button available. When off, Hide Video clears the buffer." />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1" Classes="switch" IsChecked="{Binding ClipWhileHidden}" AutomationProperties.Name="Keep clipping while video is hidden" />
                 </Grid>
               </Border>
               <!-- 1.x's clip "Quality" row is hidden: nothing in 2.0 reads it yet; KiteSettings.ClipQuality still round-trips. -->

@@ -6,7 +6,7 @@ public interface IStreamEngine
     void Connect(string serverId, StreamOptions o);
     void Disconnect();
     void SetVolume(float v);
-    void SetVideoEnabled(bool on);
+    void SetVideoEnabled(bool on, bool keepClipping = false);
     void SaveClip(string dir);
     void SetControllerMapping(string? json);
     bool Key(string w3cCode, bool down);

@@ -1,5 +1,5 @@
 <!-- Kite Redesign README "03 Connecting splash", "04 Stream" and "04b Audio only". Floating chrome (status strip, controls pill, HUD pill and
-     panel) sits over the video, the audio-only panel and the splash. The connecting glow, LED, bar and the audio meter loop under
+     panel) sits over the video, the audio-only panel and the splash. The audio panel stays still. The connecting glow, LED and bar loop under
      Window:not(.reduced-motion); the HUD entrance is in StreamView.axaml.cs. -->
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Kite.App.ViewModels" xmlns:views="using:Kite.App.Views" xmlns:controls="using:Kite.App.Controls" x:DataType="vm:StreamViewModel" x:Class="Kite.App.Views.StreamView" Background="{DynamicResource VideoBg}">
   <UserControl.Styles>
@@ -39,21 +39,6 @@
       <Setter Property="BorderBrush" Value="{DynamicResource TextDim}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
-
-    <!-- Audio meter: five 3 x 14 bars scale .35 > 1 > .35 over 1.4 s, each at its own phase (the design starts them part-way in; here they start late, holding the .35 rest scale until then). -->
-    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p1">
-      <Style.Animations>
-        <Animation Duration="0:0:1.4" IterationCount="INFINITE" Easing="SineEaseInOut">
-          <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
-          <KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
-        </Animation>
-      </Style.Animations>
-    </Style>
-    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p2"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.3" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p3"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.7" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p4"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.15" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
-    <Style Selector="Window:not(.reduced-motion) .loops Border.eq.p5"><Style.Animations><Animation Duration="0:0:1.4" Delay="0:0:0.5" FillMode="Backward" IterationCount="INFINITE" Easing="SineEaseInOut"><KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame><KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame><KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame></Animation></Style.Animations></Style>
 
     <!-- The HUD's "live" dot pulses 1 > .55 > 1 every 2.4 s. -->
     <Style Selector="Window:not(.reduced-motion) .loops Ellipse.livedot">
@@ -198,16 +183,16 @@
     <Border x:Name="AudioPanel" IsVisible="{Binding ShowAudioPanel}" Background="{DynamicResource AtmosphereWash}">
       <Border Background="{DynamicResource AtmosphereAudio}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,0,0,40">
-          <controls:ConsoleArt Model="{Binding Model}" Width="200" Height="200" HorizontalAlignment="Center" Margin="0,0,0,8" />
-          <TextBlock Classes="kicker" Text="AUDIO ONLY" LetterSpacing="2.2" HorizontalAlignment="Center" />
+          <controls:ConsoleArt Classes="still" Model="{Binding Model}" Width="200" Height="200" HorizontalAlignment="Center" Margin="0,0,0,8" />
+          <TextBlock Classes="kicker" Text="{Binding AudioPanelLabel}" LetterSpacing="2.2" HorizontalAlignment="Center" />
           <TextBlock Classes="display" Text="{Binding ConsoleName}" FontSize="30" LetterSpacing="-0.6" HorizontalAlignment="Center" />
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="3" Height="14" VerticalAlignment="Center">
-              <Border Classes="eq p1" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.6" /></Border.RenderTransform></Border>
-              <Border Classes="eq p2" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="1" /></Border.RenderTransform></Border>
-              <Border Classes="eq p3" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.5" /></Border.RenderTransform></Border>
-              <Border Classes="eq p4" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.85" /></Border.RenderTransform></Border>
-              <Border Classes="eq p5" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.7" /></Border.RenderTransform></Border>
+              <Border Classes="eq" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.6" /></Border.RenderTransform></Border>
+              <Border Classes="eq" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="1" /></Border.RenderTransform></Border>
+              <Border Classes="eq" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.5" /></Border.RenderTransform></Border>
+              <Border Classes="eq" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.85" /></Border.RenderTransform></Border>
+              <Border Classes="eq" Width="3" Height="14" CornerRadius="2" Background="{DynamicResource Accent}"><Border.RenderTransform><ScaleTransform ScaleY="0.7" /></Border.RenderTransform></Border>
             </StackPanel>
             <TextBlock Classes="dim" Text="Connected · audio flowing" FontSize="14" VerticalAlignment="Center" />
           </StackPanel>

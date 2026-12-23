@@ -17,7 +17,7 @@ public static class Fixtures
         public void Connect(string serverId, StreamOptions o) { }
         public void Disconnect() { }
         public void SetVolume(float v) { }
-        public void SetVideoEnabled(bool on) { }
+        public void SetVideoEnabled(bool on, bool keepClipping = false) { }
         public void SaveClip(string dir) { }
         public void SetControllerMapping(string? json) { }
         public bool Key(string w3cCode, bool down) => true;
@@ -215,6 +215,14 @@ public static class Fixtures
     {
         var vm = NewStream(new KiteSettings { ClipEnabled = true });
         Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        return vm;
+    }
+
+    public static StreamViewModel HiddenVideo(bool keepClipping)
+    {
+        var vm = NewStream(new KiteSettings { ClipEnabled = true, ClipWhileHidden = keepClipping });
+        Raise(vm, KiteEventKind.Connecting, KiteEventKind.Connected, KiteEventKind.FirstFrame);
+        vm.ToggleVideoCommand.Execute(null);
         return vm;
     }
 

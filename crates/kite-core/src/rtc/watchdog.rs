@@ -50,7 +50,7 @@ impl KeyframeRecovery {
 }
 
 /// Whether received video reaches the decoder. Hide Video is local: the session and
-/// its RTP keep running (so do clips), only decoding and drawing stop. Shown again,
+/// its RTP keep running. Clipping while hidden is opt-in. Shown again,
 /// nothing is decoded until a keyframe, since the frames in between are gone.
 #[derive(Debug, Default)]
 pub struct VideoGate {
